@@ -2,7 +2,7 @@
 // (compiled from src/core into ./core by `npm run build:site`).
 import {
   DEMO_SCENARIOS, simulateCall, scriptedJudge, offlineJudge, applyGates, failOpen, spokenLineFor,
-  scanRedFlags, detectEmergencyClaim, buildScreeningPrompt, formatTranscript, parseDecision, LINES, WHISPER, MAX_FOLLOWUPS, SCREENER_TIMEOUT_MS,
+  scanRedFlags, detectEmergencyClaim, isVaguePurpose, buildScreeningPrompt, formatTranscript, parseDecision, LINES, WHISPER, MAX_FOLLOWUPS, SCREENER_TIMEOUT_MS,
 } from './core/index.js';
 
 const RECIPIENT = 'Margaret';
@@ -196,6 +196,8 @@ async function liveJudge({ transcript, round, ruleHits }) {
   const key = $('#api-key').value.trim();
   if (!key) throw new Error('no API key entered');
   const base = $('#api-base').value.trim().replace(/\/+$/, '');
+  // Never send a key over plain http (security review L10).
+  if (!/^https:\/\//i.test(base)) throw new Error('the API address must start with https://');
   const model = $('#api-model').value.trim() || 'gpt-4o-mini';
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), SCREENER_TIMEOUT_MS);
@@ -281,7 +283,7 @@ async function screenRound() {
       gated = applyGates(decision, { followupsAsked: own.followups, hasFacts: false, ruleHits, emergencyClaim });
     } else {
     decision = await (own.mode === 'live' ? liveJudge : offlineJudge)({ transcript: own.transcript, round: own.round, ruleHits, recipientName: RECIPIENT, facts: [], callerNumber: '+15550100199' });
-    gated = applyGates(decision, { followupsAsked: own.followups, hasFacts: false, ruleHits });
+    gated = applyGates(decision, { followupsAsked: own.followups, hasFacts: false, ruleHits, vaguePurpose: isVaguePurpose(own.transcript), recipientName: RECIPIENT });
     }
   } catch (err) {
     gated = failOpen('error', `The screener could not be reached (${err.message}), so the call is put through with a caution. That is what GuardLine does on a real call too.`, own.round);

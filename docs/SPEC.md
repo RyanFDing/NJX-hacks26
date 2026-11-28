@@ -165,7 +165,7 @@ Estimated per screened call: about $0.03 to $0.04 when stopped; about $0.09 to $
 - "If GuardLine is unsure, the call still rings through. She hears a short caution first, and the family gets an alert."
 - "If the GuardLine server is down, calls ring straight through" (once the fallback URL is set in setup step 4; the dashboard shows whether it is).
 - "Pushes do not contain names, numbers or what was said."
-- "Call records are kept only on your server. To screen a call, its audio passes through Twilio and the model provider. Voice messages are stored in your Twilio account. Retention and delete-all also delete them there."
+- "GuardLine keeps its call records, transcripts and saved numbers on your own server. To screen a call, its audio passes through Twilio and the model provider, which keep their own logs under their own policies (Twilio keeps call logs in your account). Voice messages are stored in your Twilio account; retention and delete-all delete them there too, retrying until Twilio confirms. They do not delete Twilio's call logs." (security review M7)
 
 ## Claims we may not make
 

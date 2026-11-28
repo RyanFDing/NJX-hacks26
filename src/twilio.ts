@@ -5,7 +5,8 @@ import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import type { RecipientRow } from './types.js';
 import type { AlertKind } from './alerts.js';
-import { findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
+import type { CallControl } from './call-control.js';
+import { queueRecordingDelete, findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
 import { blockWithVoicemail, consentAnswer, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
 import { registerPendingStream } from './pending.js';
 import { normalizeNumber, maskNumber } from './phone.js';
@@ -15,6 +16,7 @@ export interface VoiceDeps {
   db: Database.Database;
   config: Config;
   alert: (kind: AlertKind, recipient: RecipientRow) => void;
+  control: CallControl;
 }
 
 const DAY = 86400e3;
@@ -67,7 +69,11 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   }
 
   // Saved and emergency numbers ring straight through, with their own caller ID, never transcribed.
-  const contact = findContact(db, r.id, from);
+  // A caller ID can be faked. When the carrier says it failed verification (STIR/SHAKEN), a saved
+  // number is screened like any other (security review L1).
+  // shortcut: only an explicit failure is distrusted; many landlines carry no attestation at all.
+  const stir = String(req.body.StirVerstat || '');
+  const contact = /fail/i.test(stir) ? null : findContact(db, r.id, from);
   if (contact) {
     log('whitelisted', contact.kind === 'emergency' ? 'emergency' : 'trusted', contact.kind === 'emergency' ? 'Hospital and emergency number' : 'Saved number');
     xml(res, forwardCall({ to: r.real_number, timeoutSeconds: 25, actionUrl: `${base}/voice/after-dial?rid=${rid}` }));
@@ -161,7 +167,12 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
       if (call && call.recipient_id === r.id && Number.isFinite(seconds) && seconds >= 1) {
         setVoicemail(db, callSid, recSid, seconds);
         deps.alert('voicemail', r);
+      } else {
+        // Empty, or for a call we no longer have: do not leave it in Twilio (security review L6).
+        deps.control.deleteRecording(recSid).catch(() => queueRecordingDelete(db, recSid));
       }
+    } else if (/^RE[0-9a-f]{32}$/i.test(recSid)) {
+      deps.control.deleteRecording(recSid).catch(() => queueRecordingDelete(db, recSid));
     }
     res.status(204).end();
   });

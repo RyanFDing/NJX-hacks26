@@ -70,8 +70,9 @@ Estimated from Twilio, OpenAI and Fly.io list prices read through search summari
 - There is no measured catch rate. The red-team set ([docs/REDTEAM.md](docs/REDTEAM.md)) is scripted and runs without a real model.
 - Skilled scams will mostly be put through with a caution rather than stopped. That is on purpose: blocking a real hospital would be worse.
 - Some real callers hang up on any automated assistant. Save the numbers that matter.
+- A caller can fake a saved number's caller ID; GuardLine screens a saved number only when the carrier reports that caller ID verification failed.
 - Carrier forwarding codes and the "silence unknown callers" behaviour come from search summaries and must be tested on her phone (the test call in step 8 does that).
-- Calls are transcribed by OpenAI and pass through Twilio. Some US states require everyone on a call to consent to recording. GuardLine says so at the start of every call, but read [docs/LEGAL-NOTES.md](docs/LEGAL-NOTES.md) and ask a lawyer.
+- GuardLine's own records stay on your server, but Twilio keeps call logs in your Twilio account and OpenAI processes the audio under its own data policy; delete-all does not remove Twilio's call logs. Calls are transcribed by OpenAI and pass through Twilio. Some US states require everyone on a call to consent to recording. GuardLine says so at the start of every call, but read [docs/LEGAL-NOTES.md](docs/LEGAL-NOTES.md) and ask a lawyer.
 - Model names and the Realtime API change fast. They are environment settings (`REALTIME_MODEL`, `SCREENER_MODEL`, `OPENAI_BASE_URL`, ...); see `.env.example`.
 
 ## How a call works

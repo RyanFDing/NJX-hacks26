@@ -3,7 +3,7 @@
 // live model). Used by the demo site, the friction measurements (G7) and the red-team set.
 
 import type { ScreeningDecision, TranscriptEntry } from './types.js';
-import { scanRedFlags, detectEmergencyClaim, type RuleHit } from './rules.js';
+import { scanRedFlags, detectEmergencyClaim, isVaguePurpose, type RuleHit } from './rules.js';
 import { applyGates, failOpen, spokenLineFor, type GatedDecision, MAX_FOLLOWUPS } from './decision.js';
 import { LINES } from './lines.js';
 import { checkIfKnewName } from './names.js';
@@ -131,7 +131,7 @@ export async function simulateCall(scenario: Scenario, judge: Judge): Promise<Si
         break;
       }
       decision = await judge({ transcript: [...transcript], round, ruleHits, recipientName: scenario.recipientName, facts: scenario.facts ?? [], callerNumber: scenario.callerNumber });
-      gated = applyGates(decision, { followupsAsked: followups, hasFacts: (scenario.facts ?? []).length > 0, ruleHits });
+      gated = applyGates(decision, { followupsAsked: followups, hasFacts: (scenario.facts ?? []).length > 0, ruleHits, vaguePurpose: isVaguePurpose(transcript), facts: scenario.facts ?? [], recipientName: scenario.recipientName });
     } catch (err) {
       gated = failOpen('error', `Screener unavailable (${err instanceof Error ? err.message : String(err)}). Put through with a caution.`, round);
       decision = gated.decision;

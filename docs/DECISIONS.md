@@ -12,6 +12,8 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 
 - **Automatic fallback via a Twilio Studio flow.** Twilio TwiML Bins cannot be created by API, so `POST /setup/auto-fallback` creates a Studio flow that dials her and sets it as the number's fallback URL. The flow definition is written from memory of Twilio's docs; if Twilio rejects it, setup shows the manual TwiML Bin steps. Reverse by deleting the flow in the Twilio Console.
 
+- **Security review (step 12) follow-ups not built:** L4 (a per-person limit on simultaneous screenings, to stop a robocall flood running up the bill) was left out because any limit must fail open, so a flood would ring her instead; revisit with real call volumes. L5 (fixed alert labels): the label is free text; the setup screen asks for a word like Mom. Twilio WebSocket signature checking on the stream upgrade (part of L3) is not added because Twilio's signing of that request is unverified; the one-time token covers it.
+
 ## Could not be done as worded
 
 - **Rule 8 / step 9 / rule 14: current pricing and API pages could not be opened.** This cloud session's network allows only the npm registry and GitHub; openai.com, platform.openai.com, developers.openai.com, twilio.com, fly.io, render.com, ftc.gov and the carrier sites all fail DNS. All prices, API shapes and carrier codes came from web-search summaries that cite those pages. Every such figure is marked "from search summary, unverified" with the pricing-page link. Ryan should open the links and confirm before any number goes in front of a judge.

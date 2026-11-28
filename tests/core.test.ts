@@ -63,6 +63,33 @@ describe('applyGates', () => {
   });
 });
 
+describe('safeQuestion (security M6) and vague purpose (L2)', () => {
+  it('keeps an ordinary question', async () => {
+    const { safeQuestion } = await import('../src/core/index.js');
+    expect(safeQuestion("Just so I can tell her, what's your dog's name?", { facts: ['Her first dog was called Biscuit.'], recipientName: 'Margaret' })).toBe("Just so I can tell her, what's your dog's name?");
+  });
+  it('replaces a question that would leak a fact, her name, or accuse', async () => {
+    const { safeQuestion } = await import('../src/core/index.js');
+    const opts = { facts: ['Her first dog was called Biscuit.'], recipientName: 'Margaret' };
+    expect(safeQuestion('Was the dog called Biscuit?', opts)).toBe(LINES.fallbackQuestion);
+    expect(safeQuestion('Are you calling for Margaret?', opts)).toBe(LINES.fallbackQuestion);
+    expect(safeQuestion('This sounds suspicious, who are you?', opts)).toBe(LINES.fallbackQuestion);
+    expect(safeQuestion('x'.repeat(300), opts)).toBe(LINES.fallbackQuestion);
+    expect(safeQuestion(undefined, opts)).toBe(LINES.fallbackQuestion);
+  });
+  it('applyGates uses it for follow-ups', () => {
+    const g = applyGates(d({ action: 'ask_followup', confidence: 0.5, next_question: 'Is her dog Biscuit?' }), { ...ctx, facts: ['Dog: Biscuit'], recipientName: 'Margaret' });
+    expect(g.question).toBe(LINES.fallbackQuestion);
+  });
+  it('"it\'s personal" alone is put through with a caution, not cleanly', async () => {
+    const { isVaguePurpose } = await import('../src/core/index.js');
+    const tr = [t('receptionist', LINES.askReason), t('caller', "It's personal.")];
+    expect(isVaguePurpose(tr)).toBe(true);
+    expect(isVaguePurpose([t('receptionist', LINES.askReason), t('caller', 'Her prescription is ready.')])).toBe(false);
+    expect(applyGates(d({}), { ...ctx, vaguePurpose: true })).toMatchObject({ action: 'warn', outcome: 'held' });
+  });
+});
+
 describe('spoken lines', () => {
   it('never contain accusing words', () => {
     const all = [...Object.values(LINES), spokenLineFor('forward'), spokenLineFor('warn'), spokenLineFor('block')].join(' ').toLowerCase();

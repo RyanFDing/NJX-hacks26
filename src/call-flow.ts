@@ -9,7 +9,7 @@ import type { CallControl } from './call-control.js';
 import type { ScreenInput } from './screener.js';
 import type { AlertKind } from './alerts.js';
 import { applyGates, failOpen, CALL_DEADLINE_MS, SCREENER_TIMEOUT_MS, type GatedDecision } from './core/decision.js';
-import { scanRedFlags, detectEmergencyClaim } from './core/rules.js';
+import { scanRedFlags, detectEmergencyClaim, isVaguePurpose } from './core/rules.js';
 import { checkIfKnewName } from './core/names.js';
 import { LINES } from './core/lines.js';
 import { getSecurityContext, logCall, countCallsFrom } from './db.js';
@@ -114,7 +114,7 @@ export class CallFlow {
         this.deps.screen({ transcript: [...this.transcript], callerNumber: this.callerNumber, recipientName: r.name, iteration: round, facts, ruleHits }),
         SCREENER_TIMEOUT_MS + 500,
       );
-      gated = applyGates(decision, { followupsAsked: this.followups, hasFacts: facts.length > 0, ruleHits });
+      gated = applyGates(decision, { followupsAsked: this.followups, hasFacts: facts.length > 0, ruleHits, vaguePurpose: isVaguePurpose(this.transcript), facts, recipientName: r.name });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const timedOut = /time/i.test(msg) || err instanceof TimeoutError;

@@ -33,9 +33,19 @@ export function activeCallCount(): number {
 }
 
 export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocketServer {
-  const wss = new WebSocketServer({ server, path: '/media-stream', maxPayload: 1 << 20 });
+  const wss = new WebSocketServer({ server, path: '/media-stream', maxPayload: 64 * 1024 });
+  // Sockets that have not yet sent a valid start: capped, and closed after 5 s (security review L3).
+  let unstarted = 0;
+  const MAX_UNSTARTED = 20;
 
   wss.on('connection', (twilioWs: WebSocket) => {
+    if (unstarted >= MAX_UNSTARTED) {
+      twilioWs.close();
+      return;
+    }
+    unstarted++;
+    let counted = true;
+    const uncount = () => { if (counted) { counted = false; unstarted--; } };
     let flow: CallFlow | null = null;
     let openaiWs: WebSocket | null = null;
     let streamSid = '';
@@ -44,7 +54,7 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
     let lastBotSpeechEnd = 0;
     let injectTimer: ReturnType<typeof setTimeout> | null = null;
     // A stream that never sends a valid start within 10 s is not Twilio.
-    const startTimer = setTimeout(() => { if (!flow) twilioWs.close(); }, 10_000);
+    const startTimer = setTimeout(() => { if (!flow) twilioWs.close(); }, 5_000);
 
     const say = (text: string) => {
       if (injectTimer) clearTimeout(injectTimer);
@@ -89,6 +99,7 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
           return;
         }
         clearTimeout(startTimer);
+        uncount();
         streamSid = msg.start.streamSid;
         const current: CallFlow = new CallFlow({
           db: deps.db, config: deps.config, recipient, control: deps.control,
@@ -159,6 +170,7 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
     });
 
     twilioWs.on('close', () => {
+      uncount();
       flow?.onCallerHangup();
       teardown();
     });

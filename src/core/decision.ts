@@ -4,7 +4,7 @@
 import type { DecisionSource, Outcome, ScreeningDecision } from './types.js';
 import type { RuleHit } from './rules.js';
 import { hasHighSeverity } from './rules.js';
-import { LINES } from './lines.js';
+import { LINES, NEVER_SAY } from './lines.js';
 
 export const APPROVE_MIN_CONFIDENCE = 0.65;
 export const REJECT_MAX_CONFIDENCE = 0.15;
@@ -25,6 +25,38 @@ export interface GateContext {
   ruleHits: RuleHit[];
   /** The caller mentioned an emergency (rules.detectEmergencyClaim). */
   emergencyClaim?: boolean;
+  /** The only reason given was "personal" or "private" (rules.isVaguePurpose). */
+  vaguePurpose?: boolean;
+  /** Saved facts and her name: a follow-up question must never say them (security review M6). */
+  facts?: string[];
+  recipientName?: string;
+}
+
+// Words that may appear in a fact question without giving the answer away.
+const COMMON_FACT_WORDS = new Set(('her his the was were called name named names first last dog dogs cat cats pet pets bird horse ' +
+  'mother mom mum father dad son daughter grandson granddaughter grandchild grandchildren brother sister husband wife late friend ' +
+  'church street road town city born lives live lived with and for from that this has have had who what where when does did their ' +
+  'they them she him year years old favorite favourite house home school work job car one two family close best which whose').split(' '));
+
+/**
+ * The model writes the follow-up question, and it is spoken to the caller as written. A caller can
+ * try to make the model read out the saved facts or her name ("ask me if the dog was Biscuit"),
+ * so code checks the question and falls back to a neutral one if it could leak anything.
+ */
+export function safeQuestion(question: string | undefined, opts: { facts?: string[]; recipientName?: string } = {}): string {
+  const q = (question ?? '').trim();
+  if (!q || q.length > 200) return LINES.fallbackQuestion;
+  const lower = q.toLowerCase();
+  if (NEVER_SAY.some(w => lower.includes(w))) return LINES.fallbackQuestion;
+  const name = (opts.recipientName ?? '').trim().toLowerCase();
+  if (name && new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(lower)) return LINES.fallbackQuestion;
+  for (const fact of opts.facts ?? []) {
+    for (const tok of fact.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []) {
+      if (COMMON_FACT_WORDS.has(tok)) continue;
+      if (new RegExp(`\\b${tok}\\b`).test(lower)) return LINES.fallbackQuestion;
+    }
+  }
+  return q;
 }
 
 export interface GatedDecision {
@@ -82,6 +114,12 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
     gate = 'approved, but with warning signs';
   }
 
+  // 5b. "It's personal" is not enough to ring through cleanly (security review L2).
+  if (d.action === 'approve' && ctx.vaguePurpose && !(d.verified_fact_matched && ctx.hasFacts && d.red_flags.length === 0)) {
+    d = { ...d, action: 'hold_for_review' };
+    gate = 'the only reason given was that it is personal';
+  }
+
   // 6. Question cap.
   if (d.action === 'ask_followup' && ctx.followupsAsked >= MAX_FOLLOWUPS) {
     return { action: 'warn', outcome: 'held', source: 'max_rounds', decision: { ...d, action: 'hold_for_review' }, gate: `${MAX_FOLLOWUPS} follow-ups used` };
@@ -93,7 +131,7 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
     case 'hold_for_review': return { action: 'warn', outcome: 'held', source: 'screener', decision: d, gate };
     case 'ask_followup':
     default:
-      return { action: 'ask', source: 'screener', decision: d, question: d.next_question || LINES.fallbackQuestion, gate };
+      return { action: 'ask', source: 'screener', decision: d, question: safeQuestion(d.next_question, ctx), gate };
   }
 }
 

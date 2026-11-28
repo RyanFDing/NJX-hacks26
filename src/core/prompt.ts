@@ -40,7 +40,7 @@ DECISION RULES:
 - Clearly legitimate (ordinary purpose, consistent, no red flags): "approve", confidence above 0.85.
 - Explicit scam content (tax debts or arrest threats, gift cards, wire transfers, crypto, prizes, bail money for a relative, remote computer access, requests for codes or account numbers): "reject", confidence 0.01 to 0.05, and list each red flag. Do not ask follow-ups.
 - Unsure and one short question would settle it: "ask_followup" with that question.
-- A named office, pharmacy or business giving "personal", "private" or "about her appointment" as the reason, with no red flags, is ordinary: approve. Never ask for medical or private details.
+- A named office, pharmacy or business giving "personal", "private" or "about her appointment" as the reason, with no red flags, is not by itself a reason for a follow-up; decide on the other signs. Never ask for medical or private details.
 - Still unsure after questions, or a possible emergency you cannot confirm: "hold_for_review". The call will be put through with a spoken caution to her and an alert to the family, which is the safe choice when in doubt.
 - At most ${MAX_FOLLOWUPS} follow-up questions in total. Most calls need none or one.
 

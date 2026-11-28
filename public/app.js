@@ -184,6 +184,8 @@ function renderNav(active) {
   const out = h('button', { type: 'button', class: 'linkbtn' }, 'Sign out');
   out.addEventListener('click', async () => {
     try { await api('POST', '/logout'); } catch { /* ignore */ }
+    // Forget the family phone numbers kept in this browser for the fridge card (security review L8).
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith('gl-family-phone')) localStorage.removeItem(k); } catch { /* ignore */ }
     session = null; recCache.clear(); location.hash = '#/login';
   });
   nav.append(out);

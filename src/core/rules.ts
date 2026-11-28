@@ -154,6 +154,14 @@ export function hasHighSeverity(hits: RuleHit[]): boolean {
   return hits.some(h => h.severity === 'high');
 }
 
+/** The caller's answer to "What is it about?" was only "personal" / "private". */
+export function isVaguePurpose(transcript: TranscriptEntry[]): boolean {
+  const i = transcript.findIndex(e => e.role === 'receptionist' && /what is it about|what's (this|it) about/i.test(e.text));
+  const answer = i >= 0 ? transcript.slice(i + 1).find(e => e.role === 'caller') : undefined;
+  if (!answer) return false;
+  return /^\W*(it'?s |it is |this is )?(a |just )?(personal|private|confidential)( matter| call| business)?\W*$/i.test(answer.text.trim());
+}
+
 const EMERGENCY_PATTERNS: RegExp[] = [
   /\b(accident|crash(ed)?|injur(y|ed|ies)|hurt|hospital|emergency|ambulance|paramedics?|police|sheriff|fire department|fire|(?<!(phone|battery|car) )died|passed away|death|icu|intensive care|stroke|heart attack|911|kidnap(ped|ping)?|ransom|hostage|abducted)\b/,
 ];
