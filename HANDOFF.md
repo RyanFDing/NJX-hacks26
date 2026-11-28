@@ -17,7 +17,7 @@ You are a cloud session. You have this repo and nothing else: no chat history, n
 2. **Do not stop early.** Until 19:00, keep working. When the numbered steps are done, continue down "After the steps".
 3. **Never wait for Ryan.** He is asleep, then on a plane. When a choice is his, take the recommended default, build it so it is easy to reverse, and add a line under "For Ryan to review" in `docs/DECISIONS.md`.
 4. **Instructions as worded.** Do what this file says, the way it says. If a step cannot be done as worded, write one line saying so in `docs/DECISIONS.md` first. Never quietly swap in a different approach. Concerns go in a short sidenote after the work. Pass this rule to every subagent.
-5. **Branches.** Work on branch `finish`. Never push to `main`. Small commits, push after each milestone.
+5. **Branches.** Work on branch `finish`. Never push to `main`. Small commits, push after each milestone. If a push to `finish` is refused (cloud sessions are sometimes limited to `claude/` branches), push to `claude/finish` instead, note it under Progress, and keep going.
 6. **Workflows.** If your token cannot push files under `.github/workflows/`, put the workflow in `docs/workflows/` instead and list "move this file" under "Needs Ryan".
 7. **Secrets and personal data.** Never commit a key, a phone number, a real name of a call recipient or a real transcript. This repo is public. Sample data is fictional and says so.
 8. **Honesty.** Nothing on screen or in the pitch claims a call was screened, blocked or forwarded unless it was. Replays are labelled as recorded or sample runs. Money figures come from a provider's current pricing page, with the link, never from memory.
