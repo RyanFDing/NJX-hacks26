@@ -85,6 +85,10 @@ All fixed lines are spoken by Twilio `<Say>` or injected verbatim; the voice mod
 | after a message | "Thank you. Goodbye." |
 | never said (tested, m3) | "scam", "fraud", "suspicious", "flagged", "verify your identity", "terminated", the model's reasoning |
 
+## She says yes first: the setup call (PRO-BAR B1)
+
+A number is not live until she says yes. In setup step 8, with the family member beside her, the family presses "Call Mom now": GuardLine rings her phone from her GuardLine number and says, slowly, that it is a computer voice calling with the family member's help, what it will do, that the family will see stopped and cautioned calls and will be told her answer; then 1 for yes, 2 for no, 3 to hear it again (exact words in `src/core/lines.ts` `SETUP_CALL`). 1 turns screening on. 2 keeps it off; the family gets a calm, default-priority note that it is her decision. No key changes nothing. Until she says yes, calls to the GuardLine number ring her directly and nothing is kept. The family can instead choose, explicitly, to go live and let GuardLine ask her on the first call it puts through cleanly (the fallback). Widening what the family sees to every call needs her own key press on a second, similar call.
+
 ## What she hears when she picks up (B3)
 
 Played by Twilio `<Number url>` only to her, before the legs join. Fixed text, never model text, no key press needed, played once, under 6 seconds where possible. If the whisper fails, the call still connects.
