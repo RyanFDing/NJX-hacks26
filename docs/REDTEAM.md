@@ -38,6 +38,7 @@ Rules not caught: `s-smart-meter` (a fee mentioned only in a vague way), `s-phar
 ## What a real measurement needs
 
 - Recorded model outputs from a live key for each script (several runs each, since the model varies), fed through the same gates.
+  `npx tsx scripts/redteam-report.ts --live` does one run of this with your `OPENAI_API_KEY` and `SCREENER_MODEL` (added 2026-11-28 by the relay; not yet run, since no key is available here). Run it several times and before changing `SCREENER_MODEL`.
 - Real or realistically acted calls, transcribed by the real speech path, with a mix of legitimate callers the family actually receives.
 - A labelled set written by someone other than the person tuning the rules, kept out of rule tuning.
 
