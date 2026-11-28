@@ -454,7 +454,7 @@ async function screenRound() {
   let gated, decision;
   try {
     if (emergencyClaim) {
-      decision = { action: 'hold_for_review', confidence: 0.5, reasoning: 'GuardLine puts this kind of call through at once, with a caution to Margaret.', red_flags: ruleHits.map(h => h.label), iteration: own.round };
+      decision = { action: 'hold_for_review', confidence: 0.5, reasoning: "A call that says it's an emergency is always put through, with a warning to Margaret.", red_flags: ruleHits.map(h => h.label), iteration: own.round };
       gated = applyGates(decision, { followupsAsked: own.followups, hasFacts: false, ruleHits, emergencyClaim });
     } else {
       decision = await (own.mode === 'live' ? liveJudge : offlineJudge)({ transcript: own.transcript, round: own.round, ruleHits, recipientName: RECIPIENT, facts: [], callerNumber: '+15550100199' });
@@ -462,8 +462,8 @@ async function screenRound() {
     }
   } catch (err) {
     const known = /^(no API key|your key|the model provider)/.test(err.message);
-    const why = err.name === 'AbortError' ? 'it took too long' : /fetch|network/i.test(err.message) ? 'the provider could not be reached' : known ? err.message : 'its answer could not be read';
-    gated = failOpen('error', `The screener did not answer (${why}), so the call is put through with a caution. That is what GuardLine does on a real call too.`, own.round);
+    const why = err.name === 'AbortError' ? 'it took too long' : /fetch|network/i.test(err.message) ? 'the provider could not be reached' : known ? err.message : 'its reply was not in a form GuardLine could use';
+    gated = failOpen('error', `The screener did not answer (${why}), so the call is put through with a caution. GuardLine is built to do this on a real call too.`, own.round);
     decision = gated.decision;
   }
   // The visitor left this call while it was being judged: write nothing into the new page.
