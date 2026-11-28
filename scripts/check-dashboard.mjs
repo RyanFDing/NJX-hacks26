@@ -420,7 +420,7 @@ S.people.find((x) => x.id === 'r3').consent_at = iso(0); // she pressed 1
 await page.waitForSelector('text=Said yes:', { timeout: 8000 });
 ok(!(await page.locator('button:has-text("Turn on GuardLine")').isDisabled()), 'turn on enabled after her yes');
 ok(await page.locator('button:has-text("I can\'t call Grandma now")').isHidden(), 'fallback link hides once she has said yes');
-await page.click('button:has-text("Turn on GuardLine")'); await page.waitForSelector('text=GuardLine is on for Grandma since');
+await page.click('button:has-text("Turn on GuardLine")'); await page.waitForSelector('text=GuardLine is ready since');
 ok(S.goLive.length === glBefore + 1 && !S.goLive.at(-1).without_consent && S.people.find((x) => x.id === 'r3').live_at, 'go-live sent after her yes');
 await look('step8-live', { shot: true });
 await page.waitForSelector('text=The test call arrived.', { timeout: 12000 });

@@ -391,7 +391,7 @@ function declinedNotice(rec, onDone, { withAsk = true } = {}) {
   const L = lab(rec);
   const msg = h('p', { class: 'small', role: 'status' });
   const kids = [h('p', {}, h('strong', {}, `${L} said no, so GuardLine is off.`), ` That is ${L}'s decision.`),
-    rec.route === 'A' && h('p', {}, `If you already changed ${L}'s phone (forwarding and the silence setting), undo both now, so calls show the caller's number again. `, h('a', { href: `#/p/${encodeURIComponent(rec.id)}/card` }, 'How to undo it'), '.')].filter((x) => x);
+    rec.route === 'A' && h('p', {}, `If you already changed ${L}'s phone, undo it now so calls show the caller's number again. Steps are on ${L}'s card: `, h('a', { href: `#/p/${encodeURIComponent(rec.id)}/card` }, 'How to undo it'), '.')].filter((x) => x);
   if (isAdmin() && withAsk) {
     const b = h('button', { type: 'button', class: 'btn' }, `Ask ${L} again on the phone`);
     b.addEventListener('click', async () => {
@@ -571,8 +571,12 @@ async function viewHome(rid) {
     if (rec.live_at && !rec.consent_at && !rec.declined_at) issues.push(h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `${L} has not said yes or no yet`), '. GuardLine will ask on the first call it puts through cleanly: press 1 for yes, 2 for no.')));
     const trustClean = (c) => ({ withTrust: rec.visibility === 'all' && c.outcome === 'forwarded' && c.details_kept !== false });
     // Nothing open: say plainly that it is on and that there is nothing to do (PSYCH-SETUP-WALK M4).
-    const allQuiet = rec.live_at && !rec.declined_at && !issues.length && !recent.length;
+    // Route A: calls reach GuardLine only once her phone is set up; the first call logged after it
+    // went live shows that it is (PSYCH review of 577c7e3).
+    const reaching = rec.route !== 'A' || calls.some((c) => c.created_at >= rec.live_at);
+    const allQuiet = rec.live_at && !rec.declined_at && reaching && !issues.length && !recent.length;
     body.replaceChildren(...[
+      rec.live_at && !rec.declined_at && !reaching && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `Calls don't reach GuardLine yet.`), ` Still to do: set up ${L}'s phone and make a test call.`), isAdmin() ? h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8')) : h('p', { class: 'small' }, 'Ask the person who set up GuardLine to finish step 8.')),
       allQuiet && h('div', { class: 'notice ok' }, h('p', {}, h('strong', {}, `GuardLine is on for ${L}.`), ` Nothing to do. You'll get an alert on your phone if a call needs you${rec.weekly_summary !== false ? ', and a count of the week\'s calls once a week' : ''}.`)),
       rec.declined_at && declinedNotice(rec, () => render(), { withAsk: false }),
       !rec.live_at && !rec.declined_at && (rec.consent_at
@@ -861,9 +865,9 @@ async function viewSettings(rid) {
     const declinedRecently = rec.visibility_declined_at && Date.now() - Date.parse(rec.visibility_declined_at) < 30 * 86400e3;
     const hour = new Date().getHours();
     if (admin && declinedRecently) {
-      visKids.push(h('p', {}, `${L} chose to keep it as it is on ${fullDate(rec.visibility_declined_at)}.`));
+      visKids.push(h('p', {}, `${L} chose to keep it as it is on ${fullDate(rec.visibility_declined_at)}. You can ask again after 30 days.`));
     } else if (admin && (hour >= 21 || hour < 9)) {
-      visKids.push(h('p', { class: 'small' }, `It's late for a call. "Ask ${L} on the phone" is here again after 9 AM.`));
+      visKids.push(h('p', { class: 'small' }, `It's late for a call. Try after 9 AM.`));
     } else if (admin) {
       const askB = h('button', { type: 'button', class: 'btn' }, `Ask ${L} on the phone`);
       const askMsg = h('p', { class: 'small', role: 'status' });
@@ -1463,7 +1467,9 @@ async function step8() {
         if (rec.consent_at || rec.declined_at) callMsg.textContent = '';
         statusEl.replaceChildren(...[rec.declined_at ? declinedNotice(rec, () => poll(true))
           : h('p', { class: `notice ${rec.consent_at ? 'ok' : ''}` }, rec.consent_at ? `Said yes: ${consentLine(rec)}` : `Not answered yet: ${L} has not said yes or no yet.`),
-          rec.live_at && h('p', { class: 'notice ok' }, `GuardLine is on for ${L} since ${shortTime(rec.live_at)}. It is answering calls from numbers ${L} has not saved.`)].filter((x) => x));
+          rec.live_at && h('p', { class: 'notice ok' }, rec.route === 'A'
+            ? `GuardLine is ready since ${shortTime(rec.live_at)}. Calls reach it once ${L}'s phone is set up (below).`
+            : `GuardLine is on for ${L} since ${shortTime(rec.live_at)}. It is answering calls to the new number.`)].filter((x) => x));
         onBtn.disabled = !rec.consent_at || !!rec.live_at || !!rec.declined_at;
         // Only needed to resume after a pause: her yes on the call already turns it on.
         turnOnSec.hidden = !(rec.consent_at && !rec.live_at && !rec.declined_at);
