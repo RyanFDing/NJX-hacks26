@@ -23,7 +23,7 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 
 - A Twilio account, a number and an OpenAI key for a real test call.
 - Creating the Fly.io account (needs a card) and running `fly launch` / `fly deploy`.
-- A real phone test with a real person, including: (1) does Twilio run the `<Dial>` after `<Connect>` when the server drops the stream (kill the server mid-call); (2) do the GA Realtime event names match; (3) does the fallback URL fire when the server is stopped.
+- A real phone test with a real person, step by step in `docs/REAL-CALL-TEST.md`, including: (1) does Twilio run the `<Dial>` after `<Connect>` when the server drops the stream (kill the server mid-call); (2) do the GA Realtime event names match; (3) does the fallback URL fire when the server is stopped.
 - Testing `setup/auto-fallback` on a real Twilio account (does Twilio accept the Studio flow definition; does the flow ring her when the server is stopped).
 - Team names for deck slide 1 (marked `[team names]`), and whether the April build took a real call on stage (the deck no longer claims it).
 - Confirming the unverified prices in `docs/COSTS.md` and carrier codes in the setup guide against the linked pages.

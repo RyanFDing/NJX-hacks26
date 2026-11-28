@@ -108,4 +108,4 @@ DB_PATH=demo.db npm run seed:demo   # fictional sample calls for screenshots
 
 ## Docs
 
-[SPEC](docs/SPEC.md) · [API](docs/API.md) · [Audit of the hackathon build](docs/AUDIT.md) · [Psychology research](docs/PSYCH-RESEARCH.md) · [Costs](docs/COSTS.md) · [Legal questions](docs/LEGAL-NOTES.md) · [Decisions and open items](docs/DECISIONS.md) · [Launch kit](launch/)
+[SPEC](docs/SPEC.md) · [API](docs/API.md) · [Audit of the hackathon build](docs/AUDIT.md) · [Psychology research](docs/PSYCH-RESEARCH.md) · [Costs](docs/COSTS.md) · [Legal questions](docs/LEGAL-NOTES.md) · [Decisions and open items](docs/DECISIONS.md) · [Real-call test plan](docs/REAL-CALL-TEST.md) · [Launch kit](launch/)
