@@ -337,6 +337,15 @@ let peopleNote = '';
 const pendingText = (n) => (n > 0 ? ` ${n} voice ${n === 1 ? 'message' : 'messages'} could not be deleted from Twilio yet; GuardLine will keep trying every hour.` : '');
 const notFinishedText = (rec) => `Not finished: if GuardLine stops working, calls will not reach ${lab(rec)}`;
 
+// ---------- service status (is screening working?) ----------
+const getServiceStatus = () => api('GET', '/service-status').catch((e) => (e.status === 401 ? null : null));
+function drawServiceNotice(box, st, settingsRid) {
+  const down = st && st.ok === false;
+  const msg = 'Screening is not working right now. Calls still ring through, with a caution. Ask whoever set up GuardLine to check the OpenAI account\'s credit and key.';
+  box.replaceChildren(...(down ? [h('div', { class: 'notice stop' }, h('p', {}, h('strong', {}, msg)),
+    isAdmin() && settingsRid && h('p', {}, h('a', { href: `#/p/${encodeURIComponent(settingsRid)}/settings` }, 'Open the server check (in Settings)')))] : []).filter((x) => x));
+}
+
 // ---------- people ----------
 async function viewPeople() {
   const people = await api('GET', '/recipients');
@@ -360,7 +369,11 @@ async function viewPeople() {
     })));
     kids.push(h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: '#/setup/1' }, 'Add another person')));
   }
-  page('People you protect', ...kids);
+  const svc = h('div', { role: 'status' });
+  drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id);
+  page('People you protect', svc, ...kids);
+  const t = setInterval(async () => { if (!document.hidden) drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id); }, 15000);
+  return () => clearInterval(t);
 }
 
 // ---------- person home ----------
@@ -433,6 +446,8 @@ async function viewHome(rid) {
     return { rec, summary, calls };
   };
   let data = await load();
+  const svc = h('div', { role: 'status' });
+  drawServiceNotice(svc, await getServiceStatus(), rid);
   const body = h('div', {});
   const stamp = h('p', { class: 'small muted' });
   const draw = () => {
@@ -471,7 +486,7 @@ async function viewHome(rid) {
   draw();
   const stampNow = () => { stamp.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. This page refreshes by itself.`; };
   stampNow();
-  page(`${data.rec.name}'s calls`, stamp, body);
+  page(`${data.rec.name}'s calls`, svc, stamp, body);
   // Never rebuild the page while focus is inside it or a message is playing; apply the update afterwards.
   let pending = false;
   const maybeRedraw = () => {
@@ -484,6 +499,7 @@ async function viewHome(rid) {
   const timer = setInterval(async () => {
     if (document.hidden) return;
     try {
+      drawServiceNotice(svc, await getServiceStatus(), rid);
       const next = await load();
       const before = data.calls.length;
       data = next;
@@ -706,6 +722,27 @@ async function viewSettings(rid) {
     h('p', {}, `Delete everything GuardLine has kept about ${L}'s calls. The settings stay.`), h('div', { class: 'cta-row' }, delBtn), delMsg);
 
   const kids = [rec.declined_at && declinedNotice(rec, () => render()), h('p', { class: 'muted' }, consentLine(rec)), form, ntfySec, dataSec];
+  if (admin) {
+    const MARK = { ok: ['OK', 'o-forwarded'], warn: ['Needs attention', 'o-held'], fail: ['Not working', 'o-blocked'] };
+    const out = h('div', { 'aria-live': 'polite' });
+    const run = h('button', { type: 'button', class: 'btn' }, 'Check everything');
+    run.addEventListener('click', () => act(run, async () => {
+      const r = await api('GET', '/doctor');
+      const checks = (r && Array.isArray(r.checks)) ? r.checks : [];
+      const bad = checks.filter((c) => c.level !== 'ok').length;
+      out.replaceChildren(
+        h('p', { class: 'summary' }, bad ? `${plural(bad, 'check needs', 'checks need')} attention.` : 'Everything checked is working.'),
+        h('ul', { class: 'list' }, checks.map((c) => { const m = MARK[c.level] || MARK.warn; return h('li', { class: 'item' },
+          h('div', { class: 'row' }, h('span', { class: `badge ${m[1]}` }, m[0]), h('strong', {}, c.name)),
+          c.detail && h('div', { class: 'what' }, c.detail),
+          c.fix && h('div', {}, h('strong', {}, 'What to do: '), c.fix)); })));
+      announce(bad ? `${bad} checks need attention` : 'Everything checked is working');
+    }));
+    kids.push(h('section', { class: 'card', 'aria-labelledby': 'srv-h' }, h('h2', { id: 'srv-h', style: 'margin-top:4px' }, 'Server check'),
+      h('p', {}, 'Checks the address, the database, Twilio, the model provider and ntfy. It changes nothing.'), h('div', { class: 'cta-row' }, run), out,
+      h('h3', {}, 'Backup'), h('p', {}, 'A copy of every person\'s calls and settings. Keep it somewhere private.'),
+      h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: '/api/backup', download: true }, 'Download a backup'))));
+  }
   if (admin) {
     const codeOut = h('div', { role: 'status' });
     const mk = h('button', { type: 'button', class: 'btn' }, rec.has_family_code ? 'Make a new family code' : 'Make a family code');

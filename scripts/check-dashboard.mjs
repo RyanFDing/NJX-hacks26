@@ -50,7 +50,7 @@ const S = {
   ],
   contacts: [{ id: 'k1', phone_number: '+15555550311', name: 'Corner Pharmacy', kind: 'trusted', relationship: 'pharmacy' }, { id: 'k2', phone_number: '+15555550312', name: 'St. Mary Hospital', kind: 'emergency', relationship: null }],
   facts: [{ id: 'f1', fact: 'The first dog was called Biscuit', created_at: iso(900) }],
-  twilio: 'trial', statusCalls: 0, autoCalls: 0, connectFail: true, vmFail: false, testPolls: 0, testStart: null, empty: false, expectHttp: false,
+  twilio: 'trial', statusCalls: 0, autoCalls: 0, connectFail: true, vmFail: false, svcOk: true, testPolls: 0, testStart: null, empty: false, expectHttp: false,
 };
 // minimal valid 0.2 s silent WAV
 const wav = (() => { const n = 1600, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
@@ -64,6 +64,8 @@ async function api(route) {
   if (p === '/logout') { S.loggedIn = false; return json(route, 200, { ok: true }); }
   if (!hasCookie) return json(route, 401, { error: 'Sign in first.' });
   if (p === '/me') return json(route, 200, S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' });
+  if (p === '/service-status') return json(route, 200, { ok: S.svcOk, consecutive_failures: S.svcOk ? 0 : 3, last_failure_at: S.svcOk ? null : iso(2), last_success_at: iso(30) });
+  if (p === '/doctor') return json(route, S.role === 'admin' ? 200 : 403, S.role === 'admin' ? { checks: [{ name: 'Public address', level: 'ok', detail: 'PUBLIC_BASE_URL is set.' }, { name: 'Twilio', level: 'warn', detail: 'The account balance is low.', fix: 'Add credit in the Twilio Console.' }, { name: 'Model provider', level: 'fail', detail: 'OpenAI refused the key.', fix: 'Check the OpenAI key and credit, then restart GuardLine.' }] } : { error: 'Not allowed.' });
   if (p === '/forwarding-codes') return json(route, 200, { verizon: { on: '*71 + the GuardLine number', off: '*73', source: 'https://www.verizon.com/support/call-forwarding-faqs/', verified: false }, att: { on: '*004*GuardLine number#', off: '##004#', source: 'https://www.att.com/support/article/wireless/KM1008820/', verified: false }, tmobile: { on: '**004*GuardLine number#', off: '##004#', source: 'https://www.t-mobile.com/support/plans-features/call-forwarding', verified: false } });
   if (p === '/recipients' && m === 'GET') return json(route, 200, S.empty ? [] : S.people);
   if (p === '/recipients' && m === 'POST') { if (S.people.some((x) => x.guardline_number.slice(-4) === String(body.guardline_number).replace(/\D/g, '').slice(-4))) return json(route, 409, { error: 'That GuardLine number is already protecting someone.' }); const r = rec({ ...body, id: 'r3', carrier: body.carrier || null, consent_at: null, fallback_set: false, route: body.route || 'A' }); S.people.push(r); return json(route, 201, r); }
@@ -233,6 +235,17 @@ ok(await page.evaluate(() => document.activeElement && document.activeElement.te
 ok(S.people[0].visibility === 'all' && S.people[0].retention_days === 90, 'settings patched');
 await go('#/p/r1'); await page.waitForSelector('text=No warning signs found');
 t = await look('home-all'); ok(/Saved number(?!s)/.test(t) && t.includes('Mom chose: you see every screened call.'), 'home with visibility all lists clean calls');
+// screening down: red notice on people and home, polled without stealing focus
+S.svcOk = false;
+await go('#/people'); await page.waitForSelector('text=Screening is not working right now.');
+t = await look('people-svc-down');
+ok(/Calls still ring through, with a caution\. Ask whoever set up GuardLine to check the OpenAI account's credit and key\./.test(t), 'people page service notice');
+await go('#/p/r1'); await page.waitForSelector('text=Screening is not working right now.');
+ok((await page.locator('a:has-text("Open the server check")').count()) === 1, 'admin gets a link to the server check');
+await page.focus('a:has-text("See details") >> nth=0'); S.svcOk = true; await page.waitForTimeout(16000);
+ok(await page.evaluate(() => document.activeElement && document.activeElement.textContent === 'See details'), 'service notice poll does not steal focus');
+ok((await page.locator('text=Screening is not working right now.').count()) === 0, 'notice clears when screening works again');
+await page.evaluate(() => document.activeElement.blur());
 // auto-refresh must not rebuild the page under a keyboard user (about 16 s)
 await page.focus('a:has-text("See details") >> nth=0');
 S.calls.unshift(call('c11', 'blocked', 0, { caller_number: '+15555550777' }));
@@ -244,6 +257,10 @@ await page.waitForSelector('text=(555) 555-0777');
 S.calls.shift();
 await go('#/p/r1/settings'); await page.waitForSelector('text=Send a test alert');
 await page.click('button:has-text("Send a test alert")'); await page.waitForSelector('text=Test alert sent');
+await page.click('button:has-text("Check everything")'); await page.waitForSelector('text=Not working');
+t = await look('settings-doctor', { shot: true });
+ok(/OK/.test(t) && /Needs attention/.test(t) && /Not working/.test(t) && /What to do: Check the OpenAI key and credit/.test(t), 'server check lists markers, detail and fix');
+ok((await page.getAttribute('a:has-text("Download a backup")', 'href')) === '/api/backup' && /A copy of every person's calls and settings\. Keep it somewhere private\./.test(t), 'backup link and sentence');
 await page.click('button:has-text("Delete everything GuardLine has kept about Mom")'); await page.waitForSelector('dialog[open]'); t = await look('settings-delete-dialog', { shot: true }); ok(/pharmacy and doctor will be asked questions again/.test(await page.locator('dialog').innerText()), 'delete dialog warns about saved numbers');
 await page.click('dialog button:has-text("Delete everything")'); await page.waitForSelector('text=Deleted 8 calls, 2 voice messages, 2 saved numbers and 1 fact. 1 voice message could not be deleted from Twilio yet; GuardLine will keep trying every hour.');
 await page.fill('#ntfy-token', 'tk_secret'); await page.click('button:has-text("Save token")');
