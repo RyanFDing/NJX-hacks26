@@ -23,6 +23,9 @@ describe('applyGates', () => {
   });
   it('never blocks without a named red flag', () => {
     expect(applyGates(d({ action: 'reject', confidence: 0.02, red_flags: [] }), ctx)).toMatchObject({ action: 'warn', outcome: 'held' });
+    // A blank flag is not a named reason (fail-open review m1).
+    expect(applyGates(d({ action: 'reject', confidence: 0.02, red_flags: [' '] }), ctx)).toMatchObject({ action: 'warn', outcome: 'held' });
+    expect(parseDecision('{"action":"reject","confidence":0.02,"reasoning":"x","red_flags":[""," "]}', 1).red_flags).toEqual([]);
   });
   it('blocks a near-certain reject with a red flag', () => {
     expect(applyGates(d({ action: 'reject', confidence: 0.02, red_flags: ['gift cards'] }), ctx)).toMatchObject({ action: 'block', outcome: 'blocked' });

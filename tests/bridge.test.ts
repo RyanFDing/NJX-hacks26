@@ -16,7 +16,12 @@ function fakeRealtime(script: (ws: WebSocket, received: any[]) => void) {
   const wss = new WebSocketServer({ port: 0 });
   const received: any[] = [];
   wss.on('connection', (ws) => {
-    ws.on('message', (d) => received.push(JSON.parse(d.toString())));
+    ws.on('message', (d) => {
+      const m = JSON.parse(d.toString());
+      received.push(m);
+      // Like the real server: confirm the session settings.
+      if (m.type === 'session.update') ws.send(JSON.stringify({ type: 'session.updated', session: m.session }));
+    });
     script(ws, received);
   });
   cleanups.push(() => wss.close());
@@ -91,6 +96,40 @@ describe('media-stream bridge', () => {
     await expect.poll(() => deps.control.updateCall.mock.calls.length, { timeout: 4000 }).toBe(1);
     expect(deps.control.updateCall.mock.calls[0][1]).toContain('kind=held');
     expect(getCallById(deps.db, r.id, 'CA8')).toMatchObject({ outcome: 'held', decision_source: 'error' });
+  });
+
+  it('a voice session that never starts is put through with a caution within seconds (fail-open review B2)', async () => {
+    const rt = fakeRealtime((ws) => { ws.removeAllListeners('message'); ws.on('message', () => {}); });
+    const { deps, r, wsUrl } = await start(rt.url);
+    const token = registerPendingStream({ callSid: 'CA20', recipientId: r.id, callerNumber: '+15559990000' });
+    const c = twilioClient(wsUrl);
+    await c.opened;
+    c.ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZ20', callSid: 'CA20', customParameters: { token } } }));
+    await expect.poll(() => deps.control.updateCall.mock.calls.length, { timeout: 8000 }).toBe(1);
+    expect(getCallById(deps.db, r.id, 'CA20')).toMatchObject({ outcome: 'held', decision_source: 'error' });
+  }, 12000);
+
+  it('a Realtime error before the session starts fails open at once (B2)', async () => {
+    const rt = fakeRealtime((ws) => { ws.removeAllListeners('message'); ws.on('message', () => ws.send(JSON.stringify({ type: 'error', error: { message: 'insufficient_quota' } }))); });
+    const { deps, r, wsUrl } = await start(rt.url);
+    const token = registerPendingStream({ callSid: 'CA21', recipientId: r.id, callerNumber: '+15559990000' });
+    const c = twilioClient(wsUrl);
+    await c.opened;
+    c.ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZ21', callSid: 'CA21', customParameters: { token } } }));
+    await expect.poll(() => deps.control.updateCall.mock.calls.length, { timeout: 3000 }).toBe(1);
+    expect(getCallById(deps.db, r.id, 'CA21')).toMatchObject({ outcome: 'held' });
+  });
+
+  it('the media stream dropping without a stop is not recorded as the caller hanging up (M3)', async () => {
+    const rt = fakeRealtime(() => {});
+    const { deps, r, wsUrl } = await start(rt.url);
+    const token = registerPendingStream({ callSid: 'CA22', recipientId: r.id, callerNumber: '+15559990000' });
+    const c = twilioClient(wsUrl);
+    await c.opened;
+    c.ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZ22', callSid: 'CA22', customParameters: { token } } }));
+    await new Promise(res => setTimeout(res, 200));
+    c.ws.terminate();
+    await expect.poll(() => getCallById(deps.db, r.id, 'CA22')?.outcome, { timeout: 3000 }).toBe('held');
   });
 
   it('the caller hanging up mid-call is logged as hung_up', async () => {

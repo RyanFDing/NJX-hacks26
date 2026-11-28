@@ -70,6 +70,8 @@ export type RealtimeEvent =
   | { kind: 'speech_started' }
   | { kind: 'speech_stopped' }
   | { kind: 'response_done' }
+  | { kind: 'session_ready' }
+  | { kind: 'transcription_failed'; message: string }
   | { kind: 'error'; message: string }
   | { kind: 'ignore' };
 
@@ -99,6 +101,10 @@ export function normalizeEvent(e: { type?: string; [k: string]: any }): Realtime
       return { kind: 'speech_stopped' };
     case 'response.done':
       return { kind: 'response_done' };
+    case 'session.updated':
+      return { kind: 'session_ready' };
+    case 'conversation.item.input_audio_transcription.failed':
+      return { kind: 'transcription_failed', message: String(e.error?.message ?? 'transcription failed') };
     case 'error':
       return { kind: 'error', message: String(e.error?.message ?? 'unknown realtime error') };
     default:

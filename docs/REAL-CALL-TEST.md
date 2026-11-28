@@ -62,6 +62,20 @@ You need: a Twilio account **upgraded from trial**, one Twilio number, an OpenAI
 - Turn forwarding off with the carrier's off code and turn the silence setting off on A.
 - Delete test data in the dashboard (Settings → delete), and check the voice message is gone from Twilio Console → Monitor → Recordings.
 
+## Fail-open checks from the code review
+
+From `docs/reviews/FAIL-OPEN-REVIEW.md` ("Needs a real-call test"). The code handles each case, but only a real call shows what Twilio and OpenAI actually do.
+
+- **F1. Stream ends, Twilio runs the `<Dial>`.** Mid-questions: (a) stop the server normally, (b) kill it (`fly machine stop`), (c) cut the network. Her phone should ring (from "GuardLine call") each time.
+- **F2. Caller hangs up mid-questions.** The dashboard should say "Caller hung up", not "Put through". (Checks that Twilio sends `stop` on a hang-up.)
+- **F3. Caller hangs up right after "One moment, please".** The row should say the caller hung up while GuardLine was putting the call through (Twilio error 21220 on the redirect).
+- **F4. Server stopped while her phone is ringing** (the whisper URL fails). Note what she hears and whether the call connects.
+- **F5. Out of OpenAI credit** (or a wrong `REALTIME_MODEL`): the caller should hear the disclosure, then be put through with a caution within about 5 seconds, and after 3 such calls the family gets "screening is not working".
+- **F6. Follow-up question while "Still checking" plays**: the follow-up must be spoken; otherwise the call waits for the 75 s deadline.
+- **F7. Route A saved-number loop**: call from a saved number and let it ring out; repeat while she is on another call. She should ring once and the caller should be offered a message. Note whether `ForwardedFrom` arrives.
+- **F8. Server down, route A**: after re-running "Set it up for me" in step 4 (the fallback now rings from the GuardLine number), call her real number from an unknown phone with the server stopped. Her phone should ring showing "GuardLine call"; if she doesn't answer, the caller hears that she can't take the call.
+- **F9. Deploy mid-call**: run `fly deploy` during the questions; her phone should ring at once.
+
 ## Results
 
 | step | date | carrier / phone | result | notes |

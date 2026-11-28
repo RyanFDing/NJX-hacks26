@@ -94,7 +94,7 @@ export function parseDecision(text: string, iteration: number): ScreeningDecisio
     next_question: typeof parsed.next_question === 'string' ? parsed.next_question : undefined,
     confidence,
     reasoning: typeof parsed.reasoning === 'string' && parsed.reasoning ? parsed.reasoning : 'No reasoning provided.',
-    red_flags: Array.isArray(parsed.red_flags) ? parsed.red_flags.filter((f: unknown) => typeof f === 'string') : [],
+    red_flags: Array.isArray(parsed.red_flags) ? parsed.red_flags.filter((f: unknown): f is string => typeof f === 'string' && f.trim() !== '').map((f: string) => f.trim()) : [],
     verified_fact_matched: parsed.verified_fact_matched === true,
     iteration: typeof parsed.iteration === 'number' ? parsed.iteration : iteration,
   };

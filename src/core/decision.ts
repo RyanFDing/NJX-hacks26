@@ -120,7 +120,7 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
     gate = `reject above ${REJECT_MAX_CONFIDENCE}`;
   }
   // 4. ...and a named reason.
-  if (d.action === 'reject' && d.red_flags.length === 0) {
+  if (d.action === 'reject' && d.red_flags.filter(f => typeof f === 'string' && f.trim()).length === 0) {
     d = { ...d, action: 'hold_for_review' };
     gate = 'reject without a red flag';
   }

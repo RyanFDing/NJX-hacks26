@@ -50,6 +50,8 @@ export class CallFlow {
   private deadline: ReturnType<typeof setTimeout> | null = null;
   private stillChecking: ReturnType<typeof setTimeout> | null = null;
   private readonly now: () => number;
+  /** Twilio said the stream stopped (the caller hung up, or our redirect took effect). */
+  private streamEnded = false;
 
   constructor(private readonly deps: FlowDeps, readonly callSid: string, readonly callerNumber: string) {
     this.now = deps.now ?? Date.now;
@@ -107,10 +109,15 @@ export class CallFlow {
     }, STILL_CHECKING_MS);
 
     const r = this.deps.recipient;
-    const facts = getSecurityContext(this.deps.db, r.id).map(f => f.fact);
-    const ruleHits = scanRedFlags(this.transcript);
     let gated: GatedDecision;
     try {
+      // Never judge a call GuardLine could not hear: no caller words means put it through
+      // (FAIL-OPEN-REVIEW M6).
+      if (!this.transcript.some(e => e.role === 'caller' && /\w/.test(e.text))) {
+        throw new Error('no caller words were heard');
+      }
+      const facts = getSecurityContext(this.deps.db, r.id).map(f => f.fact);
+      const ruleHits = scanRedFlags(this.transcript);
       const decision = await withTimeout(
         this.deps.screen({ transcript: [...this.transcript], callerNumber: this.callerNumber, recipientName: r.name, iteration: round, facts, ruleHits }),
         SCREENER_TIMEOUT_MS + 500,
@@ -118,11 +125,14 @@ export class CallFlow {
       gated = applyGates(decision, { followupsAsked: this.followups, hasFacts: facts.length > 0, ruleHits, vaguePurpose: isVaguePurpose(this.transcript), facts, recipientName: r.name, preset: r.preset ?? 'clear' });
       noteServiceSuccess();
     } catch (err) {
-      if (noteServiceFailure(r.id)) this.deps.alert('service_down', r);
       const msg = err instanceof Error ? err.message : String(err);
+      const unheard = /no caller words/.test(msg);
+      if (!unheard && noteServiceFailure(r.id)) this.deps.alert('service_down', r);
       const timedOut = /time/i.test(msg) || err instanceof TimeoutError;
       console.error(`[${this.callSid}] screener failed (${msg}); failing open`);
-      gated = failOpen(timedOut ? 'timeout' : 'error', 'The screening model did not answer in time, so the call was put through with a caution.', round);
+      gated = failOpen(timedOut ? 'timeout' : 'error', unheard
+        ? 'GuardLine could not hear what the caller said, so the call was put through with a caution.'
+        : 'The screening model did not answer in time, so the call was put through with a caution.', round);
     }
     this.clearStillChecking();
     if (this.finished) return;
@@ -138,13 +148,29 @@ export class CallFlow {
 
   /** The caller hung up (or the stream stopped) before a decision. */
   onCallerHangup(): void {
+    this.streamEnded = true;
     if (this.finished) return;
     this.state = 'done';
     this.clearTimers();
+    this.saveHungUp('The caller hung up before GuardLine could decide.');
+  }
+
+  private saveHungUp(reasoning: string): void {
     const spoke = this.transcript.some(e => e.role === 'caller' && /\w/.test(e.text));
-    const record = this.record({ action: 'warn', outcome: 'hung_up', source: 'caller', decision: { action: 'hold_for_review', confidence: 0.5, reasoning: 'The caller hung up before GuardLine could decide.', red_flags: scanRedFlags(this.transcript).map(h => h.label), iteration: this.round } }, spoke);
-    if (!this.recentLowAlert('hung_up')) this.deps.alert('hung_up', this.deps.recipient);
-    logCall(this.deps.db, record);
+    const record = this.record({ action: 'warn', outcome: 'hung_up', source: 'caller', decision: { action: 'hold_for_review', confidence: 0.5, reasoning, red_flags: scanRedFlags(this.transcript).map(h => h.label), iteration: this.round } }, spoke);
+    let alerted = false;
+    try { alerted = this.recentLowAlert('hung_up'); } catch { /* the push is the safer mistake */ }
+    if (!alerted) this.deps.alert('hung_up', this.deps.recipient);
+    this.save(record);
+  }
+
+  /**
+   * The server is going away (deploy, restart): ring her now from the GuardLine number, with no
+   * whisper or callbacks to this server (FAIL-OPEN-REVIEW M4).
+   */
+  async failOpenForShutdown(): Promise<void> {
+    if (this.finished) return;
+    await this.finish(failOpen('error', 'GuardLine restarted during the call, so the call was put through to her directly.', this.round), { bare: true });
   }
 
   /** The voice assistant failed. Put the call through with a caution. */
@@ -155,7 +181,7 @@ export class CallFlow {
     void this.finish(failOpen('error', 'The voice assistant stopped working, so the call was put through with a caution.', this.round));
   }
 
-  async finish(gated: GatedDecision): Promise<void> {
+  async finish(gated: GatedDecision, opts: { bare?: boolean } = {}): Promise<void> {
     if (this.finished) return;
     this.state = 'finishing';
     this.final = gated;
@@ -163,10 +189,13 @@ export class CallFlow {
     const r = this.deps.recipient;
     const record = this.record(gated, true);
     const outcome = gated.outcome!;
-    const alreadyAlerted = outcome === 'blocked' && this.recentLowAlert('blocked');
+    let alreadyAlerted = false;
+    try { alreadyAlerted = outcome === 'blocked' && this.recentLowAlert('blocked'); } catch { /* push anyway */ }
 
     const base = this.deps.config.publicBaseUrl;
-    const twiml = outcome === 'blocked'
+    const twiml = opts.bare
+      ? forwardCall({ to: r.real_number, callerId: r.guardline_number, timeoutSeconds: 18 }, LINES.unsure)
+      : outcome === 'blocked'
       ? blockWithVoicemail({
           actionUrl: `${base}/voice/voicemail?rid=${encodeURIComponent(r.id)}`,
           recordingCallbackUrl: `${base}/voice/recording?rid=${encodeURIComponent(r.id)}`,
@@ -185,6 +214,14 @@ export class CallFlow {
       if (!alreadyAlerted) this.deps.alert(outcome, r);
     } catch (err) {
       console.error(`[${this.callSid}] could not update the call (${err instanceof Error ? err.message : err}); dropping the stream so Twilio dials her`);
+      // Twilio refuses to redirect a call that has ended (21220): the caller hung up while GuardLine
+      // was putting it through. Say that, not that it rang her (FAIL-OPEN-REVIEW M1).
+      if (this.streamEnded || (err as { code?: number })?.code === 21220) {
+        this.deps.dropStream();
+        this.saveHungUp('The caller hung up while GuardLine was putting the call through.');
+        this.state = 'done';
+        return;
+      }
       // Even a stopped call rings through if we cannot control it: fail open. Record and alert
       // what really happened: it rang her directly, with no caution (QA pass 2, issue 1).
       this.deps.dropStream();

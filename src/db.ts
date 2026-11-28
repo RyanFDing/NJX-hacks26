@@ -374,6 +374,11 @@ export function getCallBySid(db: DB, id: string): CallRecord | null {
   return r ? rowToCall(r) : null;
 }
 
+/** Add a short fact about how the call ended to its reasoning (only for this person's call). */
+export function appendCallNote(db: DB, callSid: string, recipientId: string, note: string): void {
+  db.prepare("UPDATE calls SET risk_reasoning = TRIM(COALESCE(risk_reasoning, '') || ' ' || ?) WHERE id = ? AND recipient_id = ?").run(note, callSid, recipientId);
+}
+
 export function setVoicemailText(db: DB, callSid: string, text: string): void {
   db.prepare('UPDATE calls SET voicemail_text = ? WHERE id = ?').run(text.slice(0, 4000), callSid);
 }

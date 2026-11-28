@@ -6,7 +6,7 @@ import type { Config } from './config.js';
 import type { RecipientRow } from './types.js';
 import type { AlertKind } from './alerts.js';
 import type { CallControl } from './call-control.js';
-import { queueRecordingDelete, setVoicemailText, findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
+import { appendCallNote, queueRecordingDelete, setVoicemailText, findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
 import { blockWithVoicemail, consentAnswer, setupCall, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
 import { registerPendingStream } from './pending.js';
 import { normalizeNumber, maskNumber } from './phone.js';
@@ -63,12 +63,14 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
     return;
   }
 
-  const log = (outcome: 'whitelisted' | 'held' | 'forwarded' | 'missed', source: 'trusted' | 'emergency' | 'callback' | 'loop', reasoning: string) =>
-    logCall(db, {
+  // A failed write must never stop the call being answered (FAIL-OPEN-REVIEW m5).
+  const log = (outcome: 'whitelisted' | 'held' | 'forwarded' | 'missed', source: 'trusted' | 'emergency' | 'callback' | 'loop', reasoning: string) => {
+    try { logCall(db, {
       id: callSid, recipient_id: r.id, caller_number: from, caller_name: null, stated_relationship: null, stated_purpose: null,
       knew_recipient_name: null, confidence_score: null, risk_reasoning: reasoning, red_flags: [], outcome, decision_source: source,
       questions_asked: 0, screening_ms: 0, caller_spoke: null, transcript: null, created_at: new Date().toISOString(),
-    });
+    }); } catch (err) { console.error('Could not log the call:', err instanceof Error ? err.message : err); }
+  };
 
   // Loop guard: a call she did not answer, forwarded back by her carrier. Take a message instead.
   if (from === r.guardline_number) {
@@ -93,10 +95,35 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   // number is screened like any other (security review L1).
   // shortcut: only an explicit failure is distrusted; many landlines carry no attestation at all.
   const stir = String(req.body.StirVerstat || '');
-  const contact = /fail/i.test(stir) ? null : findContact(db, r.id, from);
+  const stirFailed = /fail/i.test(stir);
+  let saved: ReturnType<typeof findContact> = null;
+  try { saved = findContact(db, r.id, from); } catch (err) { console.error('Contact lookup failed:', err instanceof Error ? err.message : err); }
+  // An emergency number whose caller ID failed verification is still never screened: it rings
+  // through with a caution instead (FAIL-OPEN-REVIEW m2, rule 9).
+  if (saved && stirFailed && saved.kind === 'emergency') {
+    log('held', 'emergency', 'A saved hospital or emergency number, but the caller ID could not be verified, so it was put through with a caution.');
+    deps.alert('held', r);
+    xml(res, forwardCall({
+      to: r.real_number, callerId: r.guardline_number, timeoutSeconds: 18,
+      whisperUrl: `${base}/voice/whisper?rid=${rid}&kind=held`, actionUrl: `${base}/voice/after-dial?rid=${rid}`,
+    }, LINES.unsure));
+    return;
+  }
+  const contact = stirFailed ? null : saved;
   if (contact) {
+    // Rung through for this number in the last 90 seconds: her carrier is handing it back because
+    // she is busy or did not answer. Take a message instead of ringing her again (FAIL-OPEN-REVIEW M5).
+    let again = false;
+    try { again = countCallsFrom(db, r.id, from, { outcome: 'whitelisted' }, 90_000) > 0; } catch { /* ring her */ }
+    if (again) {
+      log('missed', contact.kind === 'emergency' ? 'emergency' : 'trusted', 'A saved number she did not answer; the caller was offered a voice message.');
+      xml(res, blockWithVoicemail({ line: LINES.notAvailable, actionUrl: `${base}/voice/voicemail?rid=${rid}`, recordingCallbackUrl: `${base}/voice/recording?rid=${rid}` }));
+      return;
+    }
     log('whitelisted', contact.kind === 'emergency' ? 'emergency' : 'trusted', contact.kind === 'emergency' ? 'Hospital and emergency number' : 'Saved number');
-    xml(res, forwardCall({ to: r.real_number, timeoutSeconds: 25, actionUrl: `${base}/voice/after-dial?rid=${rid}` }));
+    // 18 seconds, like every other ring, so GuardLine offers the message before her carrier's
+    // no-answer timer hands the call back.
+    xml(res, forwardCall({ to: r.real_number, timeoutSeconds: 18, actionUrl: `${base}/voice/after-dial?rid=${rid}` }));
     return;
   }
 
@@ -117,7 +144,7 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   xml(res, startScreening({
     wsUrl: wsUrl(config),
     token,
-    fallbackDial: { to: r.real_number, callerId: r.guardline_number, timeoutSeconds: 18 },
+    fallbackDial: { to: r.real_number, callerId: r.guardline_number, timeoutSeconds: 18, actionUrl: `${base}/voice/after-dial?rid=${rid}` },
   }));
 }
 
@@ -203,7 +230,13 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
   router.post('/after-dial', (req, res) => {
     const r = recipientFrom(req);
     const status = String(req.body.DialCallStatus || '');
-    if (!r || status === 'completed' || status === 'answered') return xml(res, hangup());
+    if (!r) return xml(res, sayAndHangup(LINES.notAvailableNoMessage));
+    if (status === 'completed' || status === 'answered') return xml(res, hangup());
+    // The record should not say more than happened: note that the ring did not reach her
+    // (FAIL-OPEN-REVIEW m4).
+    const note = status === 'failed' ? 'Her phone could not be reached.' : status === 'canceled' ? 'The caller hung up before she answered.' : status === 'busy' ? 'Her line was busy.' : status === 'no-answer' ? 'She did not answer.' : '';
+    if (note) { try { appendCallNote(db, String(req.body.CallSid || ''), r.id, note); } catch { /* the call matters more */ } }
+    if (status === 'canceled') return xml(res, hangup());
     const rid = encodeURIComponent(r.id);
     xml(res, blockWithVoicemail({
       line: LINES.notAvailable,

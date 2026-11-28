@@ -99,6 +99,39 @@ describe('Twilio webhooks', () => {
     expect(getCallById(deps.db, rid, 'CA102')!.caller_number).toBe('unknown');
   });
 
+  it('a saved number she did not answer is handed back by her carrier: take a message, no ring loop (fail-open review M5)', async () => {
+    addContact(deps.db, rid, { id: 'cs1', phone_number: '+15551230000', name: 'Dr. Lee', relationship: null, kind: 'trusted' });
+    const first = await incoming('+15551230000', { CallSid: 'CAs1' });
+    expect(first.text).toContain('<Dial');
+    expect(first.text).toContain('timeout="18"');
+    const back = await incoming('+15551230000', { CallSid: 'CAs2' });
+    expect(back.text).not.toContain('<Dial');
+    expect(back.text).toContain('<Record');
+    expect(getCallById(deps.db, rid, 'CAs2')).toMatchObject({ outcome: 'missed' });
+  });
+
+  it('a saved emergency number with a failed caller-ID check still rings through, with a caution (m2)', async () => {
+    addContact(deps.db, rid, { id: 'cs2', phone_number: '+15551230001', name: 'St. Mary', relationship: null, kind: 'emergency' });
+    const res = await incoming('+15551230001', { CallSid: 'CAe1', StirVerstat: 'TN-Validation-Failed' });
+    expect(res.text).not.toContain('<Connect');
+    expect(res.text).toContain('kind=held');
+    expect(getCallById(deps.db, rid, 'CAe1')).toMatchObject({ outcome: 'held', decision_source: 'emergency' });
+  });
+
+  it('after-dial notes when her phone could not be reached (m4)', async () => {
+    logCall(deps.db, { id: 'CAn', recipient_id: rid, caller_number: '+15559990000', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.9, risk_reasoning: 'Pharmacy.', outcome: 'forwarded', transcript: null, created_at: new Date().toISOString() });
+    await post(app, `/voice/after-dial?rid=${rid}`, { CallSid: 'CAn', DialCallStatus: 'failed' });
+    expect(getCallById(deps.db, rid, 'CAn')!.risk_reasoning).toBe('Pharmacy. Her phone could not be reached.');
+  });
+
+  it('the server-down fallback rings her from the GuardLine number and ends a call handed back (B1)', async () => {
+    const { fallbackFlowDefinition } = await import('../src/call-control.js');
+    const def = JSON.stringify(fallbackFlowDefinition('+15550001111', '+15550002222'));
+    expect(def).toContain('"caller_id":"+15550002222"');
+    expect(def).not.toContain('contact.channel.address');
+    expect(def).toContain('"value":"+15550002222"');
+  });
+
   it('callback rule: someone who spoke and hung up gets through with a caution once, silent hang-ups do not', async () => {
     const base = { recipient_id: rid, caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: null, risk_reasoning: null, transcript: null, outcome: 'hung_up' as const };
     logCall(deps.db, { ...base, id: 'CAa', caller_number: '+15559990001', caller_spoke: true, created_at: new Date(Date.now() - 3600e3).toISOString() });

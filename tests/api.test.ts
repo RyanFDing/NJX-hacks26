@@ -316,7 +316,7 @@ describe('API behaviour', () => {
     const rid = addMargaret(deps.db).id;
     deps.control.findNumber.mockResolvedValue({ sid: 'PN1', voiceUrl: null, voiceFallbackUrl: 'https://webhooks.twilio.com/v1/Accounts/ACtest/Flows/FW1' });
     const ok = await request(app).post(`/api/recipients/${rid}/setup/auto-fallback`).set(auth);
-    expect(deps.control.createFallback).toHaveBeenCalledWith('PN1', '+15550001111', 'Mom');
+    expect(deps.control.createFallback).toHaveBeenCalledWith('PN1', '+15550001111', 'Mom', '+15550002222');
     expect(ok.body.fallback_set).toBe(true);
     deps.control.createFallback.mockRejectedValueOnce(new Error('bad definition'));
     const fail = await request(app).post(`/api/recipients/${rid}/setup/auto-fallback`).set(auth);

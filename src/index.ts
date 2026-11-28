@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import { initDb, migrateLegacyEnv } from './db.js';
 import { createVoiceRouter } from './twilio.js';
-import { setupWebSocketServer } from './ws-handler.js';
+import { failOpenAll, setupWebSocketServer } from './ws-handler.js';
 import { createApiRouter } from './api.js';
 import { rateLimit, sameOriginWrites, sessionMiddleware, twilioSignature } from './auth.js';
 import { twilioCallControl, type CallControl } from './call-control.js';
@@ -143,17 +143,19 @@ async function main() {
   void sweep();
   const sweepTimer = setInterval(sweep, 60 * 60_000);
 
-  const shutdown = () => {
+  const shutdown = async () => {
     console.log('Shutting down...');
     clearInterval(sweepTimer);
+    setTimeout(() => process.exit(1), 15_000).unref();
+    // Calls being screened are put straight through first (FAIL-OPEN-REVIEW M4), at most 5 s.
+    await Promise.race([failOpenAll(), new Promise(res => setTimeout(res, 5_000))]).catch(() => undefined);
     server.close(() => {
       db.close();
       process.exit(0);
     });
-    setTimeout(() => process.exit(1), 10_000).unref();
   };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
 
   server.listen(config.port, '0.0.0.0', () => {
     console.log(`GuardLine listening on port ${config.port}`);

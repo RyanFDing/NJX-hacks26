@@ -26,10 +26,20 @@ const CALLER_SILENCE_MS = 800;
 const BOT_GAP_MS = 1500;
 const POLL_MS = 50;
 const MAX_WAIT_MS = 6000;
+/** The voice session must be configured this soon after the stream starts, or the call fails open. */
+const SESSION_READY_MS = 5000;
 
 const active = new Set<CallFlow>();
 export function activeCallCount(): number {
   return active.size;
+}
+
+/**
+ * The server is shutting down (deploy or restart): put every call still being screened straight
+ * through to her, from the GuardLine number, with no link back to this server (FAIL-OPEN-REVIEW M4).
+ */
+export async function failOpenAll(): Promise<void> {
+  await Promise.all([...active].map(f => f.failOpenForShutdown().catch(() => undefined)));
 }
 
 export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocketServer {
@@ -53,6 +63,8 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
     let lastCallerSpeechEnd = 0;
     let lastBotSpeechEnd = 0;
     let injectTimer: ReturnType<typeof setTimeout> | null = null;
+    let sessionTimer: ReturnType<typeof setTimeout> | null = null;
+    let stopSeen = false;
     // A stream that never sends a valid start within 10 s is not Twilio.
     const startTimer = setTimeout(() => { if (!flow) twilioWs.close(); }, 5_000);
 
@@ -81,6 +93,7 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
     const teardown = () => {
       clearTimeout(startTimer);
       if (injectTimer) clearTimeout(injectTimer);
+      if (sessionTimer) clearTimeout(sessionTimer);
       if (flow) { flow.dispose(); active.delete(flow); }
       if (openaiWs && (openaiWs.readyState === WebSocket.OPEN || openaiWs.readyState === WebSocket.CONNECTING)) openaiWs.close();
     };
@@ -113,18 +126,32 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
         active.add(current);
         current.start();
 
-        const ows = new WebSocket(realtimeUrl(deps.config), { headers: realtimeHeaders(deps.config) });
+        // A voice session that never gets configured (handshake hangs, session.update rejected, out of
+        // credit) must not leave the caller in silence: fail open (FAIL-OPEN-REVIEW B2).
+        let sessionReady = false;
+        sessionTimer = setTimeout(() => { if (!sessionReady) current.onVoiceFailure('the voice session did not start'); }, SESSION_READY_MS);
+        const ows = new WebSocket(realtimeUrl(deps.config), { headers: realtimeHeaders(deps.config), handshakeTimeout: SESSION_READY_MS });
         openaiWs = ows;
         ows.on('open', () => {
           ows.send(JSON.stringify(sessionUpdate(deps.config, receptionistInstructions())));
-          // The disclosure was already said by Twilio; the assistant starts with the first question.
-          ows.send(JSON.stringify({ type: 'response.create' }));
         });
         ows.on('message', (raw: Buffer) => {
           let event: any;
           try { event = JSON.parse(raw.toString()); } catch { return; }
           const e = normalizeEvent(event);
           switch (e.kind) {
+            case 'session_ready':
+              if (!sessionReady) {
+                sessionReady = true;
+                if (sessionTimer) clearTimeout(sessionTimer);
+                // The disclosure was already said by Twilio; the assistant starts with the first question.
+                ows.send(JSON.stringify({ type: 'response.create' }));
+              }
+              break;
+            case 'transcription_failed':
+              // GuardLine cannot hear the caller: never judge a call it could not hear (FAIL-OPEN-REVIEW M6).
+              current.onVoiceFailure(`caller speech could not be transcribed (${e.message})`);
+              break;
             case 'audio':
               if (twilioWs.readyState === WebSocket.OPEN) twilioWs.send(JSON.stringify({ event: 'media', streamSid, media: { payload: e.delta } }));
               break;
@@ -147,6 +174,9 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
               break;
             case 'error':
               console.error(`[${current.callSid}] realtime error: ${e.message}`);
+              // Before the session is set up, an error means there will be no voice: fail open.
+              // Later errors are often harmless (e.g. cancelling a response that already ended).
+              if (!sessionReady) current.onVoiceFailure(`realtime error before the session started: ${e.message}`);
               break;
           }
         });
@@ -164,6 +194,7 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
 
       if (msg.event === 'stop') {
         // Twilio stops the stream when the caller hangs up or when we redirect the call.
+        stopSeen = true;
         flow?.onCallerHangup();
         teardown();
       }
@@ -171,7 +202,9 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
 
     twilioWs.on('close', () => {
       uncount();
-      flow?.onCallerHangup();
+      // Closed with no 'stop': the connection dropped, not the caller. Twilio goes on to the fallback
+      // <Dial>; put the call through with the caution ourselves and record that (FAIL-OPEN-REVIEW M3).
+      if (!stopSeen) flow?.onVoiceFailure('the media stream dropped');
       teardown();
     });
     twilioWs.on('error', (err) => console.error('Twilio WebSocket error:', err.message));

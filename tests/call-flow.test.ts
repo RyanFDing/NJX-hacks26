@@ -206,6 +206,36 @@ describe('CallFlow fails open (slice 4)', () => {
     expect(serviceStatus().ok).toBe(false);
   });
 
+  it('a caller who hangs up while GuardLine is putting the call through is recorded as hung up (fail-open review M1)', async () => {
+    const { deps, r, flow } = setup(async () => approve);
+    deps.control.updateCall.mockImplementationOnce(async () => { flow.onCallerHangup(); throw Object.assign(new Error('Call is not in-progress'), { code: 21220 }); });
+    opening(flow);
+    await vi.waitFor(() => expect(getCallById(deps.db, r.id, 'CA1')).toBeTruthy());
+    expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ outcome: 'hung_up' });
+    expect(deps.alert).not.toHaveBeenCalledWith('held', expect.anything());
+  });
+
+  it('never judges a call it could not hear: no caller words means put through with a caution (M6)', async () => {
+    const { deps, r, flow } = setup(async () => reject);
+    flow.onReceptionistTurn(LINES.askWho);
+    flow.onReceptionistTurn(LINES.waiting);
+    await vi.waitFor(() => expect(deps.control.updateCall).toHaveBeenCalled());
+    expect(lastTwiml(deps)).toContain('<Dial');
+    expect(deps.screen).not.toHaveBeenCalled();
+    expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ outcome: 'held', decision_source: 'error' });
+  });
+
+  it('a deploy or restart puts a call being screened straight through, with no link back to this server (M4)', async () => {
+    const { deps, r, flow } = setup(async () => new Promise(() => {}));
+    flow.onReceptionistTurn(LINES.askWho);
+    flow.onCallerTurn('Margaret, please.');
+    await flow.failOpenForShutdown();
+    const twiml = lastTwiml(deps);
+    expect(twiml).toContain('callerId="+15550002222"');
+    expect(twiml).not.toContain('/voice/');
+    expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ outcome: 'held', decision_source: 'error' });
+  });
+
   it('decides only once', async () => {
     const { deps, flow } = setup(async () => approve);
     opening(flow);

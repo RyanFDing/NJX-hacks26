@@ -8,6 +8,9 @@
 
 app = "guardline-CHANGE-ME"
 primary_region = "iad"
+# Time between SIGTERM and SIGKILL, so calls being screened are put through first.
+# check: key name and format from memory of Fly docs.
+kill_timeout = "20s"
 
 [build]
   dockerfile = "Dockerfile"

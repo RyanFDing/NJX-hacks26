@@ -465,7 +465,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       if (r.fallback_flow_sid) {
         try { await control.deleteFallback(r.fallback_flow_sid); } catch { /* an old flow that is already gone */ }
       }
-      const { flowSid } = await control.createFallback(n.sid, r.real_number, r.label);
+      const { flowSid } = await control.createFallback(n.sid, r.real_number, r.label, r.guardline_number);
       updateRecipient(db, r.id, { fallback_flow_sid: flowSid });
     } catch (err) {
       console.error('auto-fallback failed:', err instanceof Error ? err.message : err);
