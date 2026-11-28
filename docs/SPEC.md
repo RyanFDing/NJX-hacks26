@@ -13,7 +13,7 @@ A family member can set up their older parent's phone so callers the parent has 
 3. **Be polite to the innocent caller.** Three short questions, at most one follow-up, put through in under a minute (under 45 seconds when no follow-up is needed, estimated). No accusations spoken aloud. Never asks for medical details (m4).
 4. **The person on the line gets the warning.** When GuardLine is unsure, she hears a short caution before the call connects, not only the family (B3).
 5. **Say what happened, never more.** Every screen labels sample data as sample. No screen claims a call was screened, blocked or forwarded unless it was.
-6. **Least data.** Pushes carry no names, numbers or what was said. Transcripts expire. Delete means delete, including voice messages in Twilio (m6).
+6. **Least data.** Pushes carry no names, numbers or what was said. Transcripts expire. Delete means delete, including voice messages in Twilio (m6) and overwriting deleted rows in the database file (relay review 1100 M1); host snapshots keep copies for up to 14 days.
 7. **No app to install for the protected person.** Her phone changes only in two settings (carrier forwarding and silencing unknown callers). The family member needs a browser and, for alerts, the free ntfy app.
 8. **Cheap, and honest about the cost.** It runs on the family's own Twilio and model accounts; we show the estimated cost with the pricing links.
 
@@ -117,7 +117,7 @@ Pushes go to an ntfy topic made of random characters, one per protected person; 
 
 ## Family visibility (M3)
 
-The parent chooses, and the dashboard shows the choice: "Only calls that were stopped or came with a caution" (default) or "Every screened call". With the default, transcripts of calls put through cleanly are not stored. Calls from saved numbers are never transcribed. Until she answers on her phone, the dashboard shows "She has not answered yet"; if she pressed 2 it shows that she said no and that GuardLine has stopped. With the default, calls put through cleanly and calls from saved numbers are not listed at all, only counted (dashboard review M10).
+The parent chooses, and the dashboard shows the choice: "Only calls that were stopped or came with a caution" (default) or "Every screened call". With the default, calls put through cleanly keep no number, name, reason or transcript, and the family also sees calls where the caller hung up on the assistant. Calls from saved numbers are never transcribed. Until she answers on her phone, the dashboard shows "She has not answered yet"; if she pressed 2 it shows that she said no and that GuardLine has stopped. With the default, calls put through cleanly and calls from saved numbers are listed without details ("No details kept (her choice)") (PRO-BAR M3).
 
 ## First-run walkthroughs
 
@@ -168,9 +168,9 @@ Estimated per screened call: about $0.03 to $0.04 when stopped; about $0.09 to $
 - "GuardLine answers calls from numbers she has not saved and asks who is calling and why."
 - "If GuardLine is unsure, the call still rings through. She hears a short caution first, and the family gets an alert."
 - "If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is." (PRO-BAR B2: hedged until the real-call test passes.)
-- "Your parent says yes first." (True since the setup call: the number is not live until she presses 1.)
+- "Your parent is asked first." (The number goes live after she presses 1 on the setup call; the family can skip that call, and then she is asked on the first call put through cleanly, so "says yes first" is not always true. CLAIMS-AUDIT M1.)
 - "Delete her call history from GuardLine any time." and "A caller who says it's an emergency is always put through, with a warning to her." (PRO-BAR M6.)
-- "Pushes do not contain names, numbers or what was said."
+- "Pushes never contain the caller's name or number, or what was said." (The label, such as "Mom", appears in pushes.)
 - "GuardLine keeps its call records, transcripts and saved numbers on your own server. To screen a call, its audio passes through Twilio and the model provider, which keep their own logs under their own policies (Twilio keeps call logs in your account). Voice messages are stored in your Twilio account; retention and delete-all delete them there too, retrying until Twilio confirms. They do not delete Twilio's call logs." (security review M7)
 
 ## Claims we may not make
