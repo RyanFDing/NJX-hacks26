@@ -1,7 +1,7 @@
 {
   "name": "guardline",
   "version": "1.0.0",
-  "description": "",
+  "description": "GuardLine: an automated assistant that answers calls from unknown numbers for an older adult and stops likely scams.",
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "build:site": "tsc -p tsconfig.site.json && node scripts/build-site.mjs",
     "check:site": "npm run build:site && node scripts/check-site.mjs",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start:prod": "node dist/src/index.js"
   },
   "keywords": [],
   "author": "",
@@ -37,5 +39,8 @@
     "tsx": "^4.21.0",
     "typescript": "^6.0.2",
     "vitest": "^4.1.4"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

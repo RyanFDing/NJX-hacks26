@@ -1,0 +1,12 @@
+node_modules
+dist
+site
+launch
+docs
+tests
+*.db
+*.db-*
+.env
+.git
+.github
+.claude
