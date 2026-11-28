@@ -12,6 +12,7 @@ import { twilioCallControl, type CallControl } from './call-control.js';
 import { screenCall, transcribeAudio, type ScreenInput } from './screener.js';
 import { buildAlert, sendAlert, type AlertKind } from './alerts.js';
 import { runRetention } from './retention.js';
+import { sendWeeklySummaries } from './weekly-summary.js';
 import type { RecipientRow, ScreeningDecision } from './types.js';
 import { createRequire } from 'module';
 
@@ -135,7 +136,10 @@ async function main() {
   const deps = defaultDeps(db, config);
   const server = createServer_(deps);
 
-  const sweep = () => runRetention(db, deps.control).catch(err => console.error('Retention sweep failed:', err));
+  const sweep = async () => {
+    await runRetention(db, deps.control).catch(err => console.error('Retention sweep failed:', err));
+    await sendWeeklySummaries(db, (r, msg) => sendAlert(r, msg, `${config.publicBaseUrl}/`)).catch(err => console.error('Weekly summary failed:', err));
+  };
   void sweep();
   const sweepTimer = setInterval(sweep, 60 * 60_000);
 

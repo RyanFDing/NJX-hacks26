@@ -141,21 +141,21 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
     if (digit === '1') {
       // Her yes turns screening on (if it was not already on through the fallback).
       updateRecipient(db, r.id, { consent_at: now, declined_at: null, live_at: r.live_at ?? now });
-      if (viaSetup) return xml(res, sayAndHangup(SETUP_CALL.consentYes));
+      if (viaSetup) return xml(res, sayAndHangup(SETUP_CALL.consentYes(r.family_name)));
       return xml(res, consentAnswer({ answer: 'yes', familyName: r.family_name, consentUrl }));
     }
     if (digit === '2') {
       // She said no: GuardLine stops answering her calls until the family talks with her and resumes it.
       updateRecipient(db, r.id, { declined_at: now, consent_at: null, live_at: null });
       deps.alert('declined', r);
-      const answer = consentAnswer({ answer: 'no', familyName: r.family_name, consentUrl });
-      return xml(res, viaSetup ? answer.replace('</Response>', '  <Hangup/>\n</Response>') : answer);
+      if (viaSetup) return xml(res, sayAndHangup(SETUP_CALL.consentNo(r.family_name)));
+      return xml(res, consentAnswer({ answer: 'no', familyName: r.family_name, consentUrl }));
     }
     if (digit === '3') {
-      if (viaSetup) return xml(res, setupCall({ question: SETUP_CALL.consent(r.name, r.family_name), actionUrl: consentUrl }));
+      if (viaSetup) return xml(res, setupCall({ sentences: SETUP_CALL.consent(r.name, r.family_name), actionUrl: consentUrl, noKey: SETUP_CALL.consentNoKey(r.family_name) }));
       return xml(res, consentAnswer({ answer: 'repeat', familyName: r.family_name, consentUrl }));
     }
-    xml(res, viaSetup ? sayAndHangup(SETUP_CALL.noKey) : empty());
+    xml(res, viaSetup ? sayAndHangup(SETUP_CALL.consentNoKey(r.family_name)) : empty());
   });
 
   // The setup call GuardLine places to her phone (from the dashboard), before her number goes live.
@@ -164,9 +164,9 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
     if (!r) return xml(res, hangup());
     const rid = encodeURIComponent(r.id);
     if (req.query.purpose === 'visibility') {
-      return xml(res, setupCall({ question: SETUP_CALL.visibility(r.family_name), actionUrl: `${config.publicBaseUrl}/voice/visibility?rid=${rid}` }));
+      return xml(res, setupCall({ sentences: SETUP_CALL.visibility(r.family_name), actionUrl: `${config.publicBaseUrl}/voice/visibility?rid=${rid}`, noKey: SETUP_CALL.visibilityNoKey(r.family_name) }));
     }
-    xml(res, setupCall({ question: SETUP_CALL.consent(r.name, r.family_name), actionUrl: `${config.publicBaseUrl}/voice/consent?rid=${rid}&via=setup` }));
+    xml(res, setupCall({ sentences: SETUP_CALL.consent(r.name, r.family_name), actionUrl: `${config.publicBaseUrl}/voice/consent?rid=${rid}&via=setup`, noKey: SETUP_CALL.consentNoKey(r.family_name) }));
   });
 
   // Her answer to "may the family see every call?": only she can widen it (PRO-BAR M3).
@@ -182,7 +182,10 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
       updateRecipient(db, r.id, { visibility: 'concerns' });
       return xml(res, sayAndHangup(SETUP_CALL.visibilityConcerns(r.family_name)));
     }
-    xml(res, sayAndHangup(SETUP_CALL.noKey));
+    if (digit === '3') {
+      return xml(res, setupCall({ sentences: SETUP_CALL.visibility(r.family_name), actionUrl: `${config.publicBaseUrl}/voice/visibility?rid=${encodeURIComponent(r.id)}`, noKey: SETUP_CALL.visibilityNoKey(r.family_name) }));
+    }
+    xml(res, sayAndHangup(SETUP_CALL.visibilityNoKey(r.family_name)));
   });
 
   // After ringing her: if she did not answer, take a message for the family.

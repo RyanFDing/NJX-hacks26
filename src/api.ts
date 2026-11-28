@@ -217,6 +217,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     // Pausing is allowed to anyone who manages her; resuming goes through go-live.
     if (b.live === false) patch.live_at = null;
     if (b.alert_forwarded !== undefined) patch.alert_forwarded = b.alert_forwarded ? 1 : 0;
+    if (b.weekly_summary !== undefined) patch.weekly_summary = b.weekly_summary ? 1 : 0;
     if (b.retention_days !== undefined) {
       const d = Number(b.retention_days);
       if (!Number.isInteger(d) || d < 1 || d > 365) return bad(res, 400, 'Keep history for 1 to 365 days.');

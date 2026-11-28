@@ -41,22 +41,33 @@ export const WHISPER = {
  * live, so she says yes first (PRO-BAR B1). Also used to ask before the family may see every call.
  */
 export const SETUP_CALL = {
-  consent: (name: string, family: string) => {
+  /** Sentences are spoken with short pauses between them (PSYCH-REVIEW-4). */
+  consent: (name: string, family: string): string[] => {
     const who = family.trim() || 'Your family';
-    return `Hello${name.trim() ? ` ${name.trim()}` : ''}. This is GuardLine, calling because ${who} is setting it up with you. ` +
-      'When a number you have not saved calls, GuardLine will answer first and ask who is calling. ' +
-      'People you have saved will ring straight through, as always. You can turn it off any time. ' +
-      'If that is all right with you, press 1. If you do not want it, press 2. To hear this again, press 3.';
+    return [
+      `Hello${name.trim() ? ` ${name.trim()}` : ''}. This is GuardLine, a computer voice, calling with ${who}'s help.`,
+      'If a number you have not saved calls you, GuardLine will answer first and ask who it is.',
+      'Saved numbers ring straight through.',
+      `${who} will see the calls GuardLine stops or warns you about, and will be told your answer.`,
+      'Press 1 for yes. Press 2 for no. Press 3 to hear this again.',
+    ];
   },
-  consentYes: 'Thank you. GuardLine is now on. Goodbye.',
-  visibility: (family: string) => {
+  consentYes: (family: string) => `Thank you. GuardLine is on. Your saved numbers ring as always. To turn it off, tell ${family.trim() || 'your family'}. Goodbye.`,
+  /** Her "no" on the setup call, in front of her daughter: ordinary, not reported (PSYCH-REVIEW-4 B2). */
+  consentNo: (family: string) => `Thank you. GuardLine will stay off. Your phone will ring as it always did. ${family.trim() || 'Your family'} will be told you chose that. Goodbye.`,
+  consentNoKey: (family: string) => `No key was pressed, so GuardLine is not turned on. Your phone is just as it was. ${family.trim() || 'Your family'} can call you again whenever you like. Goodbye.`,
+  visibility: (family: string): string[] => {
     const who = family.trim() || 'Your family';
-    return `This is GuardLine. ${who} would like to see every call GuardLine checks for you, including calls that were put through without a problem. ` +
-      `If that is all right, press 1. To keep it to calls that were stopped or came with a warning, press 2.`;
+    return [
+      `This is GuardLine. ${who} asks to see every call GuardLine checks, even the ordinary ones. That means who called and what was said.`,
+      `If you would rather ${who} only sees stopped calls and warnings, press 2.`,
+      `If you are happy for ${who} to see every call, press 1.`,
+      `If you press nothing, ${who} only sees stopped calls and warnings. Press 3 to hear this again.`,
+    ];
   },
-  visibilityAll: (family: string) => `Thank you. ${family.trim() || 'Your family'} will see every call GuardLine checks. Goodbye.`,
-  visibilityConcerns: (family: string) => `Thank you. ${family.trim() || 'Your family'} will only see calls that were stopped or came with a warning. Goodbye.`,
-  noKey: 'No key was pressed, so nothing has changed. Goodbye.',
+  visibilityAll: (family: string) => `Thank you. ${family.trim() || 'Your family'} will see every call GuardLine checks. You can change this whenever you like. Goodbye.`,
+  visibilityConcerns: (family: string) => `Thank you. ${family.trim() || 'Your family'} will only see calls that were stopped or came with a warning. You can change this whenever you like. Goodbye.`,
+  visibilityNoKey: (family: string) => `No key was pressed, so ${family.trim() || 'your family'} will only see calls that were stopped or came with a warning. Goodbye.`,
 };
 
 /** Words that must never be spoken to a caller (they accuse the caller). Checked by tests. */

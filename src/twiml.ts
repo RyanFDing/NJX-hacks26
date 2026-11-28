@@ -103,14 +103,15 @@ export function consentAnswer(o: { answer: 'yes' | 'no' | 'repeat'; familyName: 
   ].join('\n'));
 }
 
-/** The setup call: one question, a key press, then goodbye. No key: nothing changes. */
-export function setupCall(o: { question: string; actionUrl: string }): string {
+/** The setup call: one question, spoken slowly with pauses, a key press, then goodbye. */
+export function setupCall(o: { sentences: string[]; actionUrl: string; noKey: string }): string {
+  const body = o.sentences.map(s => `  ${say(s)}`).join('\n    <Pause length="1"/>\n');
   return doc([
     `  <Pause length="1"/>`,
     `  <Gather numDigits="1" timeout="8" action="${xmlEscape(o.actionUrl)}" method="POST">`,
-    `  ${say(o.question)}`,
+    body,
     '  </Gather>',
-    say(SETUP_CALL.noKey),
+    say(o.noKey),
     '  <Hangup/>',
   ].join('\n'));
 }

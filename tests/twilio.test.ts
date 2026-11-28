@@ -155,11 +155,11 @@ describe('Twilio webhooks', () => {
     const app2 = createApp(d2);
     const r2 = addMargaret(d2.db, { live: false });
     const q = await post(app2, `/voice/setup-call?rid=${r2.id}&purpose=consent`, { CallSid: 'CAs' });
-    expect(q.text).toContain('Dana is setting it up with you');
-    expect(q.text).toContain('press 1');
+    expect(q.text).toContain('a computer voice, calling with Dana&apos;s help');
+    expect(q.text).toContain('Press 1 for yes');
     expect(q.text).toContain('via=setup');
     const yes = await post(app2, `/voice/consent?rid=${r2.id}&via=setup`, { CallSid: 'CAs', Digits: '1' });
-    expect(yes.text).toContain('GuardLine is now on');
+    expect(yes.text).toContain('GuardLine is on. Your saved numbers ring as always.');
     expect(yes.text).toContain('<Hangup/>');
     const after = getRecipient(d2.db, r2.id)!;
     expect(after.consent_at).toBeTruthy();
@@ -171,14 +171,14 @@ describe('Twilio webhooks', () => {
     const app2 = createApp(d2);
     const r2 = addMargaret(d2.db, { live: false });
     const no = await post(app2, `/voice/consent?rid=${r2.id}&via=setup`, { CallSid: 'CAs', Digits: '2' });
-    expect(no.text).toContain('Your phone will ring as it always did. Dana will get a note that it&apos;s off.');
+    expect(no.text).toContain('GuardLine will stay off. Your phone will ring as it always did. Dana will be told you chose that.');
     expect(getRecipient(d2.db, r2.id)!.live_at).toBeNull();
     expect(d2.alert).toHaveBeenCalledWith('declined', expect.anything());
   });
 
   it('only her key press can widen what the family sees', async () => {
     const q = await post(app, `/voice/setup-call?rid=${rid}&purpose=visibility`, { CallSid: 'CAv' });
-    expect(q.text).toContain('would like to see every call');
+    expect(q.text).toContain('asks to see every call');
     await post(app, `/voice/visibility?rid=${rid}`, { CallSid: 'CAv', Digits: '1' });
     expect(getRecipient(deps.db, rid)!.visibility).toBe('all');
   });

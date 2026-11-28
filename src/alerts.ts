@@ -4,13 +4,34 @@
 
 import type { RecipientRow, Outcome } from './types.js';
 
-export type AlertKind = Outcome | 'voicemail' | 'test' | 'declined' | 'service_down';
+export type AlertKind = Outcome | 'voicemail' | 'test' | 'declined' | 'service_down' | 'summary';
 
 export interface AlertMessage {
   title: string;
   body: string;
   priority: 'high' | 'low' | 'default';
   tags: string;
+}
+
+export interface WeekCounts { checked: number; stopped: number; caution: number; put_through: number; hung_up: number; messages: number }
+
+/**
+ * The weekly summary push (docs/next/WEEKLY-SUMMARY.md): proof that GuardLine is alive without a
+ * push per call. Counts only, nothing personal. A quiet week is said to be good news.
+ */
+export function buildSummary(r: Pick<RecipientRow, 'label'>, w: WeekCounts): AlertMessage {
+  const who = (r.label || 'them').trim();
+  if (w.checked === 0) {
+    return { title: `GuardLine: a quiet week for ${who}`, body: `No calls from unknown numbers reached GuardLine for ${who} this week. That is good news. If it seems wrong, make a test call.`, priority: 'low', tags: 'calendar' };
+  }
+  const parts = [
+    `${w.checked} call${w.checked === 1 ? '' : 's'} checked`,
+    w.stopped ? `${w.stopped} stopped` : '',
+    w.caution ? `${w.caution} with a caution` : '',
+    w.put_through ? `${w.put_through} put through` : '',
+    w.messages ? `${w.messages} message${w.messages === 1 ? '' : 's'} left` : '',
+  ].filter(Boolean);
+  return { title: `GuardLine: this week for ${who}`, body: `${parts.join(' · ')}. Open to see.`, priority: 'low', tags: 'calendar' };
 }
 
 /** The push for an event, or null when this event does not push for this person. */
@@ -20,7 +41,7 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
     case 'held':
       return { title: 'GuardLine: call with a caution', body: `GuardLine put a call through to ${who} with a caution. If ${who} is on the phone now, call. Open to see.`, priority: 'high', tags: 'warning' };
     case 'voicemail':
-      return { title: 'GuardLine: message left', body: `A stopped caller left a message for ${who}. Listen in case it's real.`, priority: 'high', tags: 'speech_balloon' };
+      return { title: 'GuardLine: message left', body: `A caller GuardLine stopped left a message for ${who}. Listen in case it's real.`, priority: 'high', tags: 'speech_balloon' };
     case 'blocked':
       return { title: 'GuardLine: call stopped', body: `GuardLine stopped a call to ${who}. Open to see.`, priority: 'low', tags: 'shield' };
     case 'hung_up':
@@ -28,7 +49,8 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
     case 'forwarded':
       return r.alert_forwarded ? { title: 'GuardLine: call put through', body: `GuardLine put a call through to ${who}.`, priority: 'default', tags: 'telephone' } : null;
     case 'declined':
-      return { title: 'GuardLine: turned off', body: `${who} pressed 2 to say no. GuardLine has stopped and ${who}'s calls ring through as before. Please talk with ${who}. Open to see.`, priority: 'high', tags: 'no_entry' };
+      // Her choice, said plainly; not urgent and not a nudge to change her mind (PSYCH-REVIEW-4 M4).
+      return { title: 'GuardLine: not on', body: `${who} chose not to use GuardLine. Their calls ring through as before. It is their decision. If you want to, ask what worried them.`, priority: 'default', tags: 'information_source' };
     case 'service_down':
       return { title: 'GuardLine: screening is not working', body: `GuardLine could not check the last few calls to ${who}. Those calls still ring through, with a caution. Most often the OpenAI account is out of credit. Open to see.`, priority: 'high', tags: 'wrench' };
     case 'test':
