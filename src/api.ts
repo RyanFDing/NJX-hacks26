@@ -317,7 +317,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.get('/recipients/:rid/calls/:id/voicemail', async (req, res) => {
     const c = getCallById(db, req.recipient!.id, String(req.params.id));
     if (!c?.voicemail_sid) return bad(res, 404, 'No message for this call.');
-    if (!detailsKept(req.recipient!, c)) return bad(res, 403, `This message is private by ${req.recipient!.label}'s choice. Nothing is shown unless ${req.recipient!.label} shares it.`);
+    if (!detailsKept(req.recipient!, c)) return bad(res, 403, `This message is private by ${req.recipient!.label}'s choice. It stays private unless ${req.recipient!.label} shares it.`);
     try {
       const upstream = await control.fetchRecordingMp3(c.voicemail_sid);
       if (!upstream.ok || !upstream.body) return bad(res, 502, 'Twilio did not return the message. Try again in a minute.');

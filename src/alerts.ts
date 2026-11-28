@@ -44,7 +44,7 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
     case 'voicemail':
       return { title: 'GuardLine: message left', body: `A caller GuardLine stopped left a message for ${who}. Listen in case it's real.`, priority: 'high', tags: 'speech_balloon' };
     case 'voicemail_missed':
-      return { title: 'GuardLine: message left', body: `A caller who could not reach ${who} left a message. Open to listen.`, priority: 'default', tags: 'speech_balloon' };
+      return { title: 'GuardLine: message left', body: `A caller left ${who} a message after ${who} did not pick up. Open to listen.`, priority: 'default', tags: 'speech_balloon' };
     case 'blocked':
       return { title: 'GuardLine: call stopped', body: `GuardLine stopped a call to ${who}. Open to see.`, priority: 'low', tags: 'shield' };
     case 'hung_up':

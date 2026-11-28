@@ -779,7 +779,7 @@ async function viewSettings(rid) {
   const form = h('form', { class: 'card', novalidate: true },
     presets && presetFieldset(presets, rec.preset || 'clear'),
     h('fieldset', {}, h('legend', {}, 'Alerts'),
-      h('label', { class: 'choice', for: 'alert-fwd' }, alertFwd, h('span', {}, 'Also alert me when a call is put through cleanly', h('small', {}, 'Off by default. Calls with a caution and messages from stopped callers always alert you.'))),
+      h('label', { class: 'choice', for: 'alert-fwd' }, alertFwd, h('span', {}, 'Also alert me when a call is put through cleanly', h('small', {}, 'Off by default. Calls with a caution always alert you. So do voice messages you are allowed to hear.'))),
       admin && h('label', { class: 'choice', for: 'weekly-summary' }, weekly, h('span', {}, 'A weekly summary push (counts only)', h('small', {}, 'One push a week with counts. No names or numbers.')))),
     h('label', { for: 'retention' }, 'Keep call history for'), h('p', { class: 'hint' }, 'After this long, calls and voice messages are deleted.'), ret,
     h('div', { class: 'cta-row' }, save));
@@ -950,8 +950,8 @@ async function viewSettings(rid) {
 
 // A call she did not pick up, listed without details (her choice).
 const missedText = (c, L) => (c.has_voicemail
-  ? `A caller left ${L} a voice message. Nothing is shown unless ${L} shares it.`
-  : `${L} did not pick up a call GuardLine had put through. No message was left.`);
+  ? `A caller left ${L} a voice message. It stays private unless ${L} shares it.`
+  : `A call came in and ${L} did not pick up. No message was left.`);
 
 // Carrier codes carry {n} for the 10-digit GuardLine number (src/forwarding-codes.ts).
 const fillCode = (code, num) => String(code || '').split('{n}').join(String(num || '').replace(/\D/g, '').slice(-10) || 'the GuardLine number');

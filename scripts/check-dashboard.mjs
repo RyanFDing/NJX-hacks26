@@ -86,7 +86,7 @@ async function api(route) {
   }
   let cm = /^calls\/([^/]+)(\/voicemail|\/trust)?$/.exec(rest);
   if (cm) {
-    if (cm[2] === '/voicemail' && view(r, S.calls.find((x) => x.id === cm[1]) || {}).details_kept === false) return json(route, 403, { error: 'Nothing is shown unless they share it.' });
+    if (cm[2] === '/voicemail' && view(r, S.calls.find((x) => x.id === cm[1]) || {}).details_kept === false) return json(route, 403, { error: 'It stays private unless they share it.' });
     if (cm[2] === '/voicemail' && S.vmFail) return json(route, 502, { error: 'Could not reach Twilio to fetch the message. Try again in a minute.' });
     if (cm[2] === '/voicemail') return route.fulfill({ status: 200, contentType: 'audio/wav', body: wav });
     if (cm[2] === '/trust') return json(route, 201, { id: 'k9', phone_number: '+15555550200', name: 'x', kind: 'trusted', relationship: null });
@@ -189,7 +189,7 @@ await page.click('summary:has-text("not finished")');
 ok((await page.locator('details').innerText()).includes('Not finished: if GuardLine stops working, calls will not reach Mom'), 'home setup notice wording');
 ok(await page.evaluate(() => !document.querySelector('img[src="x"]')), 'API text is escaped (no injected img)');
 ok(t.includes('Transcript not ready yet') && t.includes('No words were found in this message.'), 'voice message transcripts: null, empty');
-ok(t.includes("A caller left Mom a voice message. Nothing is shown unless Mom shares it.") && !t.includes('next door') && !t.includes('555-0142') && !t.includes('Caller not shown'), 'missed call with a message: nothing shown unless she shares it');
+ok(t.includes("A caller left Mom a voice message. It stays private unless Mom shares it.") && !t.includes('next door') && !t.includes('555-0142') && !t.includes('Caller not shown'), 'missed call with a message: nothing shown unless she shares it');
 ok(t.indexOf('A caller left Mom a voice message') > t.indexOf('All calls') && (await page.locator('li.logrow.plain:has-text("A caller left Mom") button, li.logrow.plain:has-text("A caller left Mom") audio').count()) === 0, 'redacted missed call is not in the voice-message section and has no player');
 
 ok(t.includes('Sam <img src=x'), 'hostile caller name shown as plain text');
@@ -235,7 +235,7 @@ await go('#/p/r1/calls/c1'); await page.waitForSelector('text=Asked for gift car
 t = await look('call-detail', { shot: true }); ok((await page.title()).startsWith('Call from Sam'), 'call detail title names the caller');
 ok((await page.locator('a:has-text("Call Mom")').count()) === 0, 'no Call Mom on a stopped call');
 ok((await page.locator('.bubble.flagged').count()) >= 1 && /Warning sign: gift cards/.test(t) && (await page.locator('.verdict svg').count()) === 1, 'detail: verdict icon and flagged transcript line');
-await go('#/p/r1/calls/c10'); await page.waitForSelector('text=Nothing is shown unless Mom shares it.');
+await go('#/p/r1/calls/c10'); await page.waitForSelector('text=It stays private unless Mom shares it.');
 ok((await page.locator('audio, button:has-text("Play voice message")').count()) === 0, 'no player on a redacted missed call');
 ok((await page.locator('button:has-text("Always let")').count()) === 0, 'no trust button on missed call detail'); await look('call-detail-missed');
 await go('#/p/r1/calls/c1'); await page.waitForSelector('text=Asked for gift cards and secrecy.');

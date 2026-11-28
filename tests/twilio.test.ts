@@ -242,7 +242,7 @@ describe('Twilio webhooks', () => {
 
   it('setup call, no key pressed while GuardLine is already on: says it is still on (code review #3)', async () => {
     const res = await post(app, `/voice/consent?rid=${rid}&via=setup`, { CallSid: 'CAs' });
-    expect(res.text).toContain('nothing has changed. GuardLine is still answering');
+    expect(res.text).toContain('nothing was changed. GuardLine is answering calls');
     expect(res.text).not.toContain('not turned on');
   });
 
