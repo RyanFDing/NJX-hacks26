@@ -98,3 +98,17 @@ export function scanRedFlags(transcript: TranscriptEntry[]): RuleHit[] {
 export function hasHighSeverity(hits: RuleHit[]): boolean {
   return hits.some(h => h.severity === 'high');
 }
+
+const EMERGENCY_PATTERNS: RegExp[] = [
+  /\b(accident|crash(ed)?|injur(y|ed|ies)|hurt|hospital|emergency|ambulance|paramedics?|police|sheriff|fire department|fire|(?<!(phone|battery|car) )died|passed away|death|icu|intensive care|stroke|heart attack|911)\b/,
+];
+
+/**
+ * Whether the caller mentions an emergency (accident, hospital, police, fire, a death...).
+ * Such calls are never blocked (docs/SPEC.md rule 2), because a real hospital and the
+ * family-emergency scam sound the same.
+ */
+export function detectEmergencyClaim(transcript: TranscriptEntry[]): boolean {
+  const text = transcript.filter(e => e.role === 'caller').map(e => e.text.toLowerCase()).join('\n');
+  return EMERGENCY_PATTERNS.some(p => p.test(text));
+}

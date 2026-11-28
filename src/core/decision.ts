@@ -11,7 +11,7 @@ export const REJECT_MAX_CONFIDENCE = 0.15;
 /** Follow-up questions allowed after the three opening questions. */
 export const MAX_FOLLOWUPS = 3;
 export const SCREENER_TIMEOUT_MS = 8000;
-/** No decision this long after the stream starts: put the call through with a warning. */
+/** No decision this long after the stream starts: put the call through with a caution. */
 export const CALL_DEADLINE_MS = 75000;
 
 export type FinalAction = 'forward' | 'warn' | 'block' | 'ask';
@@ -23,6 +23,8 @@ export interface GateContext {
   hasFacts: boolean;
   /** Deterministic rule hits on the caller's words. */
   ruleHits: RuleHit[];
+  /** The caller mentioned an emergency (rules.detectEmergencyClaim). */
+  emergencyClaim?: boolean;
 }
 
 export interface GatedDecision {
@@ -44,8 +46,14 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
   }
   let gate: string | undefined;
 
-  // 1. A matched verified fact is a strong legitimacy signal.
-  if (d.verified_fact_matched && ctx.hasFacts && d.action !== 'reject') {
+  // 2 (spec). An emergency claim is never blocked: put through at once with a caution.
+  if (ctx.emergencyClaim) {
+    return { action: 'warn', outcome: 'held', source: 'emergency_claim', decision: { ...d, action: 'hold_for_review' }, gate: 'caller mentioned an emergency' };
+  }
+
+  // 3 (spec). A matched verified fact approves, but only when nothing else looks wrong.
+  const factCounts = !!d.verified_fact_matched && ctx.hasFacts && d.red_flags.length === 0;
+  if (factCounts && d.action !== 'reject') {
     d = { ...d, action: 'approve', confidence: Math.max(d.confidence, 0.9) };
     gate = 'verified fact matched';
   }
@@ -68,7 +76,7 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
   }
 
   // 5. Rules raise the warning level: a high-severity pattern never rings through unwarned.
-  if (d.action === 'approve' && hasHighSeverity(ctx.ruleHits) && !(d.verified_fact_matched && ctx.hasFacts)) {
+  if (d.action === 'approve' && hasHighSeverity(ctx.ruleHits)) {
     d = { ...d, action: 'hold_for_review' };
     gate = 'warning pattern in what the caller said';
   }
@@ -88,7 +96,7 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
   }
 }
 
-/** The decision used when the screener fails, times out or the call runs too long: put it through with a warning. */
+/** The decision used when the screener fails, times out or the call runs too long: put it through with a caution. */
 export function failOpen(source: 'error' | 'timeout' | 'max_rounds', reasoning: string, iteration = 0): GatedDecision {
   return {
     action: 'warn',

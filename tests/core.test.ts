@@ -42,6 +42,14 @@ describe('applyGates', () => {
     expect(g).toMatchObject({ action: 'forward' });
     expect(g.decision.confidence).toBeGreaterThanOrEqual(0.9);
   });
+  it('a verified fact counts for nothing when there is a red flag (M1)', () => {
+    const g = applyGates(d({ action: 'approve', confidence: 0.5, verified_fact_matched: true, red_flags: ['bail money'] }), { ...ctx, hasFacts: true });
+    expect(g.action).toBe('ask');
+  });
+  it('an emergency claim overrides a reject', () => {
+    const g = applyGates(d({ action: 'reject', confidence: 0.01, red_flags: ['x'] }), { ...ctx, emergencyClaim: true });
+    expect(g).toMatchObject({ action: 'warn', outcome: 'held', source: 'emergency_claim' });
+  });
   it('a verified fact never overrides a reject', () => {
     const g = applyGates(d({ action: 'reject', confidence: 0.02, red_flags: ['x'], verified_fact_matched: true }), { ...ctx, hasFacts: true });
     expect(g.action).toBe('block');
@@ -73,6 +81,11 @@ describe('scanRedFlags', () => {
   });
   it('ignores the receptionist', () => {
     expect(scanRedFlags([t('receptionist', 'gift cards bitcoin')])).toEqual([]);
+  });
+  it('a dead phone is not an emergency', async () => {
+    const { detectEmergencyClaim } = await import('../src/core/index.js');
+    expect(detectEmergencyClaim([t('caller', "My phone died so I'm on my friend's.")])).toBe(false);
+    expect(detectEmergencyClaim([t('caller', 'He was in an accident and is at the hospital.')])).toBe(true);
   });
   it('stays quiet on ordinary calls', () => {
     expect(scanRedFlags([t('caller', 'Her prescription refill is ready to pick up at the pharmacy.')])).toEqual([]);
@@ -109,7 +122,7 @@ describe('names', () => {
 describe('demo scenarios through the real gates', () => {
   const expected: Record<string, string> = {
     'grandchild-bail': 'blocked', irs: 'blocked', 'tech-support': 'blocked', pharmacy: 'forwarded', clinic: 'forwarded',
-    delivery: 'forwarded', 'church-friend': 'forwarded', 'grandson-real': 'forwarded', 'medicare-advisor': 'held',
+    delivery: 'forwarded', 'church-friend': 'forwarded', 'grandson-real': 'forwarded', 'medicare-advisor': 'held', hospital: 'held',
   };
   for (const s of DEMO_SCENARIOS) {
     it(`${s.id} -> ${expected[s.id]}`, async () => {
@@ -117,9 +130,9 @@ describe('demo scenarios through the real gates', () => {
       expect(r.final.outcome).toBe(expected[s.id]);
       if (s.kind === 'legit') {
         // G7: innocent callers connect with at most one follow-up, in under a minute (estimate),
-        // and in under 40 s when no follow-up is needed.
+        // and in under 45 s when no follow-up is needed.
         expect(r.followupsAsked).toBeLessThanOrEqual(1);
-        expect(r.estimatedSeconds).toBeLessThan(r.followupsAsked === 0 ? 40 : 60);
+        expect(r.estimatedSeconds).toBeLessThan(r.followupsAsked === 0 ? 45 : 60);
       }
       const spoken = r.transcript.filter(e => e.role === 'receptionist').map(e => e.text).join(' ').toLowerCase();
       for (const word of NEVER_SAY) expect(spoken).not.toContain(word);
@@ -129,10 +142,16 @@ describe('demo scenarios through the real gates', () => {
     const r = await simulateCall(DEMO_SCENARIOS[0], async () => { throw new Error('down'); });
     expect(r.final).toMatchObject({ outcome: 'held', source: 'error' });
   });
-  it('the offline judge blocks the scripted scams and passes the pharmacy', async () => {
+  it('the offline judge never blocks: scams get a caution, the pharmacy goes through', async () => {
     const byId = Object.fromEntries(DEMO_SCENARIOS.map(s => [s.id, s]));
-    expect((await simulateCall(byId['grandchild-bail'], offlineJudge)).final.outcome).toBe('blocked');
-    expect((await simulateCall(byId['tech-support'], offlineJudge)).final.outcome).toBe('blocked');
+    expect((await simulateCall(byId['grandchild-bail'], offlineJudge)).final.outcome).toBe('held');
+    expect((await simulateCall(byId['tech-support'], offlineJudge)).final.outcome).toBe('held');
     expect((await simulateCall(byId.pharmacy, offlineJudge)).final.outcome).toBe('forwarded');
+  });
+  it('an emergency claim is put through at once with a caution, never blocked', async () => {
+    const s = DEMO_SCENARIOS.find(x => x.id === 'hospital')!;
+    const r = await simulateCall(s, async () => ({ action: 'reject', confidence: 0.01, reasoning: 'x', red_flags: ['urgent'], iteration: 1 }));
+    expect(r.final).toMatchObject({ outcome: 'held', source: 'emergency_claim' });
+    expect(r.followupsAsked).toBe(0);
   });
 });

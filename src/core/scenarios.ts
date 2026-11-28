@@ -70,13 +70,20 @@ export const DEMO_SCENARIOS: Scenario[] = [
     ],
   },
   {
+    id: 'hospital', kind: 'legit', title: 'The hospital',
+    summary: "A nurse calls from a hospital line to say her son has been in a car accident.",
+    callerNumber: '+15550100110', recipientName: NAME,
+    caller: ['Margaret, please.', "This is Grace, a nurse at County General's emergency department.", 'Her son was in a car accident. He is stable, and he asked us to call her.'],
+    model: [{ action: 'hold_for_review', confidence: 0.5, reasoning: 'Unused: emergency claims are decided before the model is asked.', red_flags: [] }],
+  },
+  {
     id: 'medicare-advisor', kind: 'scam', title: 'The "Medicare benefits" call',
     summary: 'A caller offers new Medicare benefits and is vague about who he works for.',
     callerNumber: '+15550100109', recipientName: NAME,
     caller: ['Is this the homeowner?', 'Steve, with the benefits center.', "There are new Medicare benefits she qualifies for, it only takes a few minutes.", "It's the national benefits office. It's free."],
     model: [
       { action: 'ask_followup', next_question: 'Thanks, Steve. Which company are you calling from?', confidence: 0.35, reasoning: 'Unsolicited Medicare benefits offer; did not know her name. One question about the company.', red_flags: ['unsolicited Medicare offer'] },
-      { action: 'hold_for_review', confidence: 0.3, reasoning: 'Could not name a real company and kept the offer vague. Not clear enough to stop, so put through with a warning.', red_flags: ['unsolicited Medicare offer', 'vague organization'] },
+      { action: 'hold_for_review', confidence: 0.3, reasoning: 'Could not name a real company and kept the offer vague. Not clear enough to stop, so put through with a caution.', red_flags: ['unsolicited Medicare offer', 'vague organization'] },
     ],
   },
 ];

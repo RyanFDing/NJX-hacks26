@@ -21,16 +21,18 @@ export interface ScreeningDecision {
   verified_fact_matched?: boolean;
 }
 
-/** What happened to the call. `held` means "put through with a warning". */
+/** What happened to the call. `held` means "put through with a caution". */
 export type Outcome = 'forwarded' | 'held' | 'blocked' | 'whitelisted' | 'hung_up';
 
 export type DecisionSource =
   | 'trusted'
   | 'emergency'
+  | 'emergency_claim'
   | 'screener'
   | 'rules'
   | 'timeout'
   | 'error'
   | 'max_rounds'
   | 'callback'
-  | 'caller';
+  | 'caller'
+  | 'loop';

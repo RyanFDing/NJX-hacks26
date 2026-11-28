@@ -1,20 +1,28 @@
 # GuardLine spec (decision record)
 
-Status: version 1, written 2026-11-28. Inputs: `docs/AUDIT.md`, `docs/PSYCH-RESEARCH.md`, `docs/research/*.md`. Changes after the psychologist audit are marked (psych).
+Status: version 2, 2026-11-28. Inputs: `docs/AUDIT.md`, `docs/PSYCH-RESEARCH.md`, `docs/research/*.md`, and the psychologist audit `docs/reviews/PSYCH-SPEC-AUDIT.md` (3 BLOCKER and 7 MAJOR findings, all acted on below; marked with their finding number).
 
 ## Thesis
 
-A family member can give an older parent a phone number that answers strangers for them, so scam calls stop reaching the parent while the doctor's office, the pharmacy and the grandchild still get through, and the family sees every call.
+A family member can set up their older parent's phone so callers the parent has not saved are answered by an automated assistant first: likely scams are stopped or arrive with a spoken caution, real callers are put through, and the family sees every stopped call.
 
 ## Principles
 
-1. **Fail open.** If GuardLine is down, slow, confused or unsure, the call rings through to the person. Blocking needs a confident, specific reason. Trusted and emergency numbers always pass. (Rule 9.)
-2. **The person stays in charge.** GuardLine filters; it does not decide who the person may talk to. A blocked caller can always reach them by leaving a voicemail or calling the family; the family can always add a number with one tap. Nothing is hidden from the protected person if they ask.
-3. **Be polite to the innocent caller.** A caller who is not a scammer should hear three short questions, at most one follow-up, and be put through in under a minute (under 40 seconds with no follow-up). No accusations spoken aloud.
-4. **Say what happened, never more.** Every screen labels sample data as sample. No screen claims a call was screened, blocked or forwarded unless it was.
-5. **Least data.** Alerts carry no names, numbers or transcript text. Transcripts expire. Delete means delete.
-6. **No app to install for the protected person.** Nothing changes on their phone except, optionally, call forwarding. The family member needs a browser and, for alerts, the free ntfy app.
-7. **Cheap, and honest about the cost.** It runs on the family's own Twilio and model accounts; we state the real per-call cost.
+1. **Fail open.** If GuardLine is down, slow, confused or unsure, the call rings through to the person. Blocking needs a confident, specific reason. Saved and emergency numbers always pass. An emergency claim is never blocked. (Rule 9, B2.)
+2. **The person stays in charge.** GuardLine filters; it does not decide who the person may talk to. She confirms it herself on her own phone (M3). A blocked caller can leave a message, which goes to the family, who can play it, let that number through with one tap, or tell her (M4). She is told how to turn it off (the fridge card).
+3. **Be polite to the innocent caller.** Three short questions, at most one follow-up, put through in under a minute (under 45 seconds when no follow-up is needed, estimated). No accusations spoken aloud. Never asks for medical details (m4).
+4. **The person on the line gets the warning.** When GuardLine is unsure, she hears a short caution before the call connects, not only the family (B3).
+5. **Say what happened, never more.** Every screen labels sample data as sample. No screen claims a call was screened, blocked or forwarded unless it was.
+6. **Least data.** Pushes carry no names, numbers or what was said. Transcripts expire. Delete means delete, including voice messages in Twilio (m6).
+7. **No app to install for the protected person.** Her phone changes only in two settings (carrier forwarding and silencing unknown callers). The family member needs a browser and, for alerts, the free ntfy app.
+8. **Cheap, and honest about the cost.** It runs on the family's own Twilio and model accounts; we show the estimated cost with the pricing links.
+
+## How calls reach GuardLine (B1)
+
+- **Route A, keep her number (recommended).** Her carrier forwards calls she does not answer or that are busy to the GuardLine number. Her phone is set to silence callers not in her contacts (iPhone: Settings > Apps > Phone > Screen Unknown Callers > Silence; Android: block numbers not in contacts), so unknown callers never ring her first and go straight to forwarding. Saved contacts ring as normal. The GuardLine number is saved in her contacts as "GuardLine call", and GuardLine rings her from that number, so calls it puts through get past the silence setting.
+- **Route B, a new number.** Only people who call the new number are screened; anyone with her old number, scammers included, still reaches her directly. Offered only if she is changing her number anyway.
+- **Loop guard.** GuardLine dials her with caller ID = her GuardLine number and an 18 s ring timeout. A call arriving from her own GuardLine number (her carrier forwarding back a call she did not answer) is never screened: the caller is offered a voice message, which goes to the family.
+- Whether a silenced iPhone call or a rejected Android call triggers the carrier's no-answer forwarding is unverified; it is the first real-phone test in "Needs Ryan".
 
 ## The central contract
 
@@ -26,134 +34,170 @@ Every call that reaches the server produces exactly one record:
 |---|---|
 | `id` | Twilio CallSid |
 | `recipient_id` | which protected person (matched by the number that was dialled) |
-| `caller_number` | as sent by Twilio, normalised to E.164 when possible |
+| `caller_number` | as sent by Twilio |
 | `caller_name`, `stated_relationship`, `stated_purpose` | what the caller said, best effort |
 | `knew_recipient_name` | the fuzzy name check |
-| `confidence_score` | the screener's trust score, 0 to 1, higher means more likely legitimate; null when no model ran |
-| `risk_reasoning` | one or two sentences for the family, never spoken to the caller |
+| `confidence_score` | the screener's trust score, 0 to 1; never shown to the family as a number (m5) |
+| `risk_reasoning` | one or two sentences for the family, never spoken to anyone |
 | `red_flags` | JSON list of short labels |
-| `outcome` | `forwarded`, `held` (forwarded with a warning), `blocked`, `whitelisted`, `hung_up` (caller left before a decision) (psych) |
-| `decision_source` | `trusted`, `emergency`, `screener`, `rules`, `timeout`, `error`, `max_rounds`, `callback`, `caller` |
-| `voicemail_sid` | Twilio recording SID if a blocked caller left a message |
-| `questions_asked` | number of receptionist questions after the greeting |
+| `outcome` | `forwarded`, `held` (put through with a caution), `blocked`, `whitelisted`, `hung_up` (caller left before a decision) |
+| `decision_source` | `trusted`, `emergency`, `emergency_claim`, `screener`, `timeout`, `error`, `max_rounds`, `callback`, `caller`, `loop` |
+| `questions_asked` | receptionist questions after the opening line |
 | `screening_ms` | time from stream start to decision |
 | `transcript` | JSON list of `{role, text, timestamp}`; caller and receptionist turns only |
+| `voicemail_sid`, `voicemail_seconds` | Twilio recording, if the caller left a message |
 | `created_at` | ISO time |
 
 ### Screening decision
 
 The model returns `{action, next_question?, confidence, reasoning, red_flags, verified_fact_matched}`. Code, not the model, turns that into an outcome (`src/core/decision.ts`, shared with the demo site):
 
-1. Trusted or emergency number → `whitelisted`, no screening.
-2. A verified personal fact matched and the model did not reject → approve.
-3. `approve` with confidence < 0.65 → ask a follow-up instead.
-4. `reject` with confidence > 0.15 → `held` (forward with warning). Blocking needs a near-certain score.
-5. `reject` also needs at least one red flag from the model or the deterministic rules (`src/core/rules.ts`). Otherwise → `held`.
-6. Follow-up rounds are capped at 3 questions after the greeting questions (was 5). At the cap → `held`.
-7. Screener error, empty answer or timeout (8 s) → `held`, `decision_source: error|timeout`.
-8. Whole-call deadline: 75 s after the stream starts with no decision → `held`, `decision_source: timeout`.
-9. A number whose last call (within 24 h) ended in `hung_up` is put through with a warning instead of screened again (`decision_source: callback`) (psych).
-10. The voice model failing or the WebSocket closing → Twilio runs the `<Dial>` that follows `<Connect>` in the TwiML, so the call rings through (`decision_source: error`).
-11. Server unreachable or erroring on the first webhook → the Twilio number's fallback URL dials the person directly.
+1. **Saved and emergency numbers** ring straight through, not screened (`whitelisted`). Emergency numbers are ones the family adds in setup under "Hospital and emergency" (her hospital's main line, the doctor's after-hours line, the police non-emergency line). There is no built-in list.
+2. **Emergency claim (B2).** If any caller turn mentions an accident, injury, hospital, ambulance, police, fire, an emergency or a death, the call is never blocked. Decide at once with no follow-ups: `held`, `decision_source: emergency_claim`, the caution to her and a high-priority push. This deliberately also lets the grandchild-after-an-accident scam ring through with a caution: that is less harmful than blocking a hospital.
+3. **Verified fact (M1).** A matched personal fact approves only if the model did not reject and there are no red flags from the model or the rules. With any red flag, a fact match counts for nothing. At most one fact question, only to callers who say they are close family.
+4. `approve` with confidence < 0.65 → ask a follow-up instead. A named office or pharmacy with "personal" or "private" as the reason and no red flags is not a reason for a follow-up (m4, in the prompt).
+5. `reject` with confidence > 0.15 → `held`. Blocking needs a near-certain score...
+6. ...and at least one named red flag from the model or the deterministic rules. Otherwise → `held`.
+7. A high-severity rule hit (gift cards, crypto, remote access, secrecy, codes, account numbers) never rings through as plain `forwarded`; it becomes `held`.
+8. At most 3 follow-up questions; at the cap → `held` (`max_rounds`).
+9. Screener error, unusable answer or 8 s timeout → `held` (`error` / `timeout`).
+10. Whole-call deadline: 75 s after the stream starts with no decision → `held` (`timeout`).
+11. **Callback (M2).** A number whose last call within 24 h ended `hung_up` after the caller said at least one turn with words is put through with a caution (`callback`), at most once per number per 7 days. A silent hang-up (robocall dialler) is screened again.
+12. The voice model failing or our WebSocket closing → Twilio runs the `<Dial>` that follows `<Connect>` in the TwiML, so the call rings through.
+13. The server unreachable or erroring on the first webhook → the Twilio number's fallback URL dials her directly.
 
-Deterministic rules only ever add red flags and raise the warning level. They never block on their own in the live product. (In the offline demo, where no model runs, the rules stand in for the model and are labelled as such.)
+Deterministic rules only add red flags and raise the caution level. They never block on their own. With no model at all (the demo's offline mode), nothing can be blocked (M7).
 
-## First-run walkthroughs
+## What the caller hears
 
-### The demo visitor (phone, from a group chat link)
-
-1. Opens `https://www.rding.dev/NJX-hacks26/`. Sees one sentence of what it is, a "Sample data" banner, and two buttons: "See a protected phone's calls" and "Be the caller".
-2. "See calls": the real dashboard UI on 8 fictional calls, each badged "Sample". Tapping a call shows the transcript and why it was decided that way.
-3. "Be the caller": picks a scenario (grandchild in jail, IRS, pharmacy, delivery driver, old friend on a new number, Medicare advisor). The receptionist's lines and the caller's lines play out as chat bubbles; the screener's decision appears with its reason. Labelled "Scripted sample run: caller lines and model answers are pre-written; the decision rules are the real ones."
-4. "Type your own": the visitor types as the caller. Without a key, the offline rules judge (labelled). With their own OpenAI key pasted (kept in their browser's memory only, sent only to the model provider), the real screener prompt runs live.
-5. Footer: what it costs to run for real, and "Protect someone" linking to the setup guide.
-
-### The family member (laptop, 15 minutes)
-
-(psych) Order matters: cost first, the conversation with the parent second, trusted contacts before the test call, and the test call proves the person's phone actually rang.
-
-0. Before: has a Twilio account and an OpenAI key, and the server is deployed (README "Protect someone in 15 minutes", which links to the host's one-command deploy). These are the hard part and are written as numbered steps with screenshots-in-words.
-1. Opens the dashboard URL, enters the admin password. Empty state says "No one protected yet. Add the person you want to protect." The first setup screen shows what it costs per month, with links to the pricing pages.
-2. **Talk to them first.** Three sentences to say to the parent (from `docs/PSYCH-RESEARCH.md`), and the parent's choice of what the family sees: "only calls that were stopped or warned" (default) or "every screened call". Calls from trusted contacts are never transcribed either way. A tick box "We talked and they agreed" is recorded with the date; it is the family member's word, and the screen says so.
-3. **Who are we protecting?** Their first name as callers would say it, and their real phone number.
-4. **Their GuardLine number.** Paste the Twilio number. The server points that number at itself and sets the fallback (one click, uses the server's Twilio credentials), or shows the two URLs to paste in Twilio if that fails.
-5. **How calls will reach GuardLine.** Choice A: give out the GuardLine number (simplest). Choice B: forward the person's own phone when they do not answer, with the dial code for their carrier and how to undo it.
-6. **People who always get through.** Before the test call: the pharmacy, the doctor's office and the 3 closest people, taken from the parent's own contacts. Plain fields: name, number. (psych)
-7. **Alerts.** Install ntfy, tap the link to subscribe to a long random topic generated for this person. "Send a test alert". By default pushes go out only for stopped calls, warned calls and callers who hung up; plain text with no name, number or reason. (psych)
-8. **Test call.** "Call the GuardLine number from a phone that is not on the list." The page waits and shows the call when it lands, with what the caller heard, then asks "Did their phone ring?" Yes finishes setup; No shows the three most likely causes. Tell the parent before the test call so an unknown ring does not startle them. (psych)
-9. Done screen: what will happen on the next scam call, and how to pause GuardLine (forward straight through).
-
-
-## What the caller hears (psych)
-
-All fixed lines are spoken by Twilio `<Say>` or injected verbatim; the voice model only asks the questions. The person's name is never said first.
+All fixed lines are spoken by Twilio `<Say>` or injected verbatim; the voice model only asks the questions. Her name is never said first.
 
 | moment | line |
 |---|---|
-| open (Twilio `<Say>`) | "Hello. This is an automated assistant that answers calls for this number. It takes about a minute, and the call is transcribed to check it." |
-| first question (model) | "Who are you calling for?" |
+| open (Twilio `<Say>`) (m1) | "Hello. You've reached an automated assistant that answers calls for this number. I'll ask who's calling and why. It takes under a minute, and the call is transcribed." |
+| first question | "Who are you calling for?" |
 | name | "Thank you. And what is your name?" |
 | reason | "What is it about, in a few words?" |
-| waiting | "One moment, please." |
+| waiting | "One moment, please." then, if no decision 4 s later, once: "Still checking, one moment." (m2) |
 | forward | "Thank you. Putting you through now." |
-| unsure | "Thank you. I'll put you through now." (the warning goes to the family, not the caller) |
-| block | "I'm not able to put this call through. If you need to reach them, please leave a short message after the tone." |
-| never said | "scam", "fraud", "suspicious", "flagged", "verify your identity", the model's reasoning |
+| unsure | "Thank you. I'll put you through now." |
+| block (M4) | "I'm not able to put this call through. Please leave your name, your number and what it's about after the tone, and it will be passed on." |
+| after a message | "Thank you. Goodbye." |
+| never said (tested, m3) | "scam", "fraud", "suspicious", "flagged", "verify your identity", "terminated", the model's reasoning |
+
+## What she hears when she picks up (B3)
+
+Played by Twilio `<Number url>` only to her, before the legs join. Fixed text, never model text, no key press needed, played once, under 6 seconds where possible. If the whisper fails, the call still connects.
+
+| outcome | line |
+|---|---|
+| `forwarded` | "This call was checked by GuardLine." |
+| `held` (any source) | "Careful. GuardLine could not check this caller. If they ask for money, gift cards or bank details, hang up and call {family first name}." |
+| `whitelisted` | nothing; the call is not touched and shows the caller's own number |
+| first screened call after setup (M3) | the line above, then "GuardLine is now answering calls from numbers you have not saved. If that is all right with you, press 1." Pressing nothing still connects. Pressing 1 records "Confirmed by her on her phone" with the time. |
+
+## Alerts (M5)
+
+Pushes go to an ntfy topic made of random characters, one per protected person; an ntfy access token is supported. No name, number, transcript or reason in any push.
+
+| event | priority | text |
+|---|---|---|
+| `held` (any source) | high | "GuardLine put a call through to {Mom} with a caution. It may be happening now. Open to see." |
+| voice message left | high | "GuardLine stopped a call to {Mom} and the caller left a message. Open to listen." |
+| `blocked`, `hung_up` | low, at most once per caller number per day | "GuardLine stopped a call to {Mom}. Open to see." / "A caller hung up on GuardLine before it could decide. Open to see." |
+| `forwarded` | none by default (setting: on) | "GuardLine put a call through to {Mom}." |
+| test | high | "This is a test from GuardLine. Real alerts look like this." |
+
+`{Mom}` is the relation label the family chose ("Mom", "Dad", "Grandpa"), never a name.
+
+## Family visibility (M3)
+
+The parent chooses, and the dashboard shows the choice: "Only calls that were stopped or came with a caution" (default) or "Every screened call". With the default, transcripts of calls put through cleanly are not stored. Calls from saved numbers are never transcribed. Until she presses 1 on her phone, the dashboard shows "Not confirmed by her yet".
+
+## First-run walkthroughs
+
+### The demo visitor (phone, from a group chat link) (m8)
+
+1. Opens `https://www.rding.dev/NJX-hacks26/`. Sees one sentence of what it is, a "Demo with sample data" banner, and the first button "Hear a scam call get stopped" which plays the grandchild-in-jail call in one tap; the decision shows within 20 seconds.
+2. "See a protected phone's calls": the dashboard on fictional calls, each badged "Sample".
+3. "Be the caller": scripted scenarios, labelled "Scripted sample run: caller lines and model answers are pre-written; the decision rules are the real ones."
+4. "Type your own": without a key, the real decision code runs with no model, so the result is only "Put through" or "Put through with a caution", with the warning words found listed and a note that a model decides in the real product. An "Advanced: use your own OpenAI key" section runs the real screener prompt; the key stays in the tab's memory and goes only to the model provider (M7).
+5. "How it works", cost labelled "estimate, prices not yet checked against the providers' pages" until Ryan confirms them (m8), and "Protect someone".
+
+### The family member (laptop)
+
+Step 0, before the screens, is honest about time (M6): "About an hour the first time: 30 to 45 minutes to make the Twilio, OpenAI and Fly.io accounts and deploy, then 15 minutes of setup screens. Have her with you for the conversation, her phone settings and the test call." The guide is the README section "Protect someone".
+
+1. Opens the dashboard URL, enters the admin password. Empty state: "No one protected yet. Add the person you want to protect." The first screen shows the estimated monthly cost with links to the pricing pages.
+2. **Talk to her first.** The three sentences to say (from `docs/PSYCH-RESEARCH.md`), and her choice of what the family sees. No tick box; her own confirmation comes on the test call (M3).
+3. **Who are we protecting?** Her first name as callers would say it, a relation label for alerts ("Mom"), her real phone number, and the family member's first name for the caution line.
+4. **Her GuardLine number.** Paste the Twilio number. GuardLine checks the Twilio account: a trial account must be upgraded first, because callers would hear Twilio's trial message (M6). One click points the number at the server and sets the fallback URL; the dashboard shows whether the fallback is set.
+5. **How calls reach GuardLine.** Route A (recommended) with the dial code for her carrier, the phone setting, saving "GuardLine call" in her contacts, and how to undo each. Route B with its warning. (B1)
+6. **People who always get through.** Before the test call: the pharmacy, the doctor's office and the 3 closest people from her own contacts, plus "Hospital and emergency" numbers. Optional: one fact only close family would know and a stranger could not find online, like the name of her first dog; not names of children, grandchildren or her late husband (M1).
+7. **Alerts.** Install ntfy, tap the link to subscribe to the generated topic, send a test alert (the loud one).
+8. **Test call.** Tell her first. From a phone not in her contacts, call **her real number** (route A) or the GuardLine number (route B). The page shows the call when it lands. Then "Did her phone ring, showing GuardLine call?" and "Did she press 1?" Yes finishes setup; No shows the likely causes. Then call from a saved contact and check it rings straight through (B1).
+9. **Done.** What happens on the next scam call, a printable fridge card for her (what GuardLine is, the family member's number, the carrier code to turn forwarding off), and how to pause GuardLine.
 
 ## Slices
 
-1. **Public demo** (G2): `site/` static build, shared `src/core/` compiled for the browser.
-2. **Security** (G5): login, Twilio signature, stream token, rate limits, retention, delete-all, safe alerts, ntfy token.
+1. **Public demo** (G2): `site/`, built from the shared `src/core/`.
+2. **Security** (G5): login, Twilio signature, stream token, rate limits, retention, delete-all (including Twilio recordings), safe alerts, ntfy token.
 3. **Several recipients** (G4): `recipients` table, matching by dialled number, migration from `.env`.
-4. **Deployment and fail-open** (G3): Dockerfile, `fly.toml`, `<Dial>` after `<Connect>`, fallback TwiML, timeouts.
-5. **Guided setup** (G6) and caller disclosure (G7).
+4. **Deployment and fail-open** (G3): Dockerfile, `fly.toml`, `<Dial>` after `<Connect>`, fallback TwiML, timeouts, loop guard.
+5. **Guided setup** (G6), caller disclosure (G7), whisper, voice messages, consent press-1.
 
 ## Not building now
 
-A phone app, App Store work, payments, our own telephony, voice-clone detection, languages other than English, SMS screening, multiple admin accounts with roles, a hosted multi-tenant service run by us.
+A phone app, App Store work, payments, our own telephony, voice-clone detection, languages other than English, SMS screening, multiple admin accounts with roles, a hosted service run by us, calling her to play a message (the family does that themselves).
 
 ## Costs and the biggest risk
 
-Per screened call about $0.03 when blocked and about $0.09 to $0.12 when forwarded for 3 minutes; about $19 a month for one person at 5 unknown calls a day, all forwarded, including the number and hosting. All unit prices are from search summaries of the providers' pricing pages because the pages could not be opened from this session; see `docs/COSTS.md`.
+Estimated per screened call: about $0.03 when stopped; about $0.09 to $0.12 when put through for 3 minutes. About $19 a month for one person at 5 unknown calls a day, all put through, including the number and hosting. All unit prices are from search summaries of the providers' pricing pages, which this session could not open; see `docs/COSTS.md`.
 
-**Biggest risk:** a real, urgent call from an unknown number (a hospital, a grandchild on a borrowed phone) is delayed or blocked. Mitigations: fail open everywhere above, blocking only on a near-certain score with a named red flag, "held" instead of blocked when unsure, short question cap, a blocked caller is offered a short voice message that the family can play from the dashboard, callers who hang up on the assistant are listed at the top of the dashboard with one-tap "always let through", and the family sees every blocked call within seconds.
+**Biggest risk:** a real, urgent call from an unknown number is delayed or lost. Mitigations: fail open everywhere, emergency claims never blocked, blocking only on a near-certain score with a named red flag, voice messages for stopped callers with a high-priority push, the hung-up list with one-tap "always let through", and the caution she hears herself.
+
+**The tension, said plainly:** with these rules, skilled scams will mostly be put through with a caution rather than stopped. The pitch must not lean on "blocked"; the promise is that she hears a caution and the family knows at once.
 
 ## Claims we may make
 
-- "GuardLine answers calls from numbers that are not on your list and asks who is calling and why."
-- "If GuardLine is unsure, the call rings through and you get a warning."
-- "If the GuardLine server is down, calls ring straight through" (true once the fallback URL is set in step 3 of setup; the dashboard shows whether it is set).
-- "Alerts do not contain names, numbers or what was said."
-- "Transcripts are deleted after N days (you choose)."
-- "Your data stays on your server and goes to the model provider for screening."
+- "GuardLine answers calls from numbers she has not saved and asks who is calling and why."
+- "If GuardLine is unsure, the call still rings through. She hears a short caution first, and the family gets an alert."
+- "If the GuardLine server is down, calls ring straight through" (once the fallback URL is set in setup step 4; the dashboard shows whether it is).
+- "Pushes do not contain names, numbers or what was said."
+- "Call records are kept only on your server. To screen a call, its audio passes through Twilio and the model provider. Voice messages are stored in your Twilio account. Retention and delete-all also delete them there."
 
 ## Claims we may not make
 
-- That it stops all scams, or any percentage, beyond what the red-team set measured (and then labelled as a scripted test).
-- That calls are not recorded. (Audio is not stored, but it is transcribed and sent to a model provider.)
+- That it stops all scams, or any percentage, beyond what the red-team set measured, labelled as a scripted test.
+- That calls are not recorded. (Audio is not stored, but it is transcribed by the model provider.)
 - That it is legal everywhere. See `docs/LEGAL-NOTES.md`.
 - HIPAA, SOC 2 or any certification.
 
-## Open questions
+## Open questions (Needs Ryan unless noted)
 
-- Does Twilio continue to the `<Dial>` after `<Connect>` when our WebSocket closes? Twilio's docs say the next verb runs when the stream ends; this must be confirmed on a real call (Needs Ryan).
-- The exact GA Realtime event names were read from search summaries, so the bridge accepts both the old and new names.
-- Conditional forwarding conflicts with the person's own voicemail and with on-phone screening (Google advises against combining Call Screen with forwarding).
-- Whether the protected person should get their own alert or daily summary (see `docs/next/`).
+- Does a silenced iPhone call, or a rejected Android call, trigger carrier no-answer forwarding? (B1)
+- Does Twilio continue to the `<Dial>` after `<Connect>` when our WebSocket closes or the server crashes?
+- Does `<Number url>` connect the call when the whisper URL errors?
+- Exact GA Realtime event names (the bridge accepts both old and new names meanwhile).
+- Capacity: a parent with dementia and a family with power of attorney (question in `docs/LEGAL-NOTES.md`).
 
 ## Decision log
 
 | date | decision | why |
 |---|---|---|
 | 2026-11-28 | Shared decision core in `src/core/`, compiled with `tsc` for the site | One source of truth for demo and server; no new dependency. |
-| 2026-11-28 | Blocking requires reject, confidence ≤ 0.15 and a red flag | Rule 9: never block on uncertainty. |
-| 2026-11-28 | Follow-up cap 3 (was 5); whole-call deadline 75 s | Innocent caller friction (G7). |
-| 2026-11-28 | Disclosure spoken by Twilio `<Say>`, not the model | Must be said verbatim every time. |
-| 2026-11-28 | Rejection line is generic, never reads model reasoning | No accusation; does not teach scammers. |
-| 2026-11-28 | Caller who does not know the name is not hung up on | Delivery drivers, robocall reminders; the screener weighs it. |
-| 2026-11-28 | One admin secret plus optional per-person family code | G5 v1; lets a friend group share one install without seeing each other's calls. |
-| 2026-11-28 | Fly.io, one always-on machine with a volume | Cheapest researched host that does not sleep; see research. |
-| 2026-11-28 | Pushes only for stopped, warned and hung-up calls by default; no personal details in push text | Alarm fatigue and guessable ntfy topics (psych finding 4, G5). |
-| 2026-11-28 | Blocked callers can leave a 60 s voice message | A wrongly blocked real caller needs a way back (psych). |
-| 2026-11-28 | Family visibility chosen by the parent: concerns only (default) or everything | Consent owned by the parent (psych finding 3). |
+| 2026-11-28 | Blocking requires reject, confidence ≤ 0.15 and a named red flag | Rule 9. |
+| 2026-11-28 | Emergency claims are never blocked; put through at once with a caution | B2: a hospital and the scam sound the same. |
+| 2026-11-28 | Caution whisper to her before connecting | B3: she is the one on the line. |
+| 2026-11-28 | Route A: carrier forwarding + silence unknown callers + "GuardLine call" contact | B1: otherwise scam calls still reach her real number. |
+| 2026-11-28 | Fact match counts only with no red flags | M1: family facts are findable online. |
+| 2026-11-28 | Consent by her own press-1 on her phone | M3: a tick box by the family is not her consent. |
+| 2026-11-28 | Follow-up cap 3; whole-call deadline 75 s | G7 friction. |
+| 2026-11-28 | Disclosure via Twilio `<Say>`; generic lines; never read model reasoning aloud | Verbatim every time; no accusation; does not teach scammers. |
+| 2026-11-28 | No hang-up when the caller does not know the name | Delivery drivers, schedulers, "Grandma". |
+| 2026-11-28 | Voice message for stopped callers, high-priority push | M4: a wrongly stopped caller needs a way back. |
+| 2026-11-28 | Pushes: high for caution and messages, low and de-duplicated for stopped calls, none for clean calls | M5, alarm fatigue, guessable topics. |
+| 2026-11-28 | One admin secret plus optional per-person family code | G5 v1; a friend group can share one install. |
+| 2026-11-28 | Fly.io, one always-on machine with a volume | Cheapest researched host that does not sleep. |
 | 2026-11-28 | Stream token in `<Parameter>` checked on `start` | Twilio WebSocket signing is unverified; this works regardless. |
+| 2026-11-28 | No model in the demo means nothing is blocked | M7: matches the real product's rule. |

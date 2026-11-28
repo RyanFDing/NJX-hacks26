@@ -2,13 +2,13 @@
 // (compiled from src/core into ./core by `npm run build:site`).
 import {
   DEMO_SCENARIOS, simulateCall, scriptedJudge, offlineJudge, applyGates, failOpen, spokenLineFor,
-  scanRedFlags, buildScreeningPrompt, formatTranscript, parseDecision, LINES, MAX_FOLLOWUPS, SCREENER_TIMEOUT_MS,
+  scanRedFlags, detectEmergencyClaim, buildScreeningPrompt, formatTranscript, parseDecision, LINES, WHISPER, MAX_FOLLOWUPS, SCREENER_TIMEOUT_MS,
 } from './core/index.js';
 
 const RECIPIENT = 'Margaret';
 const OUTCOME = {
   blocked: { label: 'Stopped', cls: 'o-blocked', say: 'Stopped. The call did not ring.' },
-  held: { label: 'Put through with a warning', cls: 'o-held', say: 'Put through, and the family got a warning.' },
+  held: { label: 'Put through with a caution', cls: 'o-held', say: 'Put through. Margaret heard a caution first, and her family got an alert.' },
   forwarded: { label: 'Put through', cls: 'o-forwarded', say: 'Put through to Margaret.' },
   whitelisted: { label: 'Saved number', cls: 'o-forwarded', say: 'Saved number, rang straight through.' },
   hung_up: { label: 'Caller hung up', cls: 'o-held', say: 'The caller left before a decision.' },
@@ -50,7 +50,7 @@ function renderCalls() {
   for (const c of sampleCalls) counts[outcomeOf(c)] = (counts[outcomeOf(c)] || 0) + 1;
   $('#stats').innerHTML = `
     <div class="stat"><span class="n">${counts.blocked}</span><span>stopped</span></div>
-    <div class="stat"><span class="n">${counts.held}</span><span>put through with a warning</span></div>
+    <div class="stat"><span class="n">${counts.held}</span><span>put through with a caution</span></div>
     <div class="stat"><span class="n">${counts.forwarded + counts.whitelisted}</span><span>put through</span></div>`;
   $('#call-list').innerHTML = sampleCalls.map(c => {
     const o = OUTCOME[outcomeOf(c)];
@@ -118,6 +118,8 @@ function showResult(final, extra = '') {
   $('#player-result').innerHTML = `<div class="card result">
     <p><span class="badge ${o.cls}">${o.label}</span></p>
     <p><strong>${esc(o.say)}</strong></p>
+    ${final.outcome === 'held' ? `<p class="small">Margaret heard first: “${esc(WHISPER.held('Dana'))}”</p>` : ''}
+    ${final.outcome === 'blocked' ? `<p class="small">The caller was asked to leave a message, which goes to her family.</p>` : ''}
     <p>${esc(final.decision.reasoning)}</p>
     ${final.decision.red_flags.length ? `<p><strong>Warning signs:</strong> ${final.decision.red_flags.map(esc).join(', ')}</p>` : ''}
     ${final.gate ? `<p class="small muted">Rule applied: ${esc(final.gate)}.</p>` : ''}
@@ -161,8 +163,9 @@ function isAfterFollowup(r, entry) {
 function noteFor(round) {
   const d = round.decision;
   const flags = round.ruleHits.length ? ` Keyword checks: ${round.ruleHits.map(h => h.label).join(', ')}.` : '';
-  const act = { approve: 'put through', reject: 'stop', hold_for_review: 'put through with a warning', ask_followup: 'ask one more question' }[d.action];
-  return `Screener suggests: ${act} (trust ${Math.round(d.confidence * 100)}%).${flags}`;
+  const act = { approve: 'put through', reject: 'stop', hold_for_review: 'put through with a caution', ask_followup: 'ask one more question' }[d.action];
+  const sure = d.confidence >= 0.85 || d.confidence <= 0.15 ? 'sure' : 'not sure';
+  return `Screener suggests: ${act} (${sure}).${flags}`;
 }
 
 /* ── Type your own ── */
@@ -214,7 +217,7 @@ function renderOwnStart() {
   $('#player-title').textContent = 'Your call to Margaret';
   $('#player-label').textContent = own.mode === 'live'
     ? 'Live: your replies are judged by the real screener prompt using your key. The decision rules are the real ones.'
-    : 'Offline: your replies are judged by keyword rules only, which are far weaker than the real screener. The decision rules are the real ones.';
+    : 'No model: keyword rules only, so the worst outcome is a caution. The decision rules are the real ones; in the product a model judges.';
   $('#player-log').innerHTML = '';
   $('#player-result').innerHTML = '';
   addBubble('receptionist', LINES.disclosure);
@@ -249,12 +252,18 @@ async function screenRound() {
   $('#reply-form').querySelector('button').disabled = true;
   own.round++;
   const ruleHits = scanRedFlags(own.transcript);
+  const emergencyClaim = detectEmergencyClaim(own.transcript);
   let gated, decision;
   try {
+    if (emergencyClaim) {
+      decision = { action: 'hold_for_review', confidence: 0.5, reasoning: 'You mentioned an emergency. GuardLine never stops these calls; it puts them through at once with a caution.', red_flags: ruleHits.map(h => h.label), iteration: own.round };
+      gated = applyGates(decision, { followupsAsked: own.followups, hasFacts: false, ruleHits, emergencyClaim });
+    } else {
     decision = await (own.mode === 'live' ? liveJudge : offlineJudge)({ transcript: own.transcript, round: own.round, ruleHits, recipientName: RECIPIENT, facts: [], callerNumber: '+15550100199' });
     gated = applyGates(decision, { followupsAsked: own.followups, hasFacts: false, ruleHits });
+    }
   } catch (err) {
-    gated = failOpen('error', `The screener could not be reached (${err.message}), so the call is put through with a warning. That is what GuardLine does on a real call too.`, own.round);
+    gated = failOpen('error', `The screener could not be reached (${err.message}), so the call is put through with a caution. That is what GuardLine does on a real call too.`, own.round);
     decision = gated.decision;
   }
   addBubble('note', noteFor({ decision, ruleHits }));
@@ -298,6 +307,7 @@ document.querySelectorAll('input[name=judge]').forEach(r => r.addEventListener('
 $('#start-own').addEventListener('click', startOwn);
 $('#reply-form').addEventListener('submit', onReply);
 $('#disclosure-line').textContent = LINES.disclosure;
+$('#whisper-line').textContent = WHISPER.held('her daughter');
 window.addEventListener('hashchange', route);
 
 await buildSamples();

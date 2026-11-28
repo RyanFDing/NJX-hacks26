@@ -3,7 +3,7 @@
 // live model). Used by the demo site, the friction measurements (G7) and the red-team set.
 
 import type { ScreeningDecision, TranscriptEntry } from './types.js';
-import { scanRedFlags, type RuleHit } from './rules.js';
+import { scanRedFlags, detectEmergencyClaim, type RuleHit } from './rules.js';
 import { applyGates, failOpen, spokenLineFor, type GatedDecision, MAX_FOLLOWUPS } from './decision.js';
 import { LINES } from './lines.js';
 import { checkIfKnewName } from './names.js';
@@ -72,18 +72,14 @@ export function scriptedJudge(scenario: Scenario): Judge {
   };
 }
 
-/** Offline stand-in for the model, used only in the demo when no key is given. Labelled as such. */
+/**
+ * Offline stand-in for the model, used only in the demo when no key is given. Labelled as such.
+ * Like the real product, keyword rules alone never block: the worst outcome is a caution.
+ */
 export const offlineJudge: Judge = async ({ ruleHits, round, transcript }) => {
-  const high = ruleHits.filter(h => h.severity === 'high');
   const labels = ruleHits.map(h => h.label);
-  if (high.length > 0 || ruleHits.length >= 2) {
-    return { action: 'reject', confidence: 0.04, reasoning: `Offline keyword rules: the caller ${labels.join(', ')}.`, red_flags: labels, iteration: round };
-  }
-  if (ruleHits.length === 1) {
-    if (round === 1) {
-      return { action: 'ask_followup', next_question: 'Thank you. Is there a number she could call back to check?', confidence: 0.4, reasoning: `Offline keyword rules: the caller ${labels[0]}. Asking one question.`, red_flags: labels, iteration: round };
-    }
-    return { action: 'hold_for_review', confidence: 0.4, reasoning: `Offline keyword rules: the caller ${labels[0]}. Not sure, so put through with a warning.`, red_flags: labels, iteration: round };
+  if (ruleHits.length > 0) {
+    return { action: 'hold_for_review', confidence: 0.4, reasoning: `Offline keyword rules: the caller ${labels.join(', ')}. With no model to judge, GuardLine puts the call through with a caution.`, red_flags: labels, iteration: round };
   }
   const said = transcript.filter(e => e.role === 'caller').map(e => e.text).join(' ').trim();
   if (said.split(/\s+/).length < 4) {
@@ -121,13 +117,23 @@ export async function simulateCall(scenario: Scenario, judge: Judge): Promise<Si
   for (let round = 1; round <= MAX_FOLLOWUPS + 1 && !final; round++) {
     clock += SCREENING_DELAY_S + MODEL_LATENCY_S;
     const ruleHits = scanRedFlags(transcript);
+    const emergencyClaim = detectEmergencyClaim(transcript);
     let decision: ScreeningDecision;
     let gated: GatedDecision;
     try {
+      if (emergencyClaim) {
+        // Decided at once, without waiting for the model (spec rule 2).
+        clock -= MODEL_LATENCY_S;
+        decision = { action: 'hold_for_review', confidence: 0.5, reasoning: 'The caller mentioned an emergency. GuardLine never stops these calls, so it was put through at once with a caution.', red_flags: ruleHits.map(h => h.label), iteration: round };
+        gated = applyGates(decision, { followupsAsked: followups, hasFacts: false, ruleHits, emergencyClaim });
+        rounds.push({ ruleHits, decision, gated });
+        final = gated;
+        break;
+      }
       decision = await judge({ transcript: [...transcript], round, ruleHits, recipientName: scenario.recipientName, facts: scenario.facts ?? [], callerNumber: scenario.callerNumber });
       gated = applyGates(decision, { followupsAsked: followups, hasFacts: (scenario.facts ?? []).length > 0, ruleHits });
     } catch (err) {
-      gated = failOpen('error', `Screener unavailable (${err instanceof Error ? err.message : String(err)}). Put through with a warning.`, round);
+      gated = failOpen('error', `Screener unavailable (${err instanceof Error ? err.message : String(err)}). Put through with a caution.`, round);
       decision = gated.decision;
     }
     rounds.push({ ruleHits, decision, gated });
@@ -145,7 +151,7 @@ export async function simulateCall(scenario: Scenario, judge: Judge): Promise<Si
       final = gated;
     }
   }
-  if (!final) final = failOpen('max_rounds', 'Follow-up limit reached. Put through with a warning.');
+  if (!final) final = failOpen('max_rounds', 'Follow-up limit reached. Put through with a caution.');
   if (final.outcome !== 'hung_up') say('receptionist', spokenLineFor(final.action as 'forward' | 'warn' | 'block'));
 
   return {
