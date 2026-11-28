@@ -31,7 +31,7 @@ You are a cloud session. You have this repo and nothing else: no chat history, n
 ## Where things stand
 
 - GuardLine won first place at the NJX × 1435 Capital hackathon (11 to 12 April 2026, per Ryan's resume). It is an AI receptionist for a protected phone number: unknown callers are greeted by a voice agent, asked who they are and why they are calling, screened by a second model for scam signs, then forwarded, forwarded with a warning, or blocked. The recipient gets a push alert through ntfy and a web dashboard shows every call.
-- Stack: Node, TypeScript, Express 5, Twilio Media Streams over WebSocket, OpenAI Realtime for voice, a chat model for screening (`src/screener.ts`), SQLite, a vanilla JS dashboard in `public/`, Vitest (about 67 tests). About 3,000 lines in `src/`.
+- Stack: Node, TypeScript, Express 5, Twilio Media Streams over WebSocket, OpenAI Realtime for voice, a chat model for screening (`src/screener.ts`), SQLite, a vanilla JS dashboard in `public/`, Vitest (219 tests (as of the 15:00 review)). About 3,000 lines in `src/`.
 - Why it is not a product: it protects exactly one person, configured through `.env` on the developer's laptop behind ngrok. The dashboard and its API have no login, and they hold personal facts and call transcripts. The demo dashboard ran on seeded fake calls (`scripts/seed-demo.ts`). Nobody but the builder can set it up.
 
 ## Product decisions (defaults Ryan can overturn)
