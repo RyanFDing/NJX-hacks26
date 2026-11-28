@@ -54,7 +54,7 @@ a { color: var(--brand); }
 [hidden] { display: none !important; }
 
 /* Header: its edges line up with the 760px content column */
-.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s4); padding: var(--s2) max(var(--s4), calc((100% - 760px) / 2)); border-bottom: 1px solid var(--line); background: var(--surface); }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s4); padding: var(--s2) max(var(--s4), calc((100% - 760px) / 2 + var(--s4))); border-bottom: 1px solid var(--line); background: var(--surface); }
 .brand { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 700; font-size: var(--t-head); color: var(--text); text-decoration: none; min-height: 48px; }
 .brand svg { color: var(--brand); }
 .top nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); }
@@ -63,7 +63,7 @@ a { color: var(--brand); }
 .linkbtn { background: none; border: 0; font: inherit; font-weight: 600; color: var(--brand); text-decoration: underline; cursor: pointer; }
 
 .alert { margin: 0; }
-.alert:not(:empty) { background: var(--stop-bg); color: var(--stop-fg); padding: var(--s3) max(var(--s4), calc((100% - 760px) / 2)); font-weight: 600; border-bottom: 2px solid var(--stop-fg); }
+.alert:not(:empty) { background: var(--stop-bg); color: var(--stop-fg); padding: var(--s3) max(var(--s4), calc((100% - 760px) / 2 + var(--s4))); font-weight: 600; border-bottom: 2px solid var(--stop-fg); }
 
 main { max-width: 760px; margin: 0 auto; padding: var(--s5) var(--s4) var(--s7); }
 main:focus, h1:focus { outline: none; }
@@ -226,3 +226,6 @@ dialog.sheet nav a[aria-current="page"] { font-weight: 700; text-decoration: und
 /* A11Y-REVIEW-2 m1, m11 */
 input::placeholder { color: var(--muted); opacity: 1; }
 details > summary { min-height: 44px; box-sizing: border-box; padding-block: 10px; cursor: pointer; }
+/* Header polish: nav text lines up with the content column; Sign out looks like its neighbours */
+.top nav { margin-left: calc(-1 * var(--s1)); }
+.top nav .linkbtn { text-decoration: none; min-height: 48px; padding: 0 var(--s1); }
