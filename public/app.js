@@ -223,7 +223,7 @@ function renderNav(active) {
   if (rid) {
     const e = encodeURIComponent(rid);
     nav.append(link(`#/p/${e}`, 'Calls', 'home'), link(`#/p/${e}/contacts`, 'Saved numbers', 'contacts'),
-      link(`#/p/${e}/facts`, 'Family-only fact', 'facts'), link(`#/p/${e}/settings`, 'Settings', 'settings'));
+      link(`#/p/${e}/facts`, 'Secret question', 'facts'), link(`#/p/${e}/settings`, 'Settings', 'settings'));
   }
   const out = h('button', { type: 'button', class: 'linkbtn' }, 'Sign out');
   out.addEventListener('click', async () => {
@@ -343,20 +343,20 @@ function consentLine(rec) {
   if (rec.declined_at) return '';
   return `${lab(rec)} has not said yes or no yet.`;
 }
-function declinedNotice(rec, onDone) {
+function declinedNotice(rec, onDone, { withAsk = true } = {}) {
   const L = lab(rec);
   const msg = h('p', { class: 'small', role: 'status' });
-  const kids = [h('p', {}, h('strong', {}, `${L} chose not to use GuardLine, so it is off.`), ` It is ${L}'s decision. If you want to, ask what worried them.`)];
-  if (isAdmin()) {
+  const kids = [h('p', {}, h('strong', {}, `${L} said no, so GuardLine is off.`), ` ${L}'s phone rings as before. That is ${L}'s decision.`)];
+  if (isAdmin() && withAsk) {
     const b = h('button', { type: 'button', class: 'btn' }, `Ask ${L} again on the phone`);
     b.addEventListener('click', async () => {
       const ok = await confirmDialog({ title: `Ask ${L} again?`, confirmLabel: 'Call now', body: [`Only do this if ${L} says it is all right to be asked again, and ${L} is with you.`, `GuardLine will ring ${L}'s phone and ask again: press 1 for yes, press 2 for no.`] });
       if (!ok) return;
       await act(b, async () => { await api('POST', `/recipients/${encodeURIComponent(rec.id)}/setup/call-her`, { purpose: 'consent' }); msg.textContent = `GuardLine is calling ${L}'s phone now.`; announce(msg.textContent); });
     });
-    kids.push(h('div', { class: 'cta-row' }, b), msg);
+    kids.push(h('details', {}, h('summary', {}, `If ${L} changes their mind`), h('div', { class: 'cta-row' }, b), msg));
   }
-  return h('div', { class: 'notice stop', role: 'status' }, ...kids);
+  return h('div', { class: 'notice', role: 'status' }, ...kids);
 }
 let peopleNote = '';
 const pendingText = (n) => (n > 0 ? ` ${n} voice ${n === 1 ? 'message' : 'messages'} could not be deleted from Twilio yet; GuardLine will keep trying every hour.` : '');
@@ -397,7 +397,7 @@ async function viewPeople() {
         h('div', { class: 'row' }, h('h2', { class: 'who grow', style: 'margin:0;font-size:1.15rem' }, h('a', { href: `#/p/${e}` }, p.name)), h('span', { class: 'muted' }, p.label)),
         h('div', { class: 'what' }, `GuardLine number ${fmtPhone(p.guardline_number)}`),
         !p.live_at && !p.declined_at && h('div', { class: 'small' }, `GuardLine is not answering ${p.label}'s calls yet. Finish setup step 8.`),
-        p.declined_at ? h('div', { class: 'small', style: 'color:var(--stop-fg);font-weight:700' }, `${p.label} chose not to use GuardLine. It is off.`) : h('div', { class: 'small' }, consentLine(p)),
+        p.declined_at ? h('div', { class: 'small' }, `${p.label} said no, so GuardLine is off.`) : h('div', { class: 'small' }, consentLine(p)),
         !p.fallback_set && h('div', { class: 'small' }, notFinishedText(p) + ' (setup step 4)'),
         h('div', { class: 'row' }, h('a', { href: `#/p/${e}`, 'aria-label': `See calls for ${p.name}` }, 'See calls'), h('a', { href: `#/p/${e}/settings`, 'aria-label': `Settings for ${p.name}` }, 'Settings')));
     })));
@@ -479,8 +479,10 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
   const st = kept ? sureText(c) : '';
   let t1 = outcomeLabel(c.outcome); const t2 = [];
   if (!kept) {
-    t1 = c.outcome === 'whitelisted' ? 'Saved number rang' : 'Put through';
-    t2.push(h('span', {}, `No details kept (${L}'s choice).`));
+    const choice = curRec && curRec.consent_at ? ` (${L}'s choice)` : '';
+    if (c.outcome === 'missed') { t1 = `A caller left ${L} a voice message. Nothing is shown unless ${L} shares it.`; }
+    else if (c.outcome === 'whitelisted') { t1 = 'Saved number'; t2.push(h('span', {}, 'Rang straight through. Not screened.')); }
+    else { t1 = 'Put through'; t2.push(h('span', {}, `No details kept${choice}.`)); }
   } else {
     const shown = callerShown(c);
     let who = c.caller_name && shown ? `${c.caller_name} · ${callerText(c)}` : callerText(c);
@@ -524,24 +526,24 @@ async function viewHome(rid) {
     if (rec.live_at && !rec.consent_at && !rec.declined_at) issues.push(h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `${L} has not said yes or no yet`), '. GuardLine will ask on the first call it puts through cleanly: press 1 for yes, 2 for no.')));
     const trustClean = (c) => ({ withTrust: rec.visibility === 'all' && c.outcome === 'forwarded' && c.details_kept !== false });
     body.replaceChildren(...[
-      rec.declined_at && declinedNotice(rec, () => render()),
+      rec.declined_at && declinedNotice(rec, () => render(), { withAsk: false }),
       !rec.live_at && !rec.declined_at && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is not answering ${L}'s calls yet.`), ' Finish setup step 8.'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8'))),
       recent.length && h('section', { class: 'notice warn', 'aria-labelledby': 'caution-h' },
         h('h2', { id: 'caution-h', style: 'margin-top:0' }, 'A call came through with a caution'),
         recent.map((c) => h('div', {},
-          h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : 'Unknown number'}, ${dayTime(c.created_at)}. If ${L} may still be on the phone, call ${L} now.`),
-          h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: telHref(rec.real_number) }, `Call ${L} now`)),
-          h('p', { class: 'small' }, `Ask how ${L} is first.`),
+          h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : 'Unknown number'}, ${dayTime(c.created_at)}. ${L} heard a warning on the call.`),
+          h('p', { class: 'small' }, `If you call, ask how ${L} is first.`),
+          h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`)),
           h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said')),
           trustButton(rid, c)))),
-      h('h2', {}, 'Voice messages from callers GuardLine stopped'),
-      vms.length ? callList(rid, vms, { withTrust: true, withPlayer: true }) : h('p', { class: 'muted' }, 'No voice messages.'),
-      h('h2', {}, 'Callers who hung up'),
-      hung.length ? callList(rid, hung, { withTrust: true }) : h('p', { class: 'muted' }, 'No one hung up on GuardLine recently.'),
+      !rec.declined_at && h('h2', {}, 'Voice messages from callers GuardLine stopped'),
+      !rec.declined_at && (vms.length ? callList(rid, vms, { withTrust: true, withPlayer: true }) : h('p', { class: 'muted' }, 'No voice messages.')),
+      !rec.declined_at && h('h2', {}, 'Callers who hung up'),
+      !rec.declined_at && (hung.length ? callList(rid, hung, { withTrust: true }) : h('p', { class: 'muted' }, 'No one hung up on GuardLine recently.')),
       issues.length > 0 && h('details', { class: 'notice' }, h('summary', {}, `${issues.length} setup ${issues.length === 1 ? 'step is' : 'steps are'} not finished`), ...issues),
       rec.consent_at && h('p', { class: 'small muted' }, consentLine(rec)),
       summaryBlock(summary, rec),
-      h('p', { class: 'small muted' }, rec.visibility === 'all'
+      !rec.declined_at && h('p', { class: 'small muted' }, rec.visibility === 'all'
         ? `${L} chose: you see every screened call.`
         : `${L} chose: you see the details of stopped calls and calls put through with a caution. Other calls are listed without details.`),
       h('h2', {}, 'All calls'),
@@ -552,7 +554,7 @@ async function viewHome(rid) {
   draw();
   const stampNow = () => { stamp.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. This page refreshes by itself.`; };
   stampNow();
-  page(`${data.rec.name}'s calls`, svc, stamp, body);
+  page(`Calls for ${data.rec.name} (${data.rec.label})`, svc, stamp, body);
   // Never rebuild the page while focus is inside it or a message is playing; apply the update afterwards.
   let pending = false;
   const maybeRedraw = () => {
@@ -596,7 +598,7 @@ async function viewCall(rid, id) {
     h('a', { class: 'back', href: `#/p/${e}` }, '← All calls'),
     h('div', { class: `verdict ${oclass(c.outcome)}` }, outcomeIcon(c.outcome),
       h('div', {}, h('p', { class: 'vt' }, outcomeLabel(c.outcome), sureText(c) && h('span', { class: 'small muted', style: 'font-weight:400;margin-left:8px' }, sureText(c))),
-        kept ? h('p', {}, why) : h('p', {}, `No details kept (${L}'s choice).`),
+        kept ? h('p', {}, why) : h('p', {}, c.outcome === 'missed' ? `A caller left ${L} a voice message. Nothing is shown unless ${L} shares it.` : `No details kept${rec && rec.consent_at ? ` (${L}'s choice)` : ''}.`),
         flags.length > 0 && h('ul', { class: 'chips', 'aria-label': 'Warning signs' }, flags.map((f) => h('li', {}, f))))),
     kept && h('div', { class: 'card' }, h('dl', { class: 'facts' },
       dt('When', dayTime(c.created_at)),
@@ -605,7 +607,7 @@ async function viewCall(rid, id) {
       c.stated_purpose && dt('Said it was about', c.stated_purpose),
       c.decision_source && SOURCE[c.decision_source] && dt('How it was decided', SOURCE[c.decision_source]),
       dt('Questions asked', c.questions_asked == null ? 'Not recorded' : String(c.questions_asked)))),
-    c.has_voicemail && h('div', { class: 'card' }, h('h2', { style: 'margin-top:4px' }, 'Voice message'), voicemailPlayer(rid, c)),
+    c.has_voicemail && kept && h('div', { class: 'card' }, h('h2', { style: 'margin-top:4px' }, 'Voice message'), voicemailPlayer(rid, c)),
     c.outcome === 'held' && rec && h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: telHref(rec.real_number) }, `Call ${L}`), h('span', { class: 'small', style: 'align-self:center' }, `Ask how ${L} is first.`)),
     kept && c.outcome !== 'whitelisted' && c.outcome !== 'missed' && h('div', { class: 'cta-row' }, trustButton(rid, c)),
     kept && h('h2', {}, 'What was said'),
@@ -728,7 +730,7 @@ function factsPanel(rid) {
 async function viewFacts(rid) {
   const p = factsPanel(rid);
   await p.refresh();
-  page('Family-only fact', p.el);
+  page('A secret question', p.el);
 }
 
 // ---------- settings ----------
@@ -908,6 +910,7 @@ async function viewSettings(rid) {
         h('p', {}, `Turn off forwarding and the unknown-caller setting on ${L}'s phone first. Otherwise calls from numbers ${L} has not saved will not ring.`),
         h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: `#/p/${e}/setup/9` }, 'How to pause GuardLine'), rm)));
   }
+  if (kids.length > 7) { const rest = kids.splice(7); kids.push(h('details', { class: 'card advanced' }, h('summary', {}, 'Advanced: server check, copy of your data, family access, remove'), ...rest)); }
   page('Settings', ...kids);
 }
 
@@ -1234,7 +1237,7 @@ async function step8() {
   const target = rec.route === 'B' ? rec.guardline_number : rec.real_number;
 
   // 1. the ask
-  const ask = h('blockquote', { class: 'notice' }, h('p', {}, `"${L}, there's a receptionist for numbers you don't know. Friends and the doctor you've saved ring straight through. I only hear about the scam ones. One button press turns it off. Try it for a month?"`));
+  const ask = h('div', {}, h('blockquote', { class: 'notice' }, h('p', {}, `"${L}, there's a receptionist for numbers you don't know. Friends and the doctor you've saved ring straight through. I only hear about the scam ones. One button press turns it off. Try it for a month?"`)), h('p', { class: 'small' }, `The button is "Pause GuardLine" in Settings. ${L} can also just tell you. Say this in your own words if you like. Don't promise anything GuardLine can't do.`));
   const fam = rec.family_name || 'Your family';
   const hears = h('details', {}, h('summary', {}, `What GuardLine will say on ${L}'s phone`), h('ol', { class: 'steps' },
     h('li', {}, `"Hello ${rec.name}. This is GuardLine, a computer voice, calling with ${fam}'s help."`),
@@ -1255,11 +1258,12 @@ async function step8() {
   const onBtn = nextBtn('Turn on GuardLine', (b) => act(b, async () => {
     const r = await api('POST', `/recipients/${e}/go-live`, {});
     recCache.set(rid, r && r.id ? r : { ...rec, live_at: new Date().toISOString() }); announce('GuardLine is on'); await poll(true);
-  }), true, 'step8-status');
-  const fallback = h('button', { type: 'button', class: 'linkbtn' }, `Turn it on now and let GuardLine ask ${L} on the first call`);
+  }), true, 'step8-status step8-why');
+  const why = h('p', { class: 'small', id: 'step8-why' }, `This turns on once ${L} has said yes.`);
+  const fallback = h('button', { type: 'button', class: 'linkbtn' }, `I can't call ${L} now. Turn it on and ask on the first call`);
   fallback.addEventListener('click', async () => {
     const ok = await confirmDialog({ title: `Turn it on without ${L}'s yes first?`, confirmLabel: 'Turn it on now',
-      body: [`GuardLine will start answering calls from numbers ${L} has not saved right away.`, `The first call GuardLine puts through cleanly, it asks ${L}: press 1 for yes, press 2 for no.`, `Until then ${L} has not said yes. Only do this if you cannot call ${L} now.`] });
+      body: [`While a real caller waits, ${L} will be asked a yes or no question. That can feel rushed or confusing.`, `GuardLine will start answering calls from numbers ${L} has not saved right away.`, `The first call GuardLine puts through cleanly, it asks ${L}: press 1 for yes, press 2 for no.`, `Until then ${L} has not said yes. Only do this if you cannot call ${L} now.`] });
     if (!ok) return;
     await act(fallback, async () => { await api('POST', `/recipients/${e}/go-live`, { without_consent: true }); announce('GuardLine is on'); await poll(true); });
   });
@@ -1297,11 +1301,11 @@ async function step8() {
       h('li', {}, 'Later, call from a number saved in the contacts and check it rings straight through.')),
     landed, q, h('div', { class: 'cta-row' }, restart));
   wizFrame(8, h('div', {},
-    h('p', { class: 'lead' }, `GuardLine only starts answering once ${L} has said yes on their own phone.`),
+    h('p', { class: 'lead' }, `The best way: ${L} says yes on their own phone, with you beside them. That takes a minute.`),
     h('h2', {}, `1. Ask ${L}`), ask, h('p', { class: 'muted' }, `If ${L} does not want this, stop here. Nothing is wrong.`),
     h('h2', {}, `2. Call ${L} with you beside them`), hears, h('div', { class: 'cta-row' }, callBtn), callMsg,
     h('h2', {}, `3. ${L}'s answer`), statusEl,
-    h('h2', {}, '4. Turn it on'), h('div', { class: 'cta-row' }, onBtn), h('p', {}, fallback),
+    h('h2', {}, '4. Turn it on'), h('div', { class: 'cta-row' }, onBtn), why, h('p', {}, fallback),
     testSec), { next: nextB, skip, title: `Ask ${L} and turn it on` });
   let shown = false; let lastKey = '';
   const poll = async (force) => {
@@ -1316,6 +1320,9 @@ async function step8() {
           rec.live_at && h('p', { class: 'notice ok' }, `GuardLine is on. It is answering calls from numbers ${L} has not saved.`)].filter((x) => x));
         onBtn.disabled = !rec.consent_at || !!rec.live_at || !!rec.declined_at;
         testSec.hidden = !rec.live_at;
+        fallback.parentElement.hidden = !!(rec.live_at || rec.consent_at || rec.declined_at);
+        why.hidden = !!(rec.live_at || rec.consent_at);
+        skip.hidden = !rec.live_at; nextB.hidden = !rec.live_at;
       }
       if (rec.live_at) {
         const calls = await api('GET', `/recipients/${e}/calls?since=${encodeURIComponent(since)}&limit=5`);

@@ -48,8 +48,8 @@
 
   // With visibility 'concerns' the server lists clean calls without details (docs/API.md).
   function view(r, c) {
-    if (r.visibility === 'all' || (c.outcome !== 'forwarded' && c.outcome !== 'whitelisted') || c.has_voicemail) return c;
-    return Object.assign({}, c, { caller_number: null, caller_name: null, stated_purpose: null, risk_reasoning: null, red_flags: [], transcript: null, sure: null, details_kept: false });
+    if (r.visibility === 'all' || (c.outcome !== 'forwarded' && c.outcome !== 'whitelisted' && c.outcome !== 'missed') || (c.has_voicemail && c.outcome !== 'missed')) return c;
+    return Object.assign({}, c, { caller_number: null, caller_name: null, stated_purpose: null, risk_reasoning: null, red_flags: [], transcript: null, sure: null, voicemail_text: null, details_kept: false });
   }
   function reply(status, body) { return new Response(JSON.stringify(body), { status: status, headers: { 'Content-Type': 'application/json' } }); }
   function status(r) {
@@ -122,7 +122,7 @@
     }
     var cm = /^calls\/([^/]+)(\/voicemail|\/trust)?$/.exec(rest);
     if (cm) {
-      if (cm[2] === '/voicemail') return reply(404, { error: 'Sample: there is no real recording.' });
+      if (cm[2] === '/voicemail') { var vc = S.calls.filter(function (x) { return x.id === cm[1]; })[0]; if (vc && view(r2, vc).details_kept === false) return reply(403, { error: 'Nothing is shown unless they share it.' }); return reply(404, { error: 'Sample: there is no real recording.' }); }
       if (cm[2] === '/trust') {
         var src = S.calls.filter(function (x) { return x.id === cm[1]; })[0];
         var c0 = { id: 'k' + (++S.seq), phone_number: src ? src.caller_number : '+15555550200', name: (body && body.name) || (src && src.caller_name) || 'Saved caller', kind: 'trusted', relationship: null };
