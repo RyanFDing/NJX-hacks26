@@ -78,20 +78,29 @@ export function hangup(): string {
   return doc('  <Hangup/>');
 }
 
-/** Whisper played only to her. With `consentUrl`, also asks her to press 1 (no key press still connects). */
-export function whisper(o: { kind: 'forwarded' | 'held'; familyName: string; consentUrl?: string }): string {
-  const line = o.kind === 'held' ? WHISPER.held(o.familyName) : WHISPER.forwarded;
+export type WhisperKind = 'forwarded' | 'held' | 'emergency';
+
+/** Whisper played only to her. With `consentUrl`, also asks for her consent (no key press still connects). */
+
+export function whisper(o: { kind: WhisperKind; familyName: string; consentUrl?: string }): string {
+  const line = o.kind === 'held' ? WHISPER.held(o.familyName) : o.kind === 'emergency' ? WHISPER.emergency(o.familyName) : WHISPER.forwarded;
   if (!o.consentUrl) return doc(say(line));
   return doc([
     say(line),
     `  <Gather numDigits="1" timeout="6" action="${xmlEscape(o.consentUrl)}" method="POST">`,
-    `  ${say(WHISPER.consent)}`,
+    `  ${say(WHISPER.consent(o.familyName))}`,
     '  </Gather>',
   ].join('\n'));
 }
 
-export function consentThanks(): string {
-  return doc(say(WHISPER.consentThanks));
+export function consentAnswer(o: { answer: 'yes' | 'no' | 'repeat'; familyName: string; consentUrl: string }): string {
+  if (o.answer === 'yes') return doc(say(WHISPER.consentYes));
+  if (o.answer === 'no') return doc(say(WHISPER.consentNo(o.familyName)));
+  return doc([
+    `  <Gather numDigits="1" timeout="6" action="${xmlEscape(o.consentUrl)}" method="POST">`,
+    `  ${say(WHISPER.consent(o.familyName))}`,
+    '  </Gather>',
+  ].join('\n'));
 }
 
 /** For the Twilio Console fallback (a TwiML Bin): dial her directly if the server is unreachable. */

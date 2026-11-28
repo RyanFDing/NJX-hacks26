@@ -4,7 +4,7 @@
 
 ## What GuardLine does that matters here
 
-- It answers calls to a number on behalf of a protected person, and says at the start: "Hello. You've reached an automated assistant that answers calls for this number. I'll ask who's calling and why. It takes under a minute, and the call is transcribed."
+- It answers calls to a number on behalf of a protected person, and says at the start: "Hello. You've reached an automated assistant that answers calls for this number. I'll ask who's calling and why. It only takes a moment, and the call is transcribed."
 - The caller's audio is streamed to OpenAI for speech recognition and the voice assistant, and the transcript is sent to a model for screening. Audio is not stored by GuardLine. Transcripts are stored on the family's own server for a retention period they choose (default 30 days); with the default visibility, transcripts of calls put through cleanly are not stored at all.
 - A caller who is stopped may leave a 60-second voice message, stored in the family's Twilio account and deleted with retention or delete-all.
 - A family member (not the protected person) sets it up and sees stopped and cautioned calls, with transcripts.

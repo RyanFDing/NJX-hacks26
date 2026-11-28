@@ -38,6 +38,16 @@ function str(v: unknown, max: number): string | null {
   return t && t.length <= max ? t : null;
 }
 
+/**
+ * With "concerns only" visibility (the parent's choice), calls that were put through cleanly or
+ * came from a saved number are not shown at all, only counted in the summary (psych M10).
+ */
+export function visibleTo(r: RecipientRow, c: CallRecord): boolean {
+  if (r.visibility === 'all') return true;
+  if (c.voicemail_sid) return true;
+  return c.outcome === 'blocked' || c.outcome === 'held' || c.outcome === 'hung_up';
+}
+
 /** The call as the dashboard sees it: no raw score, transcript parsed. */
 export function publicCall(c: CallRecord) {
   let transcript = null;
@@ -143,6 +153,8 @@ export function createApiRouter(deps: ApiDeps): Router {
       if (b.ntfy_token !== undefined) patch.ntfy_token = typeof b.ntfy_token === 'string' && b.ntfy_token.trim() ? b.ntfy_token.trim().slice(0, 200) : null;
     }
     if (b.visibility !== undefined) patch.visibility = b.visibility === 'all' ? 'all' : 'concerns';
+    // Resume after she said no (only once the family has talked with her; the dashboard says so).
+    if (admin && b.declined_at === null) { patch.declined_at = null; }
     if (b.alert_forwarded !== undefined) patch.alert_forwarded = b.alert_forwarded ? 1 : 0;
     if (b.retention_days !== undefined) {
       const d = Number(b.retention_days);
@@ -195,12 +207,13 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.get('/recipients/:rid/calls', (req, res) => {
     const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
     const since = typeof req.query.since === 'string' && !Number.isNaN(Date.parse(req.query.since)) ? new Date(req.query.since).toISOString() : undefined;
-    res.json(getCallHistory(db, req.recipient!.id, { limit: Number.isFinite(limit) ? limit : 50, since }).map(publicCall));
+    const r = req.recipient!;
+    res.json(getCallHistory(db, r.id, { limit: Number.isFinite(limit) ? limit : 50, since }).filter(c => visibleTo(r, c)).map(publicCall));
   });
 
   router.get('/recipients/:rid/calls/:id', (req, res) => {
     const c = getCallById(db, req.recipient!.id, String(req.params.id));
-    if (!c) return bad(res, 404, 'Call not found.');
+    if (!c || !visibleTo(req.recipient!, c)) return bad(res, 404, 'Call not found.');
     res.json(publicCall(c));
   });
 

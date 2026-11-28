@@ -139,6 +139,19 @@ describe('API behaviour', () => {
     expect(getContacts(deps.db, rid)[0]).toMatchObject({ phone_number: '+15559990001', name: 'Clinic' });
   });
 
+  it('with "concerns only", clean and saved-number calls are hidden, only counted', async () => {
+    const rid = addMargaret(deps.db).id;
+    const mk = (id: string, outcome: any) => logCall(deps.db, { id, recipient_id: rid, caller_number: '+15559990001', caller_name: 'Ruth', stated_relationship: null, stated_purpose: 'ride', knew_recipient_name: true, confidence_score: 0.9, risk_reasoning: 'r', outcome, transcript: null, created_at: new Date().toISOString() });
+    mk('CAok', 'forwarded'); mk('CAsaved', 'whitelisted'); mk('CAstop', 'blocked'); mk('CAwarn', 'held');
+    const list = await request(app).get(`/api/recipients/${rid}/calls`).set(auth);
+    expect(list.body.map((c: any) => c.id).sort()).toEqual(['CAstop', 'CAwarn']);
+    expect((await request(app).get(`/api/recipients/${rid}/calls/CAok`).set(auth)).status).toBe(404);
+    const sum = await request(app).get(`/api/recipients/${rid}/summary`).set(auth);
+    expect(sum.body.week.put_through).toBe(1);
+    await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ visibility: 'all' });
+    expect((await request(app).get(`/api/recipients/${rid}/calls`).set(auth)).body).toHaveLength(4);
+  });
+
   it('validates settings', async () => {
     const rid = addMargaret(deps.db).id;
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ retention_days: 0 })).status).toBe(400);

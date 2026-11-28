@@ -58,6 +58,7 @@ export interface RecipientRow {
   ntfy_topic: string;
   ntfy_token: string | null;
   consent_at: string | null;
+  declined_at: string | null;
   fallback_set: number;
   family_code_hash: string | null;
   created_at: string;
@@ -80,6 +81,7 @@ export interface Recipient {
   ntfy_topic: string;
   has_ntfy_token: boolean;
   consent_at: string | null;
+  declined_at: string | null;
   fallback_set: boolean;
   has_family_code: boolean;
   created_at: string;

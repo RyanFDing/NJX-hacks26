@@ -21,7 +21,8 @@ interface Rule extends RuleHit {
 const RULES: Rule[] = [
   {
     id: 'gift_cards', label: 'asked for gift cards', severity: 'high',
-    patterns: [/\bgift ?cards?\b/, /\b(google play|itunes|apple|steam|target|walmart|amazon) (gift )?cards?\b/],
+    patterns: [/\bgift ?cards?\b/, /\b(google play|itunes|apple|steam|target|walmart|amazon) (gift )?cards?\b/,
+      /\b(buy|buying) (some |a few |several )?cards\b/, /\bprepaid (card|visa|debit)\b/],
   },
   {
     id: 'crypto', label: 'mentioned crypto or a bitcoin machine', severity: 'high',
@@ -59,7 +60,8 @@ const RULES: Rule[] = [
   {
     id: 'urgent_payment', label: 'demanded payment right away', severity: 'medium',
     patterns: [/\b(pay|payment|send)\b.{0,40}\b(right now|immediately|today|within the hour|tonight)\b/,
-      /\b(right now|immediately)\b.{0,40}\b(pay|payment|send|money)\b/, /\bor (you will|you'll) be arrested\b/],
+      /\b(right now|immediately)\b.{0,40}\b(pay|payment|send|money)\b/, /\bor (you will|you'll) be arrested\b/,
+      /\b(only|just) (take|accept) cash\b/, /\bcash (only|today)\b/],
   },
   {
     id: 'prize', label: 'said they won a prize', severity: 'medium',
@@ -73,6 +75,59 @@ const RULES: Rule[] = [
   {
     id: 'utility_shutoff', label: 'threatened to shut off a utility', severity: 'medium',
     patterns: [/\b(power|electric(ity)?|gas|water)\b.{0,40}\b(shut ?off|cut off|disconnect(ed)?)\b/],
+  },
+  {
+    id: 'confirm_details', label: 'asked her to confirm personal or card details', severity: 'medium',
+    patterns: [/\b(confirm|verify|update)\b.{0,40}\b(date of birth|birthday|last four|your card|her card|account|address|social|details|information)\b/],
+  },
+  {
+    id: 'benefits_offer', label: 'unsolicited benefits, Medicare or rebate offer', severity: 'medium',
+    patterns: [/\b(benefits?|enrollment) (center|office|package|program)\b/, /\bselected for\b/, /\bfinal expense\b/, /\brebate\b/,
+      /\bqualif(y|ies|ied) for\b/, /\bmedicare (card|cards|covers|benefits?|member|services)\b/, /\bnew (medicare )?benefits?\b/],
+  },
+  {
+    id: 'upfront_fee', label: 'asked for a fee, fine or deposit up front', severity: 'medium',
+    patterns: [/\b(processing|redelivery|release|closing|late|upfront|up front|retainer|administrative|handling) fees?\b/, /\bretainer\b/,
+      /\bfee\b.{0,40}\b(first|up front|before|to be paid|is due|due)\b/, /\b(fine|deposit|taxes)\b.{0,40}\b(pay|paid|settle|wire|today)\b/,
+      /\b(pay|paid|settle|wire)\b.{0,40}\b(fine|deposit|taxes)\b/],
+  },
+  {
+    id: 'unpaid_bill', label: 'claimed an unpaid bill, toll or missed duty', severity: 'medium',
+    patterns: [/\b(unpaid|overdue|past due|outstanding) (toll|bill|balance|taxes|debt|medical)\b/, /\bmissed jury duty\b/, /\bcollections?\b/, /\btoll (services|balance)\b/],
+  },
+  {
+    id: 'move_money', label: 'asked her to move or withdraw her money', severity: 'high',
+    patterns: [/\b(withdraw|move|transfer)\b.{0,30}\b(savings|money|funds|cash)\b/, /\bsafe account\b/, /\bcourier\b.{0,60}\b(collect|pick ?up|cash)\b/],
+  },
+  {
+    id: 'claimed_relative', label: 'claimed to be a relative or in trouble', severity: 'medium',
+    patterns: [/\b(mom|mum|grandma|grandpa|nana|dad)\b[\s,?!.]{0,3}(it'?s|it is) me\b/, /\byour (favorite |favourite )?(grandson|granddaughter|grandchild)\b/,
+      /\bin (a bit of |some |big |serious )?trouble\b/, /\b(attorney|lawyer|barrister)\b[\s\S]{0,80}\b(grand(son|daughter|child)|son|daughter|nephew|niece)\b/],
+  },
+  {
+    id: 'stranded', label: 'said they are stranded and need help getting home', severity: 'medium',
+    patterns: [/\b(stuck|stranded)\b.{0,30}\b(overseas|abroad|airport|another country)\b/],
+  },
+  {
+    id: 'windfall', label: 'mentioned an inheritance or windfall', severity: 'medium',
+    patterns: [/\binheritance\b/, /\b(has|have) won\b/, /\bprize\b/, /\bwinner\b/],
+  },
+  {
+    id: 'investment', label: 'pitched an investment', severity: 'medium',
+    patterns: [/\bguaranteed (monthly )?(returns?|profits?)\b/, /\bdigital (assets?|currency)\b/, /\btrading platform\b/, /\binvestment (advisor|adviser|opportunity)\b/],
+  },
+  {
+    id: 'brand_problem', label: 'claimed a problem with an Amazon, Apple or Microsoft account or order', severity: 'medium',
+    patterns: [/\b(amazon|paypal|apple|microsoft|geek squad|norton|mcafee)\b[\s\S]{0,100}\b(order|charge|account|security|subscription|renew|protection plan|support)\b/,
+      /\bprotection plan\b/],
+  },
+  {
+    id: 'package_hold', label: 'said a package is on hold pending payment', severity: 'medium',
+    patterns: [/\b(package|parcel)\b.{0,60}\b(on hold|fee|customs)\b/],
+  },
+  {
+    id: 'charity_ask', label: 'asked for a donation by phone', severity: 'medium',
+    patterns: [/\b(donat(e|ion|ions)|relief fund|fundrais(er|ing))\b/, /\bpledge\b/],
   },
   {
     id: 'sensitive_info', label: 'asked for bank or Social Security numbers', severity: 'high',
@@ -100,7 +155,7 @@ export function hasHighSeverity(hits: RuleHit[]): boolean {
 }
 
 const EMERGENCY_PATTERNS: RegExp[] = [
-  /\b(accident|crash(ed)?|injur(y|ed|ies)|hurt|hospital|emergency|ambulance|paramedics?|police|sheriff|fire department|fire|(?<!(phone|battery|car) )died|passed away|death|icu|intensive care|stroke|heart attack|911)\b/,
+  /\b(accident|crash(ed)?|injur(y|ed|ies)|hurt|hospital|emergency|ambulance|paramedics?|police|sheriff|fire department|fire|(?<!(phone|battery|car) )died|passed away|death|icu|intensive care|stroke|heart attack|911|kidnap(ped|ping)?|ransom|hostage|abducted)\b/,
 ];
 
 /**

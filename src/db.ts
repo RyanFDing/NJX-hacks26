@@ -38,6 +38,7 @@ export function initDb(db: DB): void {
       ntfy_topic TEXT NOT NULL,
       ntfy_token TEXT,
       consent_at TEXT,
+      declined_at TEXT,
       fallback_set INTEGER NOT NULL DEFAULT 0,
       family_code_hash TEXT,
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -111,6 +112,7 @@ export function initDb(db: DB): void {
     )
   `);
   addColumn(db, 'security_context', 'recipient_id TEXT');
+  addColumn(db, 'recipients', 'declined_at TEXT');
 }
 
 /**
@@ -174,6 +176,7 @@ export function toPublicRecipient(r: RecipientRow): Recipient {
     ntfy_topic: r.ntfy_topic,
     has_ntfy_token: !!r.ntfy_token,
     consent_at: r.consent_at,
+    declined_at: r.declined_at,
     fallback_set: !!r.fallback_set,
     has_family_code: !!r.family_code_hash,
     created_at: r.created_at,
@@ -212,7 +215,7 @@ export function createRecipient(db: DB, input: NewRecipient): RecipientRow {
 }
 
 const UPDATABLE = ['name', 'label', 'family_name', 'real_number', 'guardline_number', 'route', 'carrier', 'visibility',
-  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'fallback_set', 'family_code_hash'] as const;
+  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'declined_at', 'fallback_set', 'family_code_hash'] as const;
 export type RecipientUpdate = Partial<Record<(typeof UPDATABLE)[number], string | number | null>>;
 
 export function updateRecipient(db: DB, id: string, patch: RecipientUpdate): RecipientRow | null {

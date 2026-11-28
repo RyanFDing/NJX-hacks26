@@ -1,0 +1,48 @@
+# GuardLine: the 15 hardest questions
+
+Written 2026-11-28. Each answer is two sentences. Money figures are from `docs/COSTS.md` (estimate, unverified: the pricing pages were not opened from this session). Competitor facts are from search summaries in `docs/research/MARKET-CARRIERS-LEGAL.md` (unverified). GuardLine has not yet taken a real phone call in its finished form.
+
+**1. Why not just use iPhone or Pixel call screening?**
+If she has an iPhone 11 or newer or a recent Pixel, the free built-in screening does the core job, and for many families that is the right answer. GuardLine is for the people those features miss: flip phones, landlines and other phones, families who want to see stopped calls and hear the voice messages, and a caution spoken to her when a call is doubtful.
+
+**2. What if a real emergency call gets blocked?**
+GuardLine is built never to block one: any caller who mentions an accident, hospital, police, ambulance, fire or a death is put through at once with a caution, and numbers the family saves under "Hospital and emergency" skip screening entirely. Blocking needs a near-certain score plus a named red flag, and even a blocked caller can leave a message that sends the family a high-priority alert, but none of this has been tested on a real call yet.
+
+**3. What stops a scammer from just saying the right words?**
+Not much, and the spec says so: a skilled scam will usually be put through with a caution rather than stopped. What it gets in return is a spoken warning to her before the call joins ("if they ask for money, gift cards or bank details, hang up"), plus an alert to the family while the call may still be going on.
+
+**4. What does a call cost, and who pays?**
+By the estimate in `docs/COSTS.md` (unverified), a stopped call costs about 3 to 4 cents, a call put through for 3 minutes about 9 to 11 cents, and one person with 5 unknown calls a day about $15 to $21 a month including the number and server. The family pays this straight to Twilio, OpenAI and Fly.io on their own accounts, and GuardLine itself charges nothing.
+
+**5. Is this legal under call-recording consent laws?**
+We do not know yet, and we do not claim it is legal everywhere: about 11 to 12 states are commonly listed as needing every party's consent, and `docs/LEGAL-NOTES.md` lists 15 questions for a lawyer, none answered. GuardLine does not store audio, but it says at the start that an automated assistant is answering and the call is transcribed, and the caller's audio passes through Twilio and OpenAI.
+
+**6. Why would grandma accept this?**
+She may not, and the research says adult children tend to want monitoring more than their parents do and underrate how much the parents understand. So the setup starts with a conversation with her, the default family view shows only stopped and cautioned calls, and GuardLine counts as confirmed only when she presses 1 on her own phone.
+
+**7. What happens when the server is down?**
+The Twilio number gets a fallback URL that dials her straight away, and if the voice model or our connection drops mid-call, Twilio runs the dial step that follows the stream, so the call rings through. Tests cover the fail-open code paths, but whether Twilio really behaves this way on a live call is still on the "Needs Ryan" list.
+
+**8. How do you know it works? What is the catch rate?**
+There is no real-world catch rate, false-block rate or time-to-connect, because no real calls have been screened by the finished product. The only planned measure is a scripted red-team set (40 scam and 20 legitimate scripted calls run through the real decision rules with a mocked model), and it had not been run when this was written.
+
+**9. What about voice cloning, where the caller sounds like her grandson?**
+GuardLine does not detect cloned voices, and that is on the not-building list. It judges what the caller says, not how they sound, so a cloned grandson who mentions an accident is put through with a caution, and the family code word the FTC and AARP advise is still needed.
+
+**10. Why not run it as a hosted service?**
+Every screened call costs real money, a hosted service would hold strangers' transcripts, and it would need payments, support and answers to the legal questions first, so it is on the not-building list for now. Self-hosting keeps each family's records on their own server, at the price of an hour of setup.
+
+**11. How does a family set it up?**
+The setup screens say it plainly: about an hour the first time, 30 to 45 minutes to create the Twilio, OpenAI and Fly.io accounts and deploy, then about 15 minutes of guided setup in the dashboard. The guided part covers her details, her GuardLine number, carrier call forwarding with the dial codes, saved and emergency numbers, alerts, and a test call that has to show up on screen.
+
+**12. What happens to the data?**
+Call records stay on the family's own server, transcripts expire after a retention period they choose (default 30 days), transcripts of calls put through cleanly are not kept by default, and a delete-everything button also removes voice messages from Twilio. Audio passes through Twilio and OpenAI to screen the call, and push alerts never contain names, numbers or what was said, because ntfy topics can be guessed.
+
+**13. What if her carrier forwarding breaks?**
+Then unknown calls ring her phone directly and unscreened, so nothing is lost but nothing is protected, and the carrier codes in the setup guide have not been checked against the carriers' own pages. The test call in setup is the only check today, and no check was found in the code that warns the family when forwarding stops later.
+
+**14. CallClara, Scammer Guardian, Gini Help, Protect & Assist and SafeCall already do this. Why you?**
+They already sell the "AI answers, family is told" idea, one of them (Protect & Assist) at $49.99 a month, so GuardLine is not first, and their real traction is unknown. GuardLine's differences are that it is open source and self-hosted, its fail-open rules are public code, she hears the caution herself and gives her own consent, and it costs about $15 to $21 a month per person by estimate, but none of that has been proven on real calls.
+
+**15. What would you build next?**
+First, a real test call on a real phone and the scripted red-team set, so there is at least one honest number. After that come the design notes already planned for SMS screening, a family group view and a weekly "calls we stopped" summary, and a hosted version only if real families show they would pay above cost.

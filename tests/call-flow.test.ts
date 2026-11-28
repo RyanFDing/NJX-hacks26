@@ -108,7 +108,7 @@ describe('CallFlow decisions', () => {
     flow.onCallerTurn("I'm a nurse at County General, her son was in a car accident.");
     await vi.waitFor(() => expect(deps.control.updateCall).toHaveBeenCalled());
     expect(deps.screen).not.toHaveBeenCalled();
-    expect(lastTwiml(deps)).toContain('kind=held');
+    expect(lastTwiml(deps)).toContain('kind=emergency');
     expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ outcome: 'held', decision_source: 'emergency_claim' });
     expect(deps.alert).toHaveBeenCalledWith('held', expect.anything());
   });

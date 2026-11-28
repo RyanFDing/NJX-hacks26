@@ -174,7 +174,7 @@ export class CallFlow {
       : forwardCall({
           to: r.real_number,
           callerId: r.guardline_number,
-          whisperUrl: `${base}/voice/whisper?rid=${encodeURIComponent(r.id)}&kind=${outcome === 'forwarded' ? 'forwarded' : 'held'}`,
+          whisperUrl: `${base}/voice/whisper?rid=${encodeURIComponent(r.id)}&kind=${outcome === 'forwarded' ? 'forwarded' : gated.source === 'emergency_claim' ? 'emergency' : 'held'}`,
           actionUrl: `${base}/voice/after-dial?rid=${encodeURIComponent(r.id)}`,
           timeoutSeconds: 18,
         }, outcome === 'forwarded' ? LINES.forward : LINES.unsure);

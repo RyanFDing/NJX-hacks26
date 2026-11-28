@@ -15,7 +15,7 @@ Record on a phone-sized browser (390 × 844). Read slowly.
 | 5 | "He asks for bail money and says don't tell Mom. A model reads that, but code decides: stopping a call needs a near-certain score and a named reason." | "Behind the scenes" note, then the red "Stopped" result with its warning signs. |
 | 6 | "Her phone never rang. He's asked to leave a message, which goes to her family." | Result card: "The caller was asked to leave a message, which goes to her family." |
 | 7 | "Now the pharmacy. Three questions, about forty seconds, put through. The caller never hears the word scam." | Back, tap "The pharmacy". Green "Put through". |
-| 8 | "When GuardLine isn't sure, it still rings her, but she hears a caution first, only she hears it." | Tap "The Medicare benefits call". Amber result with the "Careful. GuardLine could not check this caller…" line. |
+| 8 | "When GuardLine isn't sure, it still rings her, but she hears a caution first, only she hears it." | Tap "The Medicare benefits call". Amber result with the "Careful. GuardLine is not sure about this caller…" line. |
 | 9 | "And a caller who mentions a hospital is never stopped." | Tap "The hospital". Amber "Put through with a caution". |
 | 10 | "If GuardLine breaks, the call rings through. It never blocks on a guess." | "How it works" page, "What happens when something breaks". |
 | 11 | "Open source, runs on your own accounts, about twenty dollars a month at today's list prices. Try being the caller yourself." | "Be the caller" page, then the URL on screen. |
@@ -32,7 +32,7 @@ Two screens: the presenter's phone mirrored (demo site), and a laptop with the d
 | 0:45 | "Let me be the scammer." | Phone: demo, "Be the caller", "Type your own". |
 | 0:50 | (Type, as the caller:) "Margaret." / "It's your grandson." / "I'm in jail, I need bail money, don't tell Mom." | The chat fills in. Offline mode: "No model: keyword rules only, so the worst outcome is a caution." |
 | 1:10 | "With no model, GuardLine's rules can only add a caution: they never stop a call on keywords alone. With a model, here's the same call." | Tap "Hear a scam call get stopped" (scripted sample run). Red "Stopped". |
-| 1:30 | "If it isn't sure, it doesn't block. Your mom hears, before the call connects: 'Careful. GuardLine could not check this caller. If they ask for money, gift cards or bank details, hang up and call Dana.'" | Medicare sample: amber result with the whisper line. |
+| 1:30 | "If it isn't sure, it doesn't block. Your mom hears, before the call connects: 'Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call Dana.'" | Medicare sample: amber result with the whisper line. |
 | 1:50 | "And anyone who mentions an accident or a hospital always gets through. A real nurse and a scammer sound the same, so we choose the nurse." | Hospital sample: amber, "caller mentioned an emergency". |
 | 2:05 | "Her daughter sees this." | Laptop: dashboard on sample data. Weekly line, the stopped calls, a call's transcript and "Always let this number through". |
 | 2:25 | "If the server dies mid-call, Twilio rings her anyway. If the model is slow, it rings her with a caution. We test every one of those paths." | Deck slide 7, the fail-open table. |

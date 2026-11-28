@@ -6,7 +6,7 @@ import type { Config } from './config.js';
 import type { RecipientRow } from './types.js';
 import type { AlertKind } from './alerts.js';
 import { findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
-import { blockWithVoicemail, consentThanks, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
+import { blockWithVoicemail, consentAnswer, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
 import { registerPendingStream } from './pending.js';
 import { normalizeNumber, maskNumber } from './phone.js';
 import { LINES } from './core/lines.js';
@@ -41,6 +41,13 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
     return;
   }
   const rid = encodeURIComponent(r.id);
+
+  // She said no on her phone: GuardLine steps aside. Ring her directly, keep no record.
+  if (r.declined_at) {
+    xml(res, forwardCall({ to: r.real_number, timeoutSeconds: 25 }));
+    return;
+  }
+
   const log = (outcome: 'whitelisted' | 'held' | 'forwarded', source: 'trusted' | 'emergency' | 'callback' | 'loop', reasoning: string) =>
     logCall(db, {
       id: callSid, recipient_id: r.id, caller_number: from, caller_name: null, stated_relationship: null, stated_purpose: null,
@@ -99,18 +106,30 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
   router.post('/whisper', (req, res) => {
     const r = recipientFrom(req);
     if (!r) return xml(res, empty());
-    const kind = req.query.kind === 'held' ? 'held' : 'forwarded';
-    const consentUrl = r.consent_at ? undefined : `${config.publicBaseUrl}/voice/consent?rid=${encodeURIComponent(r.id)}`;
+    const kind = req.query.kind === 'held' ? 'held' : req.query.kind === 'emergency' ? 'emergency' : 'forwarded';
+    // Ask for her consent only on a call put through cleanly, never after a caution (psych M2).
+    const ask = kind === 'forwarded' && !r.consent_at && !r.declined_at;
+    const consentUrl = ask ? `${config.publicBaseUrl}/voice/consent?rid=${encodeURIComponent(r.id)}` : undefined;
     xml(res, whisper({ kind, familyName: r.family_name, consentUrl }));
   });
 
   router.post('/consent', (req, res) => {
     const r = recipientFrom(req);
-    if (r && String(req.body.Digits || '') === '1' && !r.consent_at) {
-      updateRecipient(db, r.id, { consent_at: new Date().toISOString() });
-      console.log(`Consent recorded on her phone for recipient ${r.id}`);
+    if (!r) return xml(res, empty());
+    const digit = String(req.body.Digits || '');
+    const consentUrl = `${config.publicBaseUrl}/voice/consent?rid=${encodeURIComponent(r.id)}`;
+    if (digit === '1') {
+      updateRecipient(db, r.id, { consent_at: new Date().toISOString(), declined_at: null });
+      return xml(res, consentAnswer({ answer: 'yes', familyName: r.family_name, consentUrl }));
     }
-    xml(res, consentThanks());
+    if (digit === '2') {
+      // She said no: GuardLine stops answering her calls until the family talks with her and resumes it.
+      updateRecipient(db, r.id, { declined_at: new Date().toISOString(), consent_at: null });
+      deps.alert('declined', r);
+      return xml(res, consentAnswer({ answer: 'no', familyName: r.family_name, consentUrl }));
+    }
+    if (digit === '3') return xml(res, consentAnswer({ answer: 'repeat', familyName: r.family_name, consentUrl }));
+    xml(res, empty());
   });
 
   // After ringing her: if she did not answer, take a message for the family.

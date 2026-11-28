@@ -74,7 +74,7 @@ All fixed lines are spoken by Twilio `<Say>` or injected verbatim; the voice mod
 
 | moment | line |
 |---|---|
-| open (Twilio `<Say>`) (m1) | "Hello. You've reached an automated assistant that answers calls for this number. I'll ask who's calling and why. It takes under a minute, and the call is transcribed." |
+| open (Twilio `<Say>`) (m1) | "Hello. You've reached an automated assistant that answers calls for this number. I'll ask who's calling and why. It only takes a moment, and the call is transcribed." |
 | first question | "Who are you calling for?" |
 | name | "Thank you. And what is your name?" |
 | reason | "What is it about, in a few words?" |
@@ -92,9 +92,10 @@ Played by Twilio `<Number url>` only to her, before the legs join. Fixed text, n
 | outcome | line |
 |---|---|
 | `forwarded` | "This call was checked by GuardLine." |
-| `held` (any source) | "Careful. GuardLine could not check this caller. If they ask for money, gift cards or bank details, hang up and call {family first name}." |
+| `held` (any source) | "Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call {family first name}." |
 | `whitelisted` | nothing; the call is not touched and shows the caller's own number |
-| first screened call after setup (M3) | the line above, then "GuardLine is now answering calls from numbers you have not saved. If that is all right with you, press 1." Pressing nothing still connects. Pressing 1 records "Confirmed by her on her phone" with the time. |
+| `held` with `emergency_claim` (dashboard review M9) | "Careful. This caller says there is an emergency, and GuardLine could not check it. Before you send anything, hang up and call {family first name} or the hospital yourself." |
+| first call put through cleanly after setup (M3, dashboard review B1, M2) | the "checked" line, then "{Dana} set up GuardLine to answer calls from numbers you have not saved. If that is all right, press 1. If you do not want it, press 2 and {Dana} will be told. To hear this again, press 3." Never asked after a caution. Pressing nothing still connects. 1 records her yes. 2 records her no, sends the family a high-priority push, and GuardLine stops answering her calls (they ring her directly, nothing is logged) until the family talks with her and resumes it. |
 
 ## Alerts (M5)
 
@@ -112,7 +113,7 @@ Pushes go to an ntfy topic made of random characters, one per protected person; 
 
 ## Family visibility (M3)
 
-The parent chooses, and the dashboard shows the choice: "Only calls that were stopped or came with a caution" (default) or "Every screened call". With the default, transcripts of calls put through cleanly are not stored. Calls from saved numbers are never transcribed. Until she presses 1 on her phone, the dashboard shows "Not confirmed by her yet".
+The parent chooses, and the dashboard shows the choice: "Only calls that were stopped or came with a caution" (default) or "Every screened call". With the default, transcripts of calls put through cleanly are not stored. Calls from saved numbers are never transcribed. Until she answers on her phone, the dashboard shows "She has not answered yet"; if she pressed 2 it shows that she said no and that GuardLine has stopped. With the default, calls put through cleanly and calls from saved numbers are not listed at all, only counted (dashboard review M10).
 
 ## First-run walkthroughs
 

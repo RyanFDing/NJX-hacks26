@@ -4,7 +4,7 @@
 
 import type { RecipientRow, Outcome } from './types.js';
 
-export type AlertKind = Outcome | 'voicemail' | 'test';
+export type AlertKind = Outcome | 'voicemail' | 'test' | 'declined';
 
 export interface AlertMessage {
   title: string;
@@ -18,15 +18,17 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
   const who = (r.label || 'them').trim();
   switch (kind) {
     case 'held':
-      return { title: 'GuardLine: call with a caution', body: `GuardLine put a call through to ${who} with a caution. It may be happening now. Open to see.`, priority: 'high', tags: 'warning' };
+      return { title: 'GuardLine: call with a caution', body: `GuardLine put a call through to ${who} with a caution. If ${who} is on the phone now, call. Open to see.`, priority: 'high', tags: 'warning' };
     case 'voicemail':
       return { title: 'GuardLine: message left', body: `GuardLine stopped a call to ${who} and the caller left a message. Open to listen.`, priority: 'high', tags: 'speech_balloon' };
     case 'blocked':
       return { title: 'GuardLine: call stopped', body: `GuardLine stopped a call to ${who}. Open to see.`, priority: 'low', tags: 'shield' };
     case 'hung_up':
-      return { title: 'GuardLine: caller hung up', body: 'A caller hung up on GuardLine before it could decide. Open to see.', priority: 'low', tags: 'telephone_receiver' };
+      return { title: 'GuardLine: caller hung up', body: `A caller to ${who} hung up on GuardLine before it could decide. Open to see.`, priority: 'low', tags: 'telephone_receiver' };
     case 'forwarded':
       return r.alert_forwarded ? { title: 'GuardLine: call put through', body: `GuardLine put a call through to ${who}.`, priority: 'default', tags: 'telephone' } : null;
+    case 'declined':
+      return { title: 'GuardLine: turned off', body: `${who} pressed 2: they do not want GuardLine answering their calls. GuardLine has stopped. Open to see.`, priority: 'high', tags: 'no_entry' };
     case 'test':
       return { title: 'GuardLine: test', body: 'This is a test from GuardLine. Real alerts look like this.', priority: 'high', tags: 'warning' };
     case 'whitelisted':

@@ -105,18 +105,40 @@ describe('Twilio webhooks', () => {
     expect((await incoming('+15559990001', { CallSid: 'CAf' })).text).toContain('<Connect');
   });
 
-  it('whisper: caution text, and the consent question until she presses 1', async () => {
-    const path = `/voice/whisper?rid=${rid}&kind=held`;
-    const w = await post(app, path, { CallSid: 'CA1' });
-    expect(w.text).toContain('Careful. GuardLine could not check this caller');
+  it('whisper: caution text with no consent question after a caution (psych M2)', async () => {
+    const w = await post(app, `/voice/whisper?rid=${rid}&kind=held`, { CallSid: 'CA1' });
+    expect(w.text).toContain('Careful. GuardLine is not sure about this caller');
     expect(w.text).toContain('call Dana');
+    expect(w.text).not.toContain('<Gather');
+    const e = await post(app, `/voice/whisper?rid=${rid}&kind=emergency`, { CallSid: 'CA1' });
+    expect(e.text).toContain('says there is an emergency');
+  });
+
+  it('consent: asked on a clean call until she answers; 1 records yes', async () => {
+    const w = await post(app, `/voice/whisper?rid=${rid}&kind=forwarded`, { CallSid: 'CA1' });
+    expect(w.text).toContain('This call was checked by GuardLine.');
     expect(w.text).toContain('<Gather');
-    const consentPath = `/voice/consent?rid=${rid}`;
-    await post(app, consentPath, { CallSid: 'CA1', Digits: '1' });
+    expect(w.text).toContain('press 2');
+    await post(app, `/voice/consent?rid=${rid}`, { CallSid: 'CA1', Digits: '1' });
     expect(getRecipient(deps.db, rid)!.consent_at).toBeTruthy();
     const w2 = await post(app, `/voice/whisper?rid=${rid}&kind=forwarded`, { CallSid: 'CA2' });
-    expect(w2.text).toContain('This call was checked by GuardLine.');
     expect(w2.text).not.toContain('<Gather');
+  });
+
+  it('consent: 2 means no, tells the family, and GuardLine stops answering her calls', async () => {
+    const res = await post(app, `/voice/consent?rid=${rid}`, { CallSid: 'CA1', Digits: '2' });
+    expect(res.text).toContain('will be told');
+    expect(getRecipient(deps.db, rid)!.declined_at).toBeTruthy();
+    expect(deps.alert).toHaveBeenCalledWith('declined', expect.objectContaining({ id: rid }));
+    const call = await incoming('+15559990000', { CallSid: 'CA9' });
+    expect(call.text).not.toContain('<Connect');
+    expect(call.text).toContain('<Number>+15550001111</Number>');
+    expect(getCallById(deps.db, rid, 'CA9')).toBeNull();
+  });
+
+  it('consent: 3 repeats the question', async () => {
+    const res = await post(app, `/voice/consent?rid=${rid}`, { CallSid: 'CA1', Digits: '3' });
+    expect(res.text).toContain('<Gather');
   });
 
   it('any key other than 1 does not record consent', async () => {
