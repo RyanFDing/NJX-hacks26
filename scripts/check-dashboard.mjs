@@ -28,14 +28,15 @@ const base = `http://localhost:${server.address().port}/`;
 const iso = (minAgo) => new Date(Date.now() - minAgo * 60000).toISOString();
 const rec = (o) => ({ id: 'r1', name: 'Margaret', label: 'Mom', family_name: 'Dana', real_number: '+15555550101', guardline_number: '+15555550142', route: 'A', carrier: 'verizon',
   visibility: 'concerns', alert_forwarded: false, retention_days: 30, ntfy_server: 'https://ntfy.sh', ntfy_topic: 'gl-k3x9q2m7', has_ntfy_token: false,
-  consent_at: null, fallback_set: false, has_family_code: false, created_at: iso(9000), ...o });
+  consent_at: null, declined_at: null, fallback_set: false, has_family_code: false, created_at: iso(9000), ...o });
 const call = (id, outcome, min, o = {}) => ({ id, recipient_id: 'r1', caller_number: '+15555550' + (200 + Number(id.slice(1))), caller_name: null, stated_purpose: null, outcome,
   decision_source: 'screener', sure: true, risk_reasoning: null, red_flags: [], questions_asked: 2, screening_ms: 21000, transcript: null, has_voicemail: false, voicemail_seconds: null, created_at: iso(min), ...o });
 const transcript = [
   { role: 'receptionist', text: 'Who are you calling for?', timestamp: iso(60) }, { role: 'caller', text: 'My name is Sam. I am Margaret\'s grandson and I need bail money <b>now</b>.', timestamp: iso(60) },
   { role: 'receptionist', text: 'What is it about, in a few words?', timestamp: iso(60) }, { role: 'caller', text: 'Please do not tell anyone. Buy gift cards.', timestamp: iso(59) }];
 const S = {
-  people: [rec({}), rec({ id: 'r2', name: 'Walter', label: 'Dad', consent_at: iso(500), fallback_set: true, guardline_number: '+15555550143', has_family_code: true })],
+  people: [rec({}), rec({ id: 'r2', name: 'Walter', label: 'Dad', consent_at: iso(500), fallback_set: true, guardline_number: '+15555550143', has_family_code: true }),
+    rec({ id: 'r4', name: 'Harold', label: 'Grandpa', declined_at: iso(100), fallback_set: true, guardline_number: '+15555550144' })],
   calls: [
     call('c1', 'blocked', 60, { caller_name: 'Sam <img src=x onerror=alert(1)>', stated_purpose: 'bail money', risk_reasoning: 'Asked for gift cards and secrecy.', red_flags: ['gift cards', 'secrecy'], transcript, has_voicemail: true, voicemail_seconds: 12 }),
     call('c2', 'held', 300, { sure: false, risk_reasoning: 'Could not tell who the caller was.', red_flags: ['urgency'], decision_source: 'timeout' }),
@@ -47,8 +48,8 @@ const S = {
     call('c8', 'forwarded', 4000, { sure: true }),
   ],
   contacts: [{ id: 'k1', phone_number: '+15555550311', name: 'Corner Pharmacy', kind: 'trusted', relationship: 'pharmacy' }, { id: 'k2', phone_number: '+15555550312', name: 'St. Mary Hospital', kind: 'emergency', relationship: null }],
-  facts: [{ id: 'f1', fact: 'Her first dog was called Biscuit', created_at: iso(900) }],
-  twilio: 'trial', statusCalls: 0, testPolls: 0, testStart: null, empty: false, expectHttp: false,
+  facts: [{ id: 'f1', fact: 'The first dog was called Biscuit', created_at: iso(900) }],
+  twilio: 'trial', statusCalls: 0, autoCalls: 0, testPolls: 0, testStart: null, empty: false, expectHttp: false,
 };
 // minimal valid 0.2 s silent WAV
 const wav = (() => { const n = 1600, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
@@ -74,7 +75,8 @@ async function api(route) {
   if (rest === 'summary') return json(route, 200, rid === 'r2' ? { week: { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 }, last_call_at: null } : { week: { checked: 8, stopped: 2, caution: 2, put_through: 2, hung_up: 1, messages: 2 }, last_call_at: iso(60) });
   if (rest === 'calls' && m === 'GET') {
     if (u.searchParams.get('since')) { S.testPolls++; return json(route, 200, S.testPolls >= 2 ? [call('c9', 'held', 0, { caller_number: '+15555550999' })] : []); }
-    return json(route, 200, rid === 'r1' ? S.calls : []);
+    // As the server does: under 'concerns' clean calls are not returned unless they have a voicemail.
+    return json(route, 200, rid === 'r1' ? S.calls.filter((c) => r.visibility === 'all' || !['forwarded', 'whitelisted'].includes(c.outcome) || c.has_voicemail) : []);
   }
   let cm = /^calls\/([^/]+)(\/voicemail|\/trust)?$/.exec(rest);
   if (cm) {
@@ -92,10 +94,16 @@ async function api(route) {
   if (rest === 'alerts/test') return json(route, 200, { ok: true });
   if (rest === 'delete-data') return json(route, 200, { deleted: { calls: 8, contacts: 2, facts: 1, recordings: 2 } });
   if (rest === 'family-code') return json(route, 200, { code: 'FAM-7KQ2-9XTR' });
+  if (rest === 'setup/auto-fallback') {
+    S.autoCalls++;
+    if (S.autoCalls === 1) return json(route, 502, { error: 'Twilio did not accept the automatic setup. Please use the manual steps below.' });
+    r.fallback_set = true;
+    return json(route, 200, { twilio_account: 'full', number_found: true, voice_url_ok: true, fallback_set: true, fallback_twiml: '<Response></Response>', voice_url: 'x', contacts: 0, consent_at: r.consent_at, last_call_at: null });
+  }
   if (rest === 'setup/status' || rest === 'setup/connect-number') {
     S.statusCalls++;
-    const ok = S.statusCalls >= 2; if (ok) r.fallback_set = true;
-    return json(route, 200, { twilio_account: ok ? 'full' : S.twilio, number_found: true, voice_url_ok: true, fallback_set: ok, fallback_twiml: '<Response><Dial>' + r.real_number + '</Dial></Response>', voice_url: 'https://guardline.example/voice/incoming', contacts: S.contacts.length, consent_at: r.consent_at, last_call_at: null });
+    const ok = S.statusCalls >= 2;
+    return json(route, 200, { twilio_account: ok ? 'full' : S.twilio, number_found: true, voice_url_ok: true, fallback_set: !!r.fallback_set, fallback_twiml: '<Response><Dial>' + r.real_number + '</Dial></Response>', voice_url: 'https://guardline.example/voice/incoming', contacts: S.contacts.length, consent_at: r.consent_at, last_call_at: null });
   }
   return json(route, 404, { error: 'Not found.' });
 }
@@ -120,7 +128,9 @@ async function look(name, { shot = false } = {}) {
   ok(o.h1 === 1, `${name}: expected one h1, found ${o.h1}`);
   ok(o.bad.length === 0, `${name}: inputs without labels: ${o.bad}`);
   ok(!/\b(confidence|score)\b/i.test(o.text) && !/\b0\.\d\d?\b/.test(o.text), `${name}: shows a score`);
-  ok(!/Error:|at \w+ \(|undefined|\[object/.test(o.text), `${name}: leaked technical text`);
+  ok(!/Error:|at \w+ \(|undefined|\[object|\bnull\b|\bfalse\b/.test(o.text), `${name}: leaked technical text`);
+  ok(!/\b(she|her|hers)\b/i.test(o.text.replace(/Margaret's grandson/g, '')), `${name}: gendered word: ${(o.text.match(/.{20}\b(she|her)\b.{10}/i) || [''])[0]}`);
+  ok(!/confirmed/i.test(o.text), `${name}: says confirmed`);
   console.log('ok  ', name);
   if (shot && SHOTS) await page.screenshot({ path: join(SHOTS, `${String(++shotN).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png`), fullPage: true });
   return o.text;
@@ -147,24 +157,38 @@ await page.waitForSelector('text=No one protected yet. Add the person you want t
 await look('people-empty');
 S.empty = false; await page.reload(); await page.waitForSelector('text=Margaret');
 let t = await look('people', { shot: true });
-ok(/Walter/.test(t) && /Not confirmed by her yet/.test(t), 'people list content');
+ok(/Walter/.test(t) && /Mom has not answered yet\./.test(t) && /Dad said yes on the phone on/.test(t) && /Grandpa pressed 2: GuardLine has stopped\./.test(t), 'people list content');
 // 3 person home
 await page.click('a:has-text("See calls") >> nth=0');
 await page.waitForSelector('text=This week: 8 checked, 2 stopped, 2 put through with a caution, 2 put through, 1 hung up.');
 t = await look('home', { shot: true });
-for (const s of ['Stopped', 'Put through with a caution', 'Put through', 'Saved number', 'Hung up before a decision', 'GuardLine was sure', 'GuardLine was not sure', 'Not confirmed by her yet', 'finish setup step 4', 'Callers who hung up', 'Voice messages', 'Always let this number through'])
+for (const s of ['Stopped', 'Put through with a caution', 'Hung up before a decision', 'GuardLine was sure', 'GuardLine was not sure', '2 setup steps are not finished', 'Callers who hung up', 'Voice messages', 'Always let this number through', 'A call came through with a caution', 'Call Mom now', 'Callers can fake a number, so use this only for someone you know.', 'Calls put through cleanly are counted above but not listed.'])
   ok(t.includes(s), `home shows "${s}"`);
+ok(!/Saved number(?!s)/.test(t) && !t.includes('No warning signs found'), 'home hides clean calls under "concerns"');
+ok(t.indexOf('A call came through with a caution') < t.indexOf('Voice messages') && t.indexOf('Voice messages') < t.indexOf('This week:'), 'home order: caution, voice messages, summary');
+ok((await page.locator('a[href="tel:+15555550101"]').count()) >= 1, 'Call Mom now is a tel: link');
+await page.click('summary:has-text("setup steps are not finished")');
+ok((await page.locator('details').innerText()).includes('Not finished: if GuardLine stops working, calls will not reach Mom'), 'home setup notice wording');
+ok((await page.locator('details').innerText()).includes('Mom has not answered yet'), 'home consent wording');
 ok(await page.evaluate(() => !document.querySelector('img[src="x"]')), 'API text is escaped (no injected img)');
 ok(t.includes('Sam <img src=x'), 'hostile caller name shown as plain text');
 await page.click('button:has-text("Play voice message") >> nth=0');
 await page.waitForSelector('audio[controls]');
 ok((await page.locator('audio').first().getAttribute('src')).endsWith('/calls/c1/voicemail'), 'voicemail src');
 await page.click('button:has-text("Always let this number through") >> nth=0');
-await page.waitForSelector('text=Saved. This number will now ring straight through.');
-await go('#/p/r2'); await page.waitForSelector('text=No calls from unknown numbers this week.'); await look('home-quiet');
+await page.waitForSelector('text=Saved. This number will now ring straight through.'); ok((await page.locator('a:has-text("Undo")').count()) === 1, 'trust has an Undo link');
+await go('#/p/r2'); await page.waitForSelector('text=GuardLine has not answered any calls this week. Last working check: no call yet.');
+t = await look('home-quiet'); ok(/make a test call \(setup step 8\)/.test(t) && /Dad said yes on the phone on/.test(t), 'quiet week wording');
+await go('#/p/r4'); await page.waitForSelector('text=Grandpa pressed 2');
+t = await look('home-declined', { shot: true });
+ok(t.includes('Grandpa pressed 2: they do not want GuardLine answering their calls. GuardLine has stopped. Talk with Grandpa before turning it back on.'), 'declined notice text');
+await page.click('button:has-text("Turn GuardLine back on")'); await page.waitForSelector('dialog[open]'); await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
+ok(S.people[2].declined_at !== null, 'Escape does not turn GuardLine back on');
+await page.click('button:has-text("Turn GuardLine back on")'); await page.click('dialog button:has-text("Turn it back on")');
+await page.waitForSelector('text=Grandpa pressed 2', { state: 'detached' }); ok(S.people[2].declined_at === null, 'declined_at cleared by PATCH');
 // 4 call detail
 await go('#/p/r1'); await page.waitForSelector('text=All calls');
-await page.click('a.item:has-text("Pat from the clinic")'); await page.waitForSelector('text=Warning signs');
+await page.click('a.item:has-text("Put through with a caution")'); await page.waitForSelector('text=Warning signs');
 t = await look('call-detail-clinic');
 await go('#/p/r1/calls/c1'); await page.waitForSelector('text=Asked for gift cards and secrecy.');
 t = await look('call-detail', { shot: true });
@@ -183,12 +207,16 @@ await go('#/p/r1/facts'); await page.waitForSelector('text=Biscuit'); await look
 await page.fill('#fact', 'Her wedding song was Moon River'); await page.click('button:has-text("Save this fact")'); await page.waitForSelector('text=Moon River');
 // 6 settings
 await go('#/p/r1/settings'); await page.waitForSelector('text=Send a test alert');
+ok((await page.locator('nav >> text=Family-only fact').count()) === 1, 'nav says Family-only fact');
 t = await look('settings', { shot: true });
 ok(t.includes('https://ntfy.sh/gl-k3x9q2m7') && t.includes('ntfy://ntfy.sh/gl-k3x9q2m7'), 'ntfy links');
 await page.check('input[value=all]'); await page.selectOption('#retention', '90'); await page.click('button:has-text("Save settings")'); await page.waitForSelector('text=Saved.');
 ok(S.people[0].visibility === 'all' && S.people[0].retention_days === 90, 'settings patched');
+await go('#/p/r1'); await page.waitForSelector('text=No warning signs found');
+t = await look('home-all'); ok(/Saved number(?!s)/.test(t) && t.includes('Mom chose: you see every screened call.'), 'home with visibility all lists clean calls');
+await go('#/p/r1/settings'); await page.waitForSelector('text=Send a test alert');
 await page.click('button:has-text("Send a test alert")'); await page.waitForSelector('text=Test alert sent');
-await page.click('button:has-text("Delete all of her call history")'); await page.waitForSelector('dialog[open]'); await look('settings-delete-dialog', { shot: true });
+await page.click('button:has-text("Delete everything GuardLine has kept about Mom")'); await page.waitForSelector('dialog[open]'); t = await look('settings-delete-dialog', { shot: true }); ok(/pharmacy and doctor will be asked questions again/.test(await page.locator('dialog').innerText()), 'delete dialog warns about saved numbers');
 await page.click('dialog button:has-text("Delete everything")'); await page.waitForSelector('text=Deleted 8 calls, 2 voice messages, 2 saved numbers and 1 fact.');
 await page.fill('#ntfy-token', 'tk_secret'); await page.click('button:has-text("Save token")');
 await page.click('button:has-text("Make a family code")'); await page.waitForSelector('#family-code'); ok((await page.locator('#family-code').innerText()) === 'FAM-7KQ2-9XTR', 'family code shown');
@@ -199,26 +227,39 @@ await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { stat
 // 7 setup wizard
 await go('#/people'); await page.click('a:has-text("Add another person")'); await page.waitForSelector('text=Step 1 of 9');
 t = await look('step1', { shot: true });
-for (const s of ['$19 a month', 'estimate', 'prices have not yet been checked']) ok(t.toLowerCase().includes(s.toLowerCase()), `step1 has ${s}`);
+for (const s of ['$19 a month', 'estimate', 'prices have not yet been checked', 'What it costs', 'answers calls from numbers your parent has not saved']) ok(t.toLowerCase().includes(s.toLowerCase()), `step1 has ${s}`);
 for (const u of ['https://www.twilio.com/en-us/voice/pricing/us', 'https://openai.com/api/pricing/', 'https://fly.io/docs/about/pricing/']) ok((await page.locator(`a[href="${u}"]`).count()) === 1, `step1 link ${u}`);
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 2 of 9'); await look('step2');
+t = await page.innerText('body'); for (const s of ['What they say is written down'.toLowerCase(), 'it will not catch every scam', 'if they say no, stop here', 'press 2 for no']) ok(t.toLowerCase().includes(s), `step2 says ${s}`);
 await page.check('input[value=all]'); await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 3 of 9');
 await page.click('button:has-text("Next")'); ok(/Please fill in/.test(await alertText()), 'step3 validates');
-await page.fill('#w-name', 'June'); await page.fill('#w-label', 'Grandma'); await page.fill('#w-real', '555 555 0177'); await page.fill('#w-fam', 'Alex'); await look('step3');
+ok(await page.evaluate(() => document.activeElement === document.querySelector('#w-name')), 'error moves focus to the first missing field');
+await page.fill('#w-name', 'June'); await page.fill('#w-label', 'Grandma'); await page.fill('#w-real', '555 555 0177'); await page.fill('#w-fam', 'Alex'); await page.fill('#w-famph', '555 555 0166');
+await look('step3'); ok(!(await alertText()), 'error clears when a field changes');
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 4 of 9');
 ok(await page.locator('button:has-text("Next")').isDisabled(), 'step4 Next waits for a connected number');
 await page.fill('#w-gl', '555 555 0188'); await page.click('button:has-text("Connect this number")');
 await page.waitForSelector("text=Upgrade your Twilio account first:");
+ok(await page.locator('button:has-text("Next")').isDisabled(), 'step4 Next stays disabled on a trial account');
+ok((await page.locator('button:has-text("Continue anyway")').isHidden()), 'no "continue anyway" for a trial account');
 t = await look('step4-trial', { shot: true });
-ok(/callers would hear Twilio's trial message and GuardLine could not ring her\./.test(t) && /TwiML Bin named GuardLine fallback/.test(t) && /Primary handler fails/.test(t) && /<Response><Dial>/.test(t), 'step4 trial + fallback');
-ok(S.people.at(-1).visibility === 'all' && S.people.at(-1).id === 'r3', 'recipient created with her visibility choice');
-await page.click('button:has-text("Check again")'); await page.waitForSelector('text=The fallback is set.');
+ok(/callers would hear Twilio's trial message and GuardLine could not ring Grandma\./.test(t) && /Billing/.test(t), 'step4 trial wording');
+ok(t.includes('Make sure calls reach Grandma if GuardLine stops working') && !/TwiML Bin/.test(t), 'step4 primary action, no manual steps yet');
+ok(S.people.at(-1).visibility === 'all' && S.people.at(-1).id === 'r3', 'recipient created with their visibility choice');
+await page.click('button:has-text("Check again")'); await page.waitForSelector('text=The number is connected to GuardLine.');
+S.expectHttp = true; await page.click('#auto-fallback'); await page.waitForSelector('text=TwiML Bins'); S.expectHttp = false;
+ok(/Twilio did not accept the automatic setup/.test(await alertText()), 'auto-fallback failure shown plainly');
+t = await look('step4-manual', { shot: true });
+ok(/Name it GuardLine fallback/.test(t) && /Primary handler fails/.test(t) && /<Response><Dial>/.test(t) && /Open Develop, then TwiML Bins|open Develop, then TwiML Bins/.test(t), 'manual steps after failure');
+await page.click('#auto-fallback'); await page.waitForSelector('text=The backup is set.');
 await look('step4-ok');
+ok(!(await page.locator('button:has-text("Next")').isDisabled()), 'step4 Next enabled once the account is full');
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 5 of 9');
-await page.click('button:has-text("Next")'); ok(/Choose her carrier/.test(await alertText()), 'step5 needs carrier');
+await page.click('button:has-text("Next")'); ok(/Choose the carrier first, or choose "Give Grandma a new number"/.test(await alertText()), 'step5 needs carrier');
 await page.selectOption('#carrier', 'verizon'); await page.waitForSelector("text=Check this code on your carrier's page before relying on it.");
 t = await look('step5', { shot: true });
 ok(/\*73/.test(t) && /Screen Unknown Callers/.test(t) && /GuardLine call/.test(t) && (await page.locator('a[href^="https://www.verizon.com"]').count()) === 1, 'step5 content');
+ok(t.indexOf('GuardLine call') < t.indexOf('silence callers') && /iOS 18 and newer/.test(t), 'step5 saves the contact before the silence setting');
 await page.check('input[value=B]'); await page.waitForSelector('text=Only people who call the new number are screened.'); await look('step5-B');
 await page.check('input[value=A]'); await page.selectOption('#carrier', 'verizon'); S.contacts = [];
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 6 of 9');
@@ -236,22 +277,29 @@ await page.click('button:has-text("Send a test alert")'); await page.waitForSele
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 8 of 9');
 await look('step8-waiting', { shot: true });
 await page.waitForSelector('text=The test call arrived.', { timeout: 12000 });
+t = await page.innerText('body');
+ok(/normal, friendly call/.test(t) && /It might say Careful\. That is only the test\. It is me calling\./.test(t) && /I am testing GuardLine for Grandma/.test(t) && /stop here\. Nothing is wrong/.test(t), 'step8 script');
+ok(/put through with a caution, so Grandma was not asked the question/.test(t), 'step8 explains a caution call');
 await page.check('input[name=ring][value=no]'); await page.check('input[name=one][value=no]');
-await page.waitForSelector('text=If her phone did not ring'); await look('step8-no', { shot: true });
+await page.waitForSelector("text=If Grandma's phone did not ring"); await look('step8-no', { shot: true });
 ok(await page.locator('button:has-text("Finish setup")').isDisabled(), 'finish disabled on No');
 await page.check('input[name=ring][value=yes]'); await page.check('input[name=one][value=yes]');
 await page.click('button:has-text("Finish setup")'); await page.waitForSelector('text=Step 9 of 9');
 t = await look('step9', { shot: true });
-ok(/Print a card for her/.test(t) && /How to pause GuardLine/.test(t), 'step9 content');
+ok(/Setup is not finished/.test(t) && /Still to do/.test(t) && !/Backup if GuardLine stops: not set/.test(t) && /answer on the phone: not heard yet/.test(t), 'step9 not finished without her answer');
+ok(/Print a card for Grandma/.test(t) && /How to pause GuardLine/.test(t) && /do both of these/.test(t) && /\*73/.test(t) && /Screen Unknown Callers back to Off/.test(t) && /What happens when a stranger calls/.test(t) && /does not catch every scam/.test(t) && /very sure/.test(t), 'step9 content');
+S.people.find((x) => x.id === 'r3').consent_at = iso(0);
+await page.reload(); await page.waitForSelector('text=Setup finished'); await look('step9-finished');
 await go('#/p/r3/card'); await page.waitForSelector('.fridge');
 t = await look('card', { shot: true });
-ok(/Calls from numbers you have not saved are answered by an assistant first\. If you are ever unsure about a call, hang up and call Alex at/.test(t) && /\*73/.test(t), 'fridge card text');
+ok(/Calls from numbers you have not saved are answered by an assistant first\. If you are ever unsure about a call, hang up and call Alex at/.test(t) && /\*73/.test(t) && /Screen Unknown Callers, Off/.test(t) && /call Alex and say you want it off/.test(t), 'fridge card text');
+await page.fill('#fam-phone', '555 555 0166'); ok((await page.locator('.fridge').innerText()).includes('555 555 0166'), 'family phone printed on the card');
 // family session lands on its one person
 S.expectHttp = true;
 await page.evaluate(() => { document.querySelector('.linkbtn').click(); });
 await page.waitForSelector('#secret'); S.expectHttp = false;
 await page.fill('#secret', 'family-pass'); await page.click('button:has-text("Sign in")');
-await page.waitForSelector('text=No calls from unknown numbers this week.');
+await page.waitForSelector('text=GuardLine has not answered any calls this week.');
 ok(!(await page.locator('nav >> text=People').count()), 'family has no People link'); ok(page.url().includes('#/p/r2'), 'family goes straight to its person');
 await look('family-home');
 // dark theme screenshot
