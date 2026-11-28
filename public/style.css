@@ -229,3 +229,5 @@ details > summary { min-height: 44px; box-sizing: border-box; padding-block: 10p
 /* Header polish: nav text lines up with the content column; Sign out looks like its neighbours */
 .top nav { margin-left: calc(-1 * var(--s1)); }
 .top nav .linkbtn { text-decoration: none; min-height: 48px; padding: 0 var(--s1); }
+ol.codes { margin: var(--s1) 0; padding-left: var(--s5); }
+ol.codes li { margin: 4px 0; }

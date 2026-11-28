@@ -23,7 +23,7 @@ export const LINES = {
 
 /** Lines only the protected person hears when she picks up, before the call joins (Twilio <Number url>). */
 export const WHISPER = {
-  forwarded: 'This call was checked by GuardLine.',
+  forwarded: 'GuardLine spoke to this caller first.',
   held: (familyName: string) =>
     `Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call ${familyName.trim() || 'your family'}.`,
   /** For a caller who mentioned an emergency (a real hospital and the scam sound the same). */
@@ -48,12 +48,11 @@ export const SETUP_CALL = {
     const who = family.trim() || 'Your family';
     return [
       `Hello${name.trim() ? ` ${name.trim()}` : ''}. This is GuardLine, a computer voice, calling with ${who}'s help.`,
-      'If a number you have not saved calls you, GuardLine will answer first and ask who it is.',
-      'Saved numbers ring straight through.',
-      `${who} will see the calls GuardLine stops or warns you about.`,
-      `${who} will also see calls where the caller hung up on GuardLine, with their number and what they said.`,
+      'If a number you have not saved calls you, GuardLine answers first and asks who it is.',
+      'Your saved numbers ring as always.',
+      `${who} sees only the calls GuardLine stops or warns you about, and callers who hang up on GuardLine.`,
       `${who} will be told your answer.`,
-      'Press 1 for yes. Press 2 for no. Press 3 to hear this again.',
+      'Press 1 to try it. Press 2 for no. Press 3 to hear this again.',
     ];
   },
   consentYes: (family: string) => `Thank you. GuardLine is on. Your saved numbers ring as always. To turn it off, tell ${family.trim() || 'your family'}. Goodbye.`,

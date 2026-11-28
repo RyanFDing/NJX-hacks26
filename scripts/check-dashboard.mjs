@@ -203,7 +203,7 @@ await go('#/p/r2'); await page.waitForSelector('text=GuardLine has not checked a
 t = await look('home-quiet'); ok(/make a test call \(setup step 8\)/.test(t) && /Dad said yes on the phone on/.test(t), 'quiet week wording');
 await go('#/p/r4'); await page.waitForSelector('text=Grandpa said no');
 t = await look('home-declined', { shot: true });
-ok(t.includes("Grandpa said no, so GuardLine is off. Grandpa's phone rings as before. That is Grandpa's decision.") && !/Talk with Grandpa|ask what worried/.test(t), 'declined notice is calm');
+ok(t.includes("Grandpa said no, so GuardLine is off. That is Grandpa's decision.") && !/Talk with Grandpa|ask what worried/.test(t), 'declined notice is calm');
 ok(!(await page.locator('.notice.stop').count()) && !(await page.locator('button:has-text("Ask Grandpa again")').count()) && !/Voice messages|Callers who hung up|chose: you see/.test(t), 'declined home: not red, no ask-again button, no empty blocks');
 await go('#/p/r4/settings'); await page.waitForSelector('summary:has-text("If Grandpa changes their mind")'); await page.click('summary:has-text("If Grandpa changes their mind")');
 await page.click('button:has-text("Ask Grandpa again on the phone")'); await page.waitForSelector('dialog.dlg[open]'); await page.keyboard.press('Escape'); await page.waitForSelector('dialog.dlg', { state: 'detached' });
@@ -275,9 +275,16 @@ ok(/Only Mom can choose to share every call, by pressing 1 when GuardLine rings 
 S.expectHttp = true;
 ok((await page.evaluate(async () => (await fetch('/api/recipients/r1', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ visibility: 'all' }) })).status)) === 403, 'API refuses to widen visibility');
 S.expectHttp = false;
-await page.click('button:has-text("Ask Mom on the phone")'); await page.waitForSelector("text=GuardLine is calling Mom's phone.");
-ok(S.calledHer.at(-1) === 'visibility', 'visibility is asked with a setup call');
+if (await page.locator("text=It's late for a call").count()) {
+  ok(true, 'visibility ask is not offered late at night (browser clock)');
+} else {
+  await page.click('button:has-text("Ask Mom on the phone")');
+  await page.waitForSelector('dialog[open]'); ok(/Ask Mom in person first/.test(await page.locator('dialog[open]').innerText()), 'visibility ask is confirmed first');
+  await page.click('dialog[open] button:has-text("Call now")'); await page.waitForSelector("text=GuardLine is calling Mom's phone.");
+  ok(S.calledHer.at(-1) === 'visibility', 'visibility is asked with a setup call');
+}
 S.people[0].visibility = 'all'; // she presses 1
+await go('#/p/r1'); await go('#/p/r1/settings');
 await page.waitForSelector('button:has-text("Show only stopped and cautioned calls")', { timeout: 10000 });
 await go('#/p/r1'); await page.waitForSelector('text=No warning signs found');
 t = await look('home-all', { shot: true }); ok(/Saved number(?!s)/.test(t) && t.includes('Mom chose: you see every screened call.') && /Said Pat from the clinic/.test(t) && !t.includes("No details kept (Mom's choice)"), 'home with visibility all lists clean calls with details');
@@ -373,8 +380,8 @@ await page.click('button:has-text("Next")'); ok(/Choose the carrier first, or ch
 await page.selectOption('#carrier', 'verizon'); await page.waitForSelector("text=Check this code on your carrier's page before relying on it.");
 t = await look('step5', { shot: true });
 ok(/Flip phones and landlines/.test(t) && /only gets the calls Grandma lets ring out/.test(t), 'step5 flip phone note');
-ok(/\*73/.test(t) && /Screen Unknown Callers/.test(t) && /GuardLine call/.test(t) && (await page.locator('a[href^="https://www.verizon.com"]').count()) === 1, 'step5 content');
-ok(t.indexOf('GuardLine call') < t.indexOf('silence callers') && /iOS 18 and newer/.test(t), 'step5 saves the contact before the silence setting');
+ok(/\*73/.test(t) && /Don't dial anything yet/.test(t) && (await page.locator('a[href^="https://www.verizon.com"]').count()) === 1, 'step5 content: the codes, and nothing changes on her phone yet');
+ok(!/Screen Unknown Callers/.test(t), 'step5 does not change her phone before her yes (PSYCH-SETUP-WALK B1)');
 await page.check('input[value=B]'); await page.waitForSelector('text=Only people who call the new number are screened.'); await look('step5-B');
 await page.check('input[value=A]'); await page.selectOption('#carrier', 'verizon'); S.contacts = [];
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 6 of 9');
@@ -395,9 +402,9 @@ await page.check('input[name=preset][value=never_stop]');
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 8 of 9');
 ok(S.people.find((x) => x.id === 'r3').preset === 'never_stop', 'step7 saves the chosen preset');
 t = await look('step8-ask', { shot: true });
-ok(/Ask Grandma and turn it on/.test(t) && t.includes("Grandma, there's a receptionist for numbers you don't know. Friends and the doctor you've saved ring straight through. I only hear about the scam ones. One button press turns it off. Try it for a month?"), 'step8 title and the ask script');
-ok(await page.locator('button:has-text("Turn on GuardLine")').isDisabled() && /Not answered yet/.test(t) && /This turns on once Grandma has said yes\./.test(t) && (await page.locator('text=Then make a test call').isHidden()), 'turn on waits for her yes, says why; test call comes after');
-ok(/The button is "Pause GuardLine" in Settings\. Grandma can also just tell you\./.test(t) && /The best way: Grandma says yes on their own phone, with you beside them\./.test(t) && !/only starts answering once/.test(t), 'step8 opening is honest and the ask script is true');
+ok(/Ask Grandma and turn it on/.test(t) && t.includes("Grandma, GuardLine is going to ring you now. It's a computer voice."), 'step8 title and the heads-up');
+ok((await page.locator('button:has-text("Turn on GuardLine")').isHidden()) && /Not answered yet/.test(t) && (await page.locator('text=Then make a test call').isHidden()) && (await page.locator('text=Now set up Grandma').isHidden()), 'turn on and the phone steps wait for her yes; test call comes after');
+ok(/The best way: sit beside Grandma while GuardLine rings Grandma's phone\./.test(t) && !/One button press/.test(t), 'step8 opening is honest and there is no second pitch');
 ok((await page.locator('button:has-text("Skip the test for now")').isHidden()) && (await page.locator('button:has-text("Finish setup")').isHidden()), 'skip and finish are hidden until GuardLine is on');
 ok(/I can't call Grandma now\. Turn it on and ask on the first call/.test(t), 'step8 fallback is clearly worded');
 await go('#/p/r3'); await page.waitForSelector("text=GuardLine is not answering Grandma's calls yet.");
@@ -413,7 +420,7 @@ S.people.find((x) => x.id === 'r3').consent_at = iso(0); // she pressed 1
 await page.waitForSelector('text=Said yes:', { timeout: 8000 });
 ok(!(await page.locator('button:has-text("Turn on GuardLine")').isDisabled()), 'turn on enabled after her yes');
 ok(await page.locator('button:has-text("I can\'t call Grandma now")').isHidden(), 'fallback link hides once she has said yes');
-await page.click('button:has-text("Turn on GuardLine")'); await page.waitForSelector('text=GuardLine is on. It is answering calls');
+await page.click('button:has-text("Turn on GuardLine")'); await page.waitForSelector('text=GuardLine is on for Grandma since');
 ok(S.goLive.length === glBefore + 1 && !S.goLive.at(-1).without_consent && S.people.find((x) => x.id === 'r3').live_at, 'go-live sent after her yes');
 await look('step8-live', { shot: true });
 await page.waitForSelector('text=The test call arrived.', { timeout: 12000 });
@@ -435,7 +442,7 @@ t = await look('step9'); ok(/GuardLine is not turned on yet/.test(t) && /yes on 
 r3.consent_at = iso(0); r3.live_at = iso(0);
 await go('#/p/r3/card'); await page.waitForSelector('.fridge');
 t = await look('card', { shot: true });
-ok(/Calls from numbers you have not saved are answered by an assistant first\. If you are ever unsure about a call, hang up and call Alex at/.test(t) && /\*73/.test(t) && /Screen Unknown Callers, Off/.test(t) && /call Alex and say you want it off/.test(t), 'fridge card text');
+ok(/a computer voice called GuardLine answers first/.test(t) && /GuardLine spoke to the caller first\./.test(t) && /Hang up and call Alex at/.test(t) && /Not your friends' calls\./.test(t) && /\*73/.test(t) && /Screen Unknown Callers/.test(t) && /If you want it off: tell Alex\./.test(t), 'fridge card text');
 await page.fill('#fam-phone', '555 555 0166'); ok((await page.locator('.fridge').innerText()).includes('555 555 0166'), 'family phone printed on the card');
 // family session lands on its one person
 S.expectHttp = true;

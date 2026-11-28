@@ -390,7 +390,8 @@ function consentLine(rec) {
 function declinedNotice(rec, onDone, { withAsk = true } = {}) {
   const L = lab(rec);
   const msg = h('p', { class: 'small', role: 'status' });
-  const kids = [h('p', {}, h('strong', {}, `${L} said no, so GuardLine is off.`), ` ${L}'s phone rings as before. That is ${L}'s decision.`)];
+  const kids = [h('p', {}, h('strong', {}, `${L} said no, so GuardLine is off.`), ` That is ${L}'s decision.`),
+    rec.route === 'A' && h('p', {}, `If you already changed ${L}'s phone (forwarding and the silence setting), undo both now, so calls show the caller's number again. `, h('a', { href: `#/p/${encodeURIComponent(rec.id)}/card` }, 'How to undo it'), '.')].filter((x) => x);
   if (isAdmin() && withAsk) {
     const b = h('button', { type: 'button', class: 'btn' }, `Ask ${L} again on the phone`);
     b.addEventListener('click', async () => {
@@ -449,7 +450,7 @@ async function viewPeople() {
   }
   const svc = h('div', { role: 'status' });
   drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id, people.length === 1 ? people[0] : null);
-  page('People you protect', svc, ...kids);
+  page('People GuardLine answers for', svc, ...kids);
   const t = setInterval(async () => { if (!document.hidden) drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id, people.length === 1 ? people[0] : null); }, 15000);
   return () => clearInterval(t);
 }
@@ -569,7 +570,10 @@ async function viewHome(rid) {
     if (!rec.fallback_set) issues.push(h('div', { class: 'notice stop' }, h('p', {}, h('strong', {}, notFinishedText(rec)), ' (setup step 4).'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/4` }, 'Open setup step 4'))));
     if (rec.live_at && !rec.consent_at && !rec.declined_at) issues.push(h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `${L} has not said yes or no yet`), '. GuardLine will ask on the first call it puts through cleanly: press 1 for yes, 2 for no.')));
     const trustClean = (c) => ({ withTrust: rec.visibility === 'all' && c.outcome === 'forwarded' && c.details_kept !== false });
+    // Nothing open: say plainly that it is on and that there is nothing to do (PSYCH-SETUP-WALK M4).
+    const allQuiet = rec.live_at && !rec.declined_at && !issues.length && !recent.length;
     body.replaceChildren(...[
+      allQuiet && h('div', { class: 'notice ok' }, h('p', {}, h('strong', {}, `GuardLine is on for ${L}.`), ` Nothing to do. You'll get an alert on your phone if a call needs you${rec.weekly_summary !== false ? ', and a count of the week\'s calls once a week' : ''}.`)),
       rec.declined_at && declinedNotice(rec, () => render(), { withAsk: false }),
       !rec.live_at && !rec.declined_at && (rec.consent_at
         ? h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is paused.`), ` Calls from numbers ${L} has not saved ring ${L}'s phone with no checking.`), isAdmin() ? h('p', {}, h('a', { href: `#/p/${e}/settings` }, 'Turn it back on in Settings')) : h('p', { class: 'small' }, 'Ask the person who set up GuardLine to turn it back on.'))
@@ -854,10 +858,20 @@ async function viewSettings(rid) {
   } else {
     visKids.push(h('p', {}, 'Only calls that were stopped or came with a caution, with their details. Calls put through cleanly are listed without a number, name or what was said.'));
     visKids.push(h('p', { class: 'small muted' }, `Only ${L} can choose to share every call, by pressing 1 when GuardLine rings their phone.`));
-    if (admin) {
+    const declinedRecently = rec.visibility_declined_at && Date.now() - Date.parse(rec.visibility_declined_at) < 30 * 86400e3;
+    const hour = new Date().getHours();
+    if (admin && declinedRecently) {
+      visKids.push(h('p', {}, `${L} chose to keep it as it is on ${fullDate(rec.visibility_declined_at)}.`));
+    } else if (admin && (hour >= 21 || hour < 9)) {
+      visKids.push(h('p', { class: 'small' }, `It's late for a call. "Ask ${L} on the phone" is here again after 9 AM.`));
+    } else if (admin) {
       const askB = h('button', { type: 'button', class: 'btn' }, `Ask ${L} on the phone`);
       const askMsg = h('p', { class: 'small', role: 'status' });
-      askB.addEventListener('click', () => act(askB, async () => {
+      askB.addEventListener('click', async () => {
+        const ok = await confirmDialog({ title: `Ask ${L} to share every call?`, confirmLabel: 'Call now',
+          body: [`Ask ${L} in person first. GuardLine will ring ${L}'s phone now. ${L} presses 1 to share every call, or 2 to keep it as it is.`, `Only call if ${L} is expecting it.`] });
+        if (!ok) return;
+        await act(askB, async () => {
         const res = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'visibility' });
         askMsg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`;
         if (askTimer) clearInterval(askTimer);
@@ -865,9 +879,10 @@ async function viewSettings(rid) {
         const t = askTimer = setInterval(async () => {
           n++;
           if (n > 20 || !askB.isConnected) { clearInterval(t); return; }
-          try { const r = await getRec(rid, true); if (r.visibility === 'all' && askB.isConnected) { clearInterval(t); render(); } } catch { /* ignore */ }
+          try { const r = await getRec(rid, true); if ((r.visibility === 'all' || r.visibility_declined_at) && askB.isConnected) { clearInterval(t); render(); } } catch { /* ignore */ }
         }, 3000);
-      }));
+        });
+      });
       visKids.push(h('div', { class: 'cta-row' }, askB), askMsg);
     }
   }
@@ -994,6 +1009,13 @@ const missedText = (c, L) => (c.has_voicemail
 // Carrier codes carry {n} for the 10-digit GuardLine number (src/forwarding-codes.ts).
 const fillCode = (code, num) => String(code || '').split('{n}').join(String(num || '').replace(/\D/g, '').slice(-10) || 'the GuardLine number');
 
+// Some carriers need several codes: show one per line, numbered (PSYCH-SETUP-WALK m5).
+const codeView = (code, num) => {
+  const parts = fillCode(code, num).split(/\s+and\s+/).filter(Boolean);
+  if (parts.length < 2) return h('span', { class: 'code' }, parts[0] || '');
+  return h('ol', { class: 'codes' }, parts.map((c, i) => h('li', {}, `Dial ${i + 1} of ${parts.length}: `, h('span', { class: 'code' }, c))));
+};
+
 // ---------- fridge card ----------
 async function pauseCodes(rec) {
   if (rec.route === 'A' && rec.carrier && rec.carrier !== 'other') {
@@ -1012,24 +1034,29 @@ async function viewCard(rid) {
   const offSteps = rec.route === 'B'
     ? h('p', {}, `GuardLine only answers calls to the new number, so there is nothing to turn off on the phone. Call ${F} and say you want it off.`)
     : h('div', {},
-      h('p', {}, h('strong', {}, 'To turn GuardLine off:')),
-      h('ol', {}, h('li', {}, off && off.off ? h('span', {}, 'Dial ', h('strong', {}, fillCode(off.off, rec.guardline_number)), ' and press call (this turns off call forwarding).') : 'Ask your phone company for its "cancel call forwarding" code and dial it.'),
-        h('li', {}, 'Phone settings: Settings, Apps, Phone, Screen Unknown Callers, Off. (On Android, turn off blocking of numbers not in contacts.)')),
-      h('p', {}, `If you cannot do this, call ${F} and say you want it off.`));
+      h('p', {}, h('strong', {}, 'If you want it off: '), `tell ${F}. Or do it yourself:`),
+      h('ol', {}, h('li', {}, off && off.off ? h('span', {}, 'Dial ', codeView(off.off, rec.guardline_number), ' and press call after each.') : 'Ask your phone company to cancel call forwarding.'),
+        h('li', {}, 'Turn off "Screen Unknown Callers" in the phone\'s settings. (On Android: stop blocking numbers that are not in your contacts.)')));
+  // The card helps during a call and says what the family sees (PSYCH-SETUP-WALK M7).
+  const sees = rec.visibility === 'all'
+    ? `${F} can see every call GuardLine answers, because you chose that.`
+    : `${F} sees only the calls GuardLine stopped or warned you about, and callers who hung up on it. Not your friends' calls.`;
   const pg = page('Card for the fridge',
     h('div', { class: 'cta-row noprint' }, h('button', { class: 'btn primary', type: 'button', onclick: () => window.print() }, 'Print this card'), isAdmin() && h('a', { class: 'btn', href: `#/p/${encodeURIComponent(rid)}/setup/9` }, 'Back')),
     h('div', { class: 'noprint' }, h('label', { for: 'fam-phone' }, 'Your phone number (optional)'), h('p', { class: 'hint' }, 'Printed on the card. Kept only in this browser, never sent to GuardLine. You can also write it by hand.'), phoneIn),
     h('div', { class: 'fridge' },
       h('h2', {}, 'About GuardLine'),
-      h('p', {}, 'Calls from numbers you have not saved are answered by an assistant first. If you are ever unsure about a call, hang up and call ', h('strong', {}, F), ' at ', blank, '.'),
-      offSteps,
-      h('p', {}, 'You can turn this off any time.')));
+      h('p', {}, "When a number you haven't saved calls, a computer voice called GuardLine answers first and asks who it is. Your saved numbers ring as always."),
+      h('p', {}, 'If your phone shows ', h('strong', {}, 'GuardLine call'), ', answer it. GuardLine spoke to the caller first.'),
+      h('p', {}, 'If you hear ', h('strong', {}, 'Careful'), " before a call: don't give money, card numbers or gift cards on that call. Hang up and call ", h('strong', {}, F), ' at ', blank, '.'),
+      h('p', {}, sees),
+      offSteps));
   $('#page-title').classList.add('noprint');
 }
 
 // ---------- setup wizard ----------
-const wiz = { rid: null, draft: { name: '', label: '', real_number: '', family_name: '', family_phone: '', guardline_number: '' }, visibility: 'concerns', route: 'A', carrier: '', stepStart: {}, testSeen: {} };
-const STEP_TITLES = ['What it costs', 'Talk to them first', 'Who we are protecting', 'The GuardLine number', 'How calls reach GuardLine', 'People who always get through', 'Alerts', 'Test call', 'Setup finished'];
+const wiz = { rid: null, draft: { name: '', label: '', real_number: '', family_name: '', family_phone: '', guardline_number: '' }, visibility: 'concerns', route: 'A', carrier: '', stepStart: {}, testSeen: {}, alertsFailed: {} };
+const STEP_TITLES = ['What it costs', 'Talk to them first', 'Who GuardLine answers for', 'The GuardLine number', 'How calls reach GuardLine', 'People who always get through', 'Alerts', 'Test call', 'Setup finished'];
 const storeGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const storeSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* ignore */ } };
 const WL = () => wiz.draft.label || 'your parent';
@@ -1081,7 +1108,7 @@ function step1() {
     h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, 'About $15 to $21 a month for 5 unknown calls a day'), '. This is an estimate. The prices have not yet been checked against the providers\' pages.')),
     h('p', {}, 'Check the real prices before you start: ', link('https://www.twilio.com/en-us/voice/pricing/us', 'Twilio call prices'), ', ', link('https://openai.com/api/pricing/', 'OpenAI prices'), ' and ', link('https://fly.io/docs/about/pricing/', 'Fly.io hosting prices'), '.'),
     h('p', {}, 'Twilio is the company that gives GuardLine a phone number and answers the calls. OpenAI provides the voice assistant that asks the questions. Fly.io is where GuardLine runs.'),
-    h('p', {}, 'Plan about an hour the first time (our estimate). Have your parent with you for the conversation, the phone settings and the test call.')),
+    h('p', {}, 'Once your accounts are made, these 9 screens take about 15 minutes (our estimate). On your own you can do steps 3, 4, 6 (the numbers you know) and 7. Steps 2 and 8 need your parent and their phone. From step 4 on, your place is kept: their card on the People page shows what is left.')),
     { next: nextBtn('Next', () => { location.hash = '#/setup/2'; }) });
 }
 
@@ -1089,14 +1116,15 @@ function step2() {
   const c = h('div', {},
     h('p', { class: 'lead' }, 'Before you set anything up, talk to your parent. Here is what to say:'),
     h('blockquote', { class: 'notice' },
-      h('p', {}, '"When a stranger calls, a machine answers first and asks who they are and why. If it is all right, your phone then rings."'),
-      h('p', {}, '"Your friends and the pharmacy will not be asked anything."'),
+      h('p', {}, '"When a stranger calls, a computer voice called GuardLine answers first and asks who they are and why. If it is all right, your phone then rings."'),
+      h('p', {}, '"Numbers saved in your phone, like your friends and the pharmacy, are never asked anything."'),
       h('p', {}, '"When a stranger calls, what they say is written down and checked by computer programs from other companies. I will get an alert when something looks wrong, and I can read what the stranger said. It will not catch every scam."'),
       h('p', {}, '"You can turn it off any time, and I will not see your friends\' calls unless you say so."')),
-    h('div', { class: 'notice' }, h('p', {}, h('strong', {}, 'What you will see: '), 'the details of stopped calls, calls that came with a caution, and calls where the caller hung up on GuardLine. Calls put through cleanly are listed without a number or name. Only your parent can let you see every call, by pressing 1 when GuardLine rings their phone. You can ask them later, in Settings.')),
+    h('div', { class: 'notice' }, h('p', {}, h('strong', {}, 'What you will see: '), 'the details of stopped calls, calls that came with a caution, and calls where the caller hung up on GuardLine. Calls put through cleanly are listed without a number or name. Only your parent can let you see every call, by pressing 1 when GuardLine rings their phone.')),
     h('div', { class: 'notice' }, h('p', {}, h('strong', {}, 'If they say no, stop here.'), ' Nothing has been set up yet, and you can ask again another day.')),
     h('p', { class: 'muted' }, 'They give their own answer on their own phone in step 8, when GuardLine rings them with you beside them: press 1 for yes, press 2 for no.'));
-  wizFrame(2, c, { next: nextBtn('Next', () => { location.hash = '#/setup/3'; }) });
+  const later = h('a', { class: 'btn', href: '#/setup/3' }, 'Not with them now? Do your part first');
+  wizFrame(2, c, { next: nextBtn('Next', () => { location.hash = '#/setup/3'; }), skip: later });
 }
 
 function step3() {
@@ -1235,6 +1263,20 @@ async function step4() {
   if (wiz.rid) await act(null, async () => { showSt(await api('GET', `/recipients/${encodeURIComponent(wiz.rid)}/setup/status`)); });
 }
 
+// The changes on her phone (route A). Done only after she says yes (PSYCH-SETUP-WALK B1).
+function phoneSteps(L, code, guardlineNumber) {
+  return [
+    h('ol', { class: 'steps' },
+      h('li', {}, h('strong', {}, `Check that the doctor, the pharmacy and ${L}'s closest people are saved in ${L}'s contacts.`), ' Saved numbers keep ringing as normal.'),
+      h('li', {}, h('strong', {}, 'Save the GuardLine number in the contacts as "GuardLine call"'), ' if it is not there yet: ', h('span', { class: 'code' }, fmtPhone(guardlineNumber)), '.'),
+      h('li', {}, h('strong', {}, 'Turn on forwarding: '), code ? h('span', {}, 'dial ', codeView(code.on, guardlineNumber), ' and press call after each.') : 'ask the carrier to forward calls that are not answered, or when the line is busy, to the GuardLine number.'),
+      h('li', {}, h('strong', {}, 'Then set the phone to silence callers who are not in its contacts.'), ' Unknown callers then go straight to GuardLine.')),
+    h('h3', {}, 'iPhone'), h('p', {}, 'Settings, Apps, Phone, Screen Unknown Callers, Silence.'), h('p', { class: 'small muted' }, 'These steps are for iOS 18 and newer. On older iPhones: Settings, Phone, Silence Unknown Callers.'),
+    h('h3', {}, 'Android'), h('p', {}, 'Open the Phone app, then the three dots, then Settings, and look for blocking numbers that are not in contacts.'), h('p', { class: 'small muted' }, 'The names differ by phone maker. If you cannot find it, search the web for your phone\'s make and "silence unknown callers".'),
+    h('p', { class: 'small muted' }, 'The test call below checks that a silenced call reaches GuardLine. To undo all of this later, see the last step.'),
+  ];
+}
+
 async function step5() {
   const L = WL();
   const codes = await api('GET', '/forwarding-codes').catch((e) => { report(e); return {}; });
@@ -1252,18 +1294,13 @@ async function step5() {
     const carrier = sel.value; wiz.carrier = carrier;
     const code = codes[carrier];
     const codeBlock = !carrier ? null : code
-      ? h('div', { class: 'card' }, h('p', {}, 'Dial this on the phone to turn forwarding on: ', h('span', { class: 'code' }, fillCode(code.on, wiz.draft.guardline_number))), h('p', {}, 'Dial this to turn it off again: ', h('span', { class: 'code' }, fillCode(code.off, wiz.draft.guardline_number))),
+      ? h('div', { class: 'card' }, h('p', {}, 'The code that turns forwarding on: ', codeView(code.on, wiz.draft.guardline_number)), h('p', {}, 'The code that turns it off again: ', codeView(code.off, wiz.draft.guardline_number)),
+        code.note && h('p', { class: 'small' }, code.note),
         h('p', { class: 'small muted' }, 'Check this code on your carrier\'s page before relying on it. ', safeUrl(code.source) && h('a', { href: safeUrl(code.source), target: '_blank', rel: 'noopener' }, 'Carrier page')))
       : h('div', { class: 'card' }, h('p', {}, 'Ask the carrier how to forward calls that are not answered, or when the line is busy, to the GuardLine number ', h('span', { class: 'code' }, fmtPhone(wiz.draft.guardline_number)), '. Also ask for the code that turns it off.'));
     detail.replaceChildren(...[
       h('label', { for: 'carrier' }, 'The phone carrier'), sel, codeBlock || '',
-      h('h2', {}, `On ${L}'s phone`),
-      h('ol', { class: 'steps' },
-        h('li', {}, h('strong', {}, 'First, save the GuardLine number in the contacts as "GuardLine call".'), ' GuardLine rings from that number, so calls it puts through get past the silence setting in the next step.'),
-        h('li', {}, h('strong', {}, 'Then set the phone to silence callers who are not in its contacts.'), ' Unknown callers then never ring first and go straight to GuardLine. Saved contacts ring as normal.')),
-      h('h3', {}, 'iPhone'), h('p', {}, 'Settings, Apps, Phone, Screen Unknown Callers, Silence.'), h('p', { class: 'small muted' }, 'These steps are for iOS 18 and newer. On older iPhones: Settings, Phone, Silence Unknown Callers.'),
-      h('h3', {}, 'Android'), h('p', {}, 'Open the Phone app, then the three dots, then Settings, and look for blocking numbers that are not in contacts.'), h('p', { class: 'small muted' }, 'The names differ by phone maker. If you cannot find it, search the web for your phone\'s make and "silence unknown callers".'),
-      h('p', { class: 'small muted' }, 'Whether a silenced call triggers the carrier\'s forwarding is checked by the test call in step 8. To undo all of this later, see the last step.')].filter((x) => x));
+      h('div', { class: 'notice' }, h('p', {}, h('strong', {}, `Don't dial anything yet.`), ` You will set this up on ${L}'s phone in step 8, right after ${L} says yes. Nothing about ${L}'s phone changes before then.`))].filter((x) => x));
   };
   const content = h('div', {},
     h('p', { class: 'lead' }, 'How should calls reach GuardLine?'),
@@ -1302,14 +1339,20 @@ async function step7() {
   const topicUrl = `${safeUrl(rec.ntfy_server, 'https://ntfy.sh').replace(/\/+$/, '')}/${rec.ntfy_topic}`;
   const test = h('button', { type: 'button', class: 'btn primary' }, 'Send a test alert');
   const msg = h('p', { role: 'status', class: 'small' });
-  test.addEventListener('click', () => act(test, async () => { await api('POST', `/recipients/${encodeURIComponent(wiz.rid)}/alerts/test`); msg.textContent = 'Test alert sent. It should arrive on your phone within a few seconds. If it did not, check you subscribed to the topic below.'; announce('Test alert sent'); }));
+  // Did it arrive? Alerts are the reason to come back, so a failed subscription must not go unnoticed (PSYCH-SETUP-WALK M5).
+  const help = h('div', { class: 'notice warn', hidden: true }, h('p', {}, `Open ntfy, tap +, type `, h('span', { class: 'code' }, rec.ntfy_topic), ', tap Subscribe. Then send the test again.'));
+  const arrived = h('fieldset', { hidden: true }, h('legend', {}, 'Did it arrive on your phone?'),
+    h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'arrived', value: 'yes' }), 'Yes'),
+    h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'arrived', value: 'no' }), 'No'));
+  arrived.addEventListener('change', () => { const v = ($('input[name=arrived]:checked') || {}).value; help.hidden = v !== 'no'; wiz.alertsFailed[wiz.rid] = v === 'no'; });
+  test.addEventListener('click', () => act(test, async () => { await api('POST', `/recipients/${encodeURIComponent(wiz.rid)}/alerts/test`); msg.textContent = 'Test alert sent. It should arrive on your phone within a few seconds.'; arrived.hidden = false; }));
   const body7 = h('div', {},
     h('p', { class: 'lead' }, 'GuardLine tells you about calls through ntfy, a free app that shows alerts on your phone. Alerts never contain the caller\'s name or number, or what was said.'),
     h('ol', { class: 'steps' },
       h('li', {}, 'Install ntfy on your phone: ', h('a', { href: 'https://apps.apple.com/app/ntfy/id1625396347', target: '_blank', rel: 'noopener' }, 'App Store (iPhone)'), ' or ', h('a', { href: 'https://play.google.com/store/apps/details?id=io.heckel.ntfy', target: '_blank', rel: 'noopener' }, 'Google Play (Android)'), '.'),
-      h('li', {}, 'Subscribe to your private topic: tap ', h('a', { href: topicUrl, target: '_blank', rel: 'noopener' }, topicUrl), ' on your phone, or add the topic name ', h('span', { class: 'code' }, rec.ntfy_topic), ' in the app.'),
+      h('li', {}, 'Subscribe to your private topic on your phone: ', h('a', { class: 'btn small', href: topicUrl.replace(/^https?:\/\//, 'ntfy://') }, 'Open in the ntfy app'), ' or ', h('a', { href: topicUrl, target: '_blank', rel: 'noopener' }, 'in a browser'), '. Or add the topic name ', h('span', { class: 'code' }, rec.ntfy_topic), ' in the app.'),
       h('li', {}, 'Send a test alert and check it arrives.')),
-    h('div', { class: 'cta-row' }, test), msg,
+    h('div', { class: 'cta-row' }, test), msg, arrived, help,
     presets && h('div', {}, h('h2', {}, 'Optional: how strict should GuardLine be?'), presetFieldset(presets, rec.preset || 'clear', 'Choose one (the recommended one is already picked)')));
   wizFrame(7, body7, { next: nextBtn('Next', (b) => act(b, async () => {
     const pr = pickedPreset(body7);
@@ -1329,17 +1372,17 @@ async function step8() {
   wiz.stepStart[rid] = since;
   const target = rec.route === 'B' ? rec.guardline_number : rec.real_number;
 
-  // 1. the ask
-  const ask = h('div', {}, h('blockquote', { class: 'notice' }, h('p', {}, `"${L}, there's a receptionist for numbers you don't know. Friends and the doctor you've saved ring straight through. I only hear about the scam ones. One button press turns it off. Try it for a month?"`)), h('p', { class: 'small' }, `The button is "Pause GuardLine" in Settings. ${L} can also just tell you. Say this in your own words if you like. Don't promise anything GuardLine can't do.`));
+  // 1. a heads-up, not a second pitch (PSYCH-SETUP-WALK B2)
+  const ask = h('div', {}, h('blockquote', { class: 'notice' }, h('p', {}, `"${L}, GuardLine is going to ring you now. It's a computer voice. It will explain, then ask you to press 1 to try it or 2 if you don't want it. Either is fine. If you ever want it off, just tell me."`)));
+  const code = await pauseCodes(rec);
   const fam = rec.family_name || 'Your family';
   const hears = h('details', {}, h('summary', {}, `What GuardLine will say on ${L}'s phone`), h('ol', { class: 'steps' },
     h('li', {}, `"Hello ${rec.name}. This is GuardLine, a computer voice, calling with ${fam}'s help."`),
-    h('li', {}, '"If a number you have not saved calls you, GuardLine will answer first and ask who it is."'),
-    h('li', {}, '"Saved numbers ring straight through."'),
-    h('li', {}, `"${fam} will see the calls GuardLine stops or warns you about."`),
-    h('li', {}, `"${fam} will also see calls where the caller hung up on GuardLine, with their number and what they said."`),
+    h('li', {}, '"If a number you have not saved calls you, GuardLine answers first and asks who it is."'),
+    h('li', {}, '"Your saved numbers ring as always."'),
+    h('li', {}, `"${fam} sees only the calls GuardLine stops or warns you about, and callers who hang up on GuardLine."`),
     h('li', {}, `"${fam} will be told your answer."`),
-    h('li', {}, '"Press 1 for yes. Press 2 for no. Press 3 to hear this again."')));
+    h('li', {}, '"Press 1 to try it. Press 2 for no. Press 3 to hear this again."')));
   // 2. call her
   const callBtn = h('button', { type: 'button', class: 'btn primary' }, `Call ${L} now`);
   const callMsg = h('p', { class: 'small', role: 'status' });
@@ -1380,7 +1423,7 @@ async function step8() {
     nextB.disabled = !(a === 'yes' && rec.live_at);
     causes.replaceChildren(...(a === 'no' ? [h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `If ${L}'s phone did not ring, the likely causes are:`)), h('ul', {},
       h('li', {}, 'GuardLine is not connected to the Twilio number (step 4) or the Twilio account is still a trial account.'),
-      rec.route === 'A' ? h('li', {}, 'Forwarding is not on with the carrier (step 5), or the carrier does not forward silenced calls.') : h('li', {}, 'You called the wrong number: call the new GuardLine number.'),
+      rec.route === 'A' ? h('li', {}, 'Forwarding is not on with the carrier (the code above), or the carrier does not forward silenced calls.') : h('li', {}, 'You called the wrong number: call the new GuardLine number.'),
       rec.route === 'A' && h('li', {}, 'The phone is not silencing unknown callers, so it rang first and the call never reached GuardLine.'),
       h('li', {}, 'The GuardLine number is not saved in the contacts as "GuardLine call", so the silence setting stopped it.'),
       h('li', {}, 'You called from a number that is saved in the contacts.')))] : []));
@@ -1399,12 +1442,15 @@ async function step8() {
       h('li', {}, `Then ${L}'s phone should ring, showing "GuardLine call". ${L} answers.`),
       h('li', {}, 'Later, call from a number saved in the contacts and check it rings straight through.')),
     landed, q, h('div', { class: 'cta-row' }, restart));
+  const turnOnSec = h('div', {}, h('h2', {}, 'Turn it on'), h('div', { class: 'cta-row' }, onBtn), why);
+  const phoneSec = h('section', { hidden: true, 'aria-labelledby': 'phone-h' },
+    h('h2', { id: 'phone-h' }, `Now set up ${L}'s phone (about 3 minutes)`), ...phoneSteps(L, code, rec.guardline_number));
   wizFrame(8, h('div', {},
-    h('p', { class: 'lead' }, `The best way: ${L} says yes on their own phone, with you beside them. That takes a minute.`),
-    h('h2', {}, `1. Ask ${L}`), ask, h('p', { class: 'muted' }, `If ${L} does not want this, stop here. Nothing is wrong.`),
+    h('p', { class: 'lead' }, `The best way: sit beside ${L} while GuardLine rings ${L}'s phone. ${L} presses 1 to try it. It takes a minute.`),
+    h('h2', {}, `1. Tell ${L} the phone will ring`), ask, h('p', { class: 'muted' }, `If ${L} does not want this, stop here. Nothing is wrong.`),
     h('h2', {}, `2. Call ${L} with you beside them`), hears, h('div', { class: 'cta-row' }, callBtn), callMsg,
-    h('h2', {}, `3. ${L}'s answer`), statusEl,
-    h('h2', {}, '4. Turn it on'), h('div', { class: 'cta-row' }, onBtn), why, h('p', {}, fallback),
+    h('h2', {}, `3. ${L}'s answer`), statusEl, h('p', {}, fallback),
+    turnOnSec, phoneSec,
     testSec), { next: nextB, skip, title: `Ask ${L} and turn it on` });
   let shown = false; let lastKey = '';
   const poll = async (force) => {
@@ -1417,8 +1463,11 @@ async function step8() {
         if (rec.consent_at || rec.declined_at) callMsg.textContent = '';
         statusEl.replaceChildren(...[rec.declined_at ? declinedNotice(rec, () => poll(true))
           : h('p', { class: `notice ${rec.consent_at ? 'ok' : ''}` }, rec.consent_at ? `Said yes: ${consentLine(rec)}` : `Not answered yet: ${L} has not said yes or no yet.`),
-          rec.live_at && h('p', { class: 'notice ok' }, `GuardLine is on. It is answering calls from numbers ${L} has not saved.`)].filter((x) => x));
+          rec.live_at && h('p', { class: 'notice ok' }, `GuardLine is on for ${L} since ${shortTime(rec.live_at)}. It is answering calls from numbers ${L} has not saved.`)].filter((x) => x));
         onBtn.disabled = !rec.consent_at || !!rec.live_at || !!rec.declined_at;
+        // Only needed to resume after a pause: her yes on the call already turns it on.
+        turnOnSec.hidden = !(rec.consent_at && !rec.live_at && !rec.declined_at);
+        phoneSec.hidden = !(rec.live_at && rec.route === 'A');
         testSec.hidden = !rec.live_at;
         fallback.parentElement.hidden = !!(rec.live_at || rec.consent_at || rec.declined_at);
         why.hidden = !!(rec.live_at || rec.consent_at);
@@ -1431,7 +1480,7 @@ async function step8() {
           const c = calls[0];
           landed.replaceChildren(h('div', { class: 'notice ok' }, h('p', {}, h('strong', {}, 'The test call arrived.')), h('p', {}, outcomeBadge(c.outcome), c.caller_number ? ` from ${fmtPhone(c.caller_number)}, ${dayTime(c.created_at)}` : ` ${dayTime(c.created_at)}`),
             c.outcome === 'held' && h('p', {}, 'It was put through with a caution. That is fine for a test.'),
-            h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener' }, 'See what was said'))));
+            h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))));
           q.hidden = false; announce('The test call arrived.');
         }
       }
@@ -1447,11 +1496,14 @@ async function step9() {
   const rec = await getRec(rid, true);
   const L = lab(rec);
   const off = await pauseCodes(rec);
-  const testDone = !!wiz.testSeen[rid];
+  // A test is done when any call was logged after it went live (kept by the server, not just this tab).
+  let testDone = !!wiz.testSeen[rid];
+  if (!testDone && rec.live_at) { try { testDone = (await api('GET', `/recipients/${e}/calls?since=${encodeURIComponent(rec.live_at)}&limit=1`)).length > 0; } catch { /* show the to-do */ } }
   const missing = [];
   if (!rec.live_at && !rec.declined_at) missing.push([`GuardLine is not turned on yet`, wizHref(8)]);
-  if (!rec.fallback_set) missing.push(['Safety line if GuardLine stops: not set', wizHref(4)]);
+  if (!rec.fallback_set) missing.push(["Backup for when GuardLine's server is down: not set", wizHref(4)]);
   if (!testDone) missing.push(['Test call: not done', wizHref(8)]);
+  if (wiz.alertsFailed[rid]) missing.push(['Alerts are not working yet', wizHref(7)]);
   if (!rec.consent_at && !rec.declined_at) missing.push([`${L}'s yes on the phone: not heard yet`, wizHref(8)]);
   const finished = !missing.length && !rec.declined_at;
   const title = rec.declined_at ? 'GuardLine is off' : finished ? 'Setup finished' : 'Setup is not finished';
@@ -1459,14 +1511,14 @@ async function step9() {
     ? h('p', {}, `Calls to the old number never reach GuardLine, so ${L} can use it whenever they like.`)
     : h('div', {}, h('p', {}, `To pause GuardLine, do both of these on ${L}'s phone:`),
       h('ol', { class: 'steps' },
-        h('li', {}, off && off.off ? h('span', {}, 'Turn call forwarding off: dial ', h('span', { class: 'code' }, off.off), '.') : 'Turn call forwarding off with the carrier\'s off code (shown in step 5).'),
+        h('li', {}, off && off.off ? h('span', {}, 'Turn call forwarding off: dial ', codeView(off.off, rec.guardline_number), '.') : 'Turn call forwarding off with the carrier\'s off code (shown in step 5).'),
         h('li', {}, 'Turn Screen Unknown Callers back to Off (iPhone: Settings, Apps, Phone, Screen Unknown Callers, Off) or turn off blocking of numbers not in contacts (Android).')),
       h('p', {}, h('strong', {}, `Until you do both, calls from numbers ${L} has not saved will not ring.`)),
       h('p', { class: 'small muted' }, 'To turn GuardLine back on, dial the forwarding on-code again and set the phone to silence unknown callers.'));
   wizFrame(9, h('div', {},
     rec.declined_at && declinedNotice(rec, () => render()),
     missing.length > 0 && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, 'Still to do:')), h('ul', {}, missing.map(([t, href]) => h('li', {}, h('a', { href }, t))))),
-    finished && h('p', { class: 'lead' }, `GuardLine is set up for ${rec.name}.`),
+    finished && h('p', { class: 'lead' }, `GuardLine is on for ${rec.name}. You're done for tonight. Put the card by ${L}'s phone.`),
     h('h2', {}, 'What happens when a stranger calls'),
     h('ul', { class: 'steps' },
       h('li', {}, 'A stranger calls. GuardLine answers, says it is an automated assistant, and asks who is calling and why.'),
@@ -1475,10 +1527,12 @@ async function step9() {
       h('li', {}, 'If it looks like a normal call, it rings through. Numbers saved in the phone\'s contacts are never asked anything.')),
     h('p', {}, h('strong', {}, `GuardLine does not catch every scam. When it is not sure, the phone rings and ${L} hears a caution.`)),
     h('p', {}, `A caller who says it's an emergency is always put through, with a warning to ${L}.`),
-    h('p', {}, `If GuardLine's server is down, calls ring straight to ${L} once the backup is on. Your dashboard shows whether it is. Delete ${L}'s call history from GuardLine any time.`),
+    h('p', {}, `If GuardLine's server is down, calls ring straight to ${L} once the backup is on. Your dashboard shows whether it is.`),
+    h('p', {}, `Delete ${L}'s call history from GuardLine any time.`),
     h('h2', {}, `A card for ${L}`),
     h('p', {}, `A printed card by the phone tells ${L} what GuardLine is, how to turn it off, and who to call.`),
-    h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: `#/p/${e}/card`, target: '_blank', rel: 'noopener' }, `Print a card for ${L}`)),
+    h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: `#/p/${e}/card` }, `Print a card for ${L}`)),
+    h('p', { class: 'small muted' }, 'No printer? Copy the lines onto paper, or print it tomorrow.'),
     h('h2', {}, 'How to pause GuardLine'), pause,
     h('p', {}, 'You can also pause or turn it back on from Settings.'), h('p', {}, h('a', { href: wizHref(5) }, 'See the codes again'))),
     { title, next: h('a', { class: 'btn primary', href: `#/p/${e}` }, `Go to ${L}'s calls`) });

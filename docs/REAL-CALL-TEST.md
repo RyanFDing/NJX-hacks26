@@ -47,7 +47,7 @@ You need: a Twilio account **upgraded from trial**, one Twilio number, an OpenAI
 
 ## 6. Route A: her own number (the real product)
 
-1. On phone A, set carrier forwarding for no-answer/busy to the Twilio number using the code from setup step 5 (check it on the carrier's page). Turn on "Silence unknown callers" (iPhone) or the Android equivalent. Save the Twilio number in A's contacts as "GuardLine call".
+1. On phone A, set carrier forwarding for no-answer/busy to the Twilio number using the code from setup step 8 (shown after her yes) (check it on the carrier's page). Turn on "Silence unknown callers" (iPhone) or the Android equivalent. Save the Twilio number in A's contacts as "GuardLine call".
 2. From B, call **phone A's own number**. **Expect:** A does not ring; the call reaches GuardLine (the assistant answers); if put through, A rings showing "GuardLine call".
 3. **This is open question B1:** does a silenced call trigger the carrier's no-answer forwarding? If B instead hears A's voicemail, route A does not work on that carrier/phone; note which, and the dashboard copy must say so.
 4. From B, let a put-through call ring A without answering. **Expect:** after about 18 s GuardLine offers B a voice message (not a loop back into screening).

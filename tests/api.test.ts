@@ -279,6 +279,9 @@ describe('API behaviour', () => {
     expect((await request(app).post(`/api/recipients/${r.id}/go-live`).set(auth).send({})).status).toBe(409);
     const live = await request(app).post(`/api/recipients/${r.id}/go-live`).set(auth).send({ without_consent: true });
     expect(live.body.live_at).toBeTruthy();
+    // After she kept the default, she is not asked to share every call again for 30 days (PSYCH-SETUP-WALK M6).
+    updateRecipient(deps.db, r.id, { visibility_declined_at: new Date().toISOString() });
+    expect((await request(app).post(`/api/recipients/${r.id}/setup/call-her`).set(auth).send({ purpose: 'visibility' })).status).toBe(409);
   });
 
   it('validates settings', async () => {

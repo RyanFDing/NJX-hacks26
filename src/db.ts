@@ -119,6 +119,7 @@ export function initDb(db: DB): void {
   addColumn(db, 'recipients', 'weekly_summary INTEGER NOT NULL DEFAULT 1');
   addColumn(db, 'recipients', 'last_summary_at TEXT');
   addColumn(db, 'recipients', "preset TEXT NOT NULL DEFAULT 'clear'");
+  addColumn(db, 'recipients', 'visibility_declined_at TEXT');
   if (!columns(db, 'recipients').includes('live_at')) {
     // People who existed before setup calls were screened already: keep them live.
     db.exec('ALTER TABLE recipients ADD COLUMN live_at TEXT');
@@ -220,6 +221,7 @@ export function toPublicRecipient(r: RecipientRow): Recipient {
     live_at: r.live_at,
     weekly_summary: !!r.weekly_summary,
     preset: r.preset,
+    visibility_declined_at: r.visibility_declined_at ?? null,
     fallback_set: !!r.fallback_set,
     has_family_code: !!r.family_code_hash,
     created_at: r.created_at,
@@ -258,7 +260,7 @@ export function createRecipient(db: DB, input: NewRecipient): RecipientRow {
 }
 
 const UPDATABLE = ['name', 'label', 'family_name', 'real_number', 'guardline_number', 'route', 'carrier', 'visibility',
-  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'declined_at', 'live_at', 'weekly_summary', 'last_summary_at', 'preset', 'fallback_set', 'fallback_flow_sid', 'family_code_hash'] as const;
+  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'declined_at', 'live_at', 'weekly_summary', 'last_summary_at', 'preset', 'visibility_declined_at', 'fallback_set', 'fallback_flow_sid', 'family_code_hash'] as const;
 export type RecipientUpdate = Partial<Record<(typeof UPDATABLE)[number], string | number | null>>;
 
 export function updateRecipient(db: DB, id: string, patch: RecipientUpdate): RecipientRow | null {

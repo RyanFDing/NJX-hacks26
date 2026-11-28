@@ -95,7 +95,7 @@ Played by Twilio `<Number url>` only to her, before the legs join. Fixed text, n
 
 | outcome | line |
 |---|---|
-| `forwarded` | "This call was checked by GuardLine." |
+| `forwarded` | "GuardLine spoke to this caller first." |
 | `held` (any source) | "Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call {family first name}." |
 | `whitelisted` | nothing; the call is not touched and shows the caller's own number |
 | `held` with `emergency_claim` (dashboard review M9) | "Careful. This caller says there is an emergency, and GuardLine could not check it. Before you send anything, hang up and call {family first name} or the hospital yourself." |

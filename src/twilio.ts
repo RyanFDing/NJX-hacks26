@@ -213,16 +213,17 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
     if (!r) return xml(res, hangup());
     const digit = String(req.body.Digits || '');
     if (digit === '1') {
-      updateRecipient(db, r.id, { visibility: 'all' });
+      updateRecipient(db, r.id, { visibility: 'all', visibility_declined_at: null });
       return xml(res, sayAndHangup(SETUP_CALL.visibilityAll(r.family_name)));
     }
     if (digit === '2') {
-      updateRecipient(db, r.id, { visibility: 'concerns' });
+      updateRecipient(db, r.id, { visibility: 'concerns', visibility_declined_at: new Date().toISOString() });
       return xml(res, sayAndHangup(SETUP_CALL.visibilityConcerns(r.family_name)));
     }
     if (digit === '3') {
       return xml(res, setupCall({ sentences: SETUP_CALL.visibility(r.family_name), actionUrl: `${config.publicBaseUrl}/voice/visibility?rid=${encodeURIComponent(r.id)}`, noKey: SETUP_CALL.visibilityNoKey(r.family_name) }));
     }
+    updateRecipient(db, r.id, { visibility_declined_at: new Date().toISOString() });
     xml(res, sayAndHangup(SETUP_CALL.visibilityNoKey(r.family_name)));
   });
 

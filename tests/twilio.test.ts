@@ -162,7 +162,7 @@ describe('Twilio webhooks', () => {
 
   it('consent: asked on a clean call until she answers; 1 records yes', async () => {
     const w = await post(app, `/voice/whisper?rid=${rid}&kind=forwarded`, { CallSid: 'CA1' });
-    expect(w.text).toContain('This call was checked by GuardLine.');
+    expect(w.text).toContain('GuardLine spoke to this caller first.');
     expect(w.text).toContain('<Gather');
     expect(w.text).toContain('press 2');
     await post(app, `/voice/consent?rid=${rid}`, { CallSid: 'CA1', Digits: '1' });
@@ -206,7 +206,7 @@ describe('Twilio webhooks', () => {
     const r2 = addMargaret(d2.db, { live: false });
     const q = await post(app2, `/voice/setup-call?rid=${r2.id}&purpose=consent`, { CallSid: 'CAs' });
     expect(q.text).toContain('a computer voice, calling with Dana&apos;s help');
-    expect(q.text).toContain('Press 1 for yes');
+    expect(q.text).toContain('Press 1 to try it');
     expect(q.text).toContain('via=setup');
     const yes = await post(app2, `/voice/consent?rid=${r2.id}&via=setup`, { CallSid: 'CAs', Digits: '1' });
     expect(yes.text).toContain('GuardLine is on. Your saved numbers ring as always.');

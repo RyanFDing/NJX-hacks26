@@ -66,6 +66,8 @@ export interface RecipientRow {
   weekly_summary: number;
   last_summary_at: string | null;
   preset: 'clear' | 'warn_more' | 'never_stop';
+  /** She kept the default when asked to share every call (no repeat asks for 30 days). */
+  visibility_declined_at: string | null;
   fallback_set: number;
   fallback_flow_sid: string | null;
   family_code_hash: string | null;
@@ -93,6 +95,8 @@ export interface Recipient {
   live_at: string | null;
   weekly_summary: boolean;
   preset: 'clear' | 'warn_more' | 'never_stop';
+  /** She kept the default when asked to share every call (no repeat asks for 30 days). */
+  visibility_declined_at: string | null;
   fallback_set: boolean;
   has_family_code: boolean;
   created_at: string;

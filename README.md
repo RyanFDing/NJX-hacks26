@@ -60,12 +60,12 @@ Then open `https://<your-app>.fly.dev`, sign in with your `ADMIN_SECRET`, and fo
 
 1. What it costs.
 2. Talk to them first (four sentences to say, and what you will and won't see).
-3. Who we are protecting: her first name, a word for alerts like "Mom", her real number, your first name.
+3. Who GuardLine answers for: her first name, a word for alerts like "Mom", her real number, your first name.
 4. The GuardLine number: paste the Twilio number and press "Connect this number", then press "Turn on the backup for when GuardLine's server is down" to set up a Twilio-hosted backup that rings her if your server is ever down (or follow the shown manual steps). The dashboard warns until the backup is set.
-5. How calls reach GuardLine: the forwarding code for her carrier, then on her phone: first save the GuardLine number in her contacts as "GuardLine call", then turn on the setting that silences unsaved numbers.
+5. How calls reach GuardLine: keep her number (recommended) or give her a new one, and her carrier. Nothing on her phone changes yet.
 6. People who always get through: the pharmacy, the doctor's office, her closest people, and hospital/emergency numbers.
 7. Alerts: install ntfy, subscribe to her (random) topic and send a test; choose how strict GuardLine is.
-8. Ask Mom and turn it on: with her beside you, press "Call Mom now"; GuardLine rings her and asks; she presses 1 and her number goes live. Then a test call to her real number from a phone she hasn't saved.
+8. Ask Mom and turn it on: with her beside you, press "Call Mom now"; GuardLine rings her and asks; she presses 1 and her number goes live. Only then set up her phone: save the GuardLine number as "GuardLine call", dial the forwarding code, and turn on the setting that silences unsaved numbers. Then a test call to her real number from a phone she hasn't saved.
 9. Setup finished: a printable card for her fridge with how to turn it off.
 
 After deploying, open Settings and look at "Server check": it says in plain words whether the web address, Twilio and OpenAI are set up right.
