@@ -84,11 +84,12 @@ async function api(route) {
     if (u.searchParams.get('since')) { S.testPolls++; return json(route, 200, S.testPolls >= 2 ? [call('c9', 'held', 0, { caller_number: '+15555550999' })] : []); }
     return json(route, 200, rid === 'r1' ? S.calls.map((c) => view(r, c)) : []);
   }
-  let cm = /^calls\/([^/]+)(\/voicemail|\/trust)?$/.exec(rest);
+  let cm = /^calls\/([^/]+)(\/voicemail|\/trust|\/test)?$/.exec(rest);
   if (cm) {
     if (cm[2] === '/voicemail' && view(r, S.calls.find((x) => x.id === cm[1]) || {}).details_kept === false) return json(route, 403, { error: 'It stays private unless they share it.' });
     if (cm[2] === '/voicemail' && S.vmFail) return json(route, 502, { error: 'Could not reach Twilio to fetch the message. Try again in a minute.' });
     if (cm[2] === '/voicemail') return route.fulfill({ status: 200, contentType: 'audio/wav', body: wav });
+    if (cm[2] === '/test') { S.testMarked = cm[1]; return json(route, 200, { ok: true }); }
     if (cm[2] === '/trust') return json(route, 201, { id: 'k9', phone_number: '+15555550200', name: 'x', kind: 'trusted', relationship: null });
     const c = S.calls.find((x) => x.id === cm[1]); return c ? json(route, 200, view(r, c)) : json(route, 404, { error: 'No such call.' });
   }
