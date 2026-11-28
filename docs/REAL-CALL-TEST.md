@@ -6,7 +6,7 @@ You need: a Twilio account **upgraded from trial**, one Twilio number, an OpenAI
 
 ## 0. Deploy (20 min)
 
-1. Follow README "Protect someone" to `fly deploy`. Open `https://<app>.fly.dev/health`: expect `{"status":"ok"}`.
+1. Follow README "Protect someone" to `fly deploy`. Open `https://<app>.fly.dev/health`: expect `{"status":"ok","version":"..."}`.
 2. `fly logs` in a second terminal for the whole test.
 3. Sign in to the dashboard with `ADMIN_SECRET`. Run setup steps 1 to 4 with phone A's number as "her real number" and the Twilio number as the GuardLine number.
 4. Step 4: press the automatic fallback button. **Check:** it says calls will reach her if GuardLine stops working. If it fails, do the manual TwiML Bin steps it shows, then "Check again". Note which one worked (the Studio flow definition is unverified).
@@ -16,7 +16,7 @@ You need: a Twilio account **upgraded from trial**, one Twilio number, an OpenAI
 1. From phone B, call the **Twilio number** directly.
 2. **Expect:** Polly voice says the disclosure; then the assistant asks "Who are you calling for?". Answer "Margaret" (or the name you entered), then a name, then "Her prescription is ready."
 3. **Expect:** "One moment, please.", then "Thank you. Putting you through now.", phone A rings showing the GuardLine number. Answer on A: you hear "This call was checked by GuardLine." then the consent question. Press 1.
-4. **Check in the dashboard:** the call appears (with "Every screened call" visibility, or counted in the weekly line with the default); the person shows "She said yes on her phone".
+4. **Check in the dashboard:** the call appears in "All calls" as "Put through. No details kept (Mom's choice)." under the default, or with its details if she pressed 1 on "Ask Mom on the phone"; the person shows "Mom said yes on the phone on <date>".
 5. **If the assistant is silent or the call drops after the disclosure:** look in `fly logs` for `Realtime: unhandled event type` and `realtime error`. The GA event names were taken from search summaries. Try `REALTIME_API=beta` only if OpenAI still serves the beta interface; otherwise fix the names in `src/realtime.ts` `normalizeEvent` / `sessionUpdate` and redeploy. Also check `REALTIME_MODEL`, `REALTIME_VOICE` and `TRANSCRIBE_MODEL` exist on the account.
 6. **If the screener fails:** logs say `screener failed (...); failing open` and the call should still ring A with a caution. Check `SCREENER_MODEL` (gpt-4o-mini shuts down 2027-01-14).
 
@@ -24,7 +24,7 @@ You need: a Twilio account **upgraded from trial**, one Twilio number, an OpenAI
 
 1. From B, call the Twilio number. Answer: "Grandma", "It's your grandson", "I got arrested, I need bail money for the lawyer, don't tell Mom."
 2. **Expect:** "I'm not able to put this call through right now. Please leave your name…" and a beep. Leave a 5-second message. Phone A must not ring.
-3. **Check:** a low push "GuardLine stopped a call to Mom" and then a high push "…left a message"; the dashboard shows the call at the top with a Play button that plays the message.
+3. **Check:** a low push "GuardLine: call stopped" and then a high push "GuardLine: message left"; the dashboard shows the call at the top with a Play button that plays the message.
 
 ## 3. The caution and the emergency line
 
@@ -67,13 +67,13 @@ You need: a Twilio account **upgraded from trial**, one Twilio number, an OpenAI
 From `docs/reviews/FAIL-OPEN-REVIEW.md` ("Needs a real-call test"). The code handles each case, but only a real call shows what Twilio and OpenAI actually do.
 
 - **F1. Stream ends, Twilio runs the `<Dial>`.** Mid-questions: (a) stop the server normally, (b) kill it (`fly machine stop`), (c) cut the network. Her phone should ring (from "GuardLine call") each time.
-- **F2. Caller hangs up mid-questions.** The dashboard should say "Caller hung up", not "Put through". (Checks that Twilio sends `stop` on a hang-up.)
+- **F2. Caller hangs up mid-questions.** The call should be listed under "Callers who hung up" ("The caller hung up before GuardLine decided."), not "Put through". (Checks that Twilio sends `stop` on a hang-up.)
 - **F3. Caller hangs up right after "One moment, please".** The row should say the caller hung up while GuardLine was putting the call through (Twilio error 21220 on the redirect).
 - **F4. Server stopped while her phone is ringing** (the whisper URL fails). Note what she hears and whether the call connects.
 - **F5. Out of OpenAI credit** (or a wrong `REALTIME_MODEL`): the caller should hear the disclosure, then be put through with a caution within about 5 seconds, and after 3 such calls the family gets "screening is not working".
 - **F6. Follow-up question while "Still checking" plays**: the follow-up must be spoken; otherwise the call waits for the 75 s deadline.
 - **F7. Route A saved-number loop**: call from a saved number and let it ring out; repeat while she is on another call. She should ring once and the caller should be offered a message. Note whether `ForwardedFrom` arrives.
-- **F8. Server down, route A**: after re-running "Set it up for me" in step 4 (the fallback now rings from the GuardLine number), call her real number from an unknown phone with the server stopped. Her phone should ring showing "GuardLine call"; if she doesn't answer, the caller hears that she can't take the call.
+- **F8. Server down, route A**: after pressing "Make sure calls reach Mom if GuardLine stops working" again in step 4 (the fallback now rings from the GuardLine number), call her real number from an unknown phone with the server stopped. Her phone should ring showing "GuardLine call"; if she doesn't answer, the caller hears that she can't take the call.
 - **F9. Deploy mid-call**: run `fly deploy` during the questions; her phone should ring at once.
 
 ## Results

@@ -23,7 +23,7 @@ It then creates the app and the volume `guardline_data` if they are missing, mak
 - a reminder that the server is running but not protecting anyone yet,
 - "Next: open the dashboard and follow the 9 setup steps."
 
-It never prints your Twilio token or OpenAI key, and it never edits the committed `fly.toml` (it uses a temporary copy with your app name). A lot of technical text scrolls past during the build; that is normal. Running it again is safe: it rebuilds and redeploys and leaves your secrets and password alone. To upgrade later it reminds you of the exact command (`APP_NAME=<app> npm run deploy:fly`). If you type a different name on a re-run it says it will make a NEW, empty server and waits for Enter; press Ctrl-C and run `fly apps list` if you meant to upgrade. Lost the admin password? Set a new one: `fly secrets set ADMIN_SECRET='at least 12 characters' --app <app>`.
+It never prints your Twilio token or OpenAI key, and it never edits the committed `fly.toml` (it uses a temporary copy with your app name). A lot of technical text scrolls past during the build; that is normal. Running it again is safe: it rebuilds and redeploys and leaves your secrets and password alone. If the first run stopped before it printed the password, set a new one with the command at the end of this paragraph. To upgrade later it reminds you of the exact command (`APP_NAME=<app> npm run deploy:fly`). If you type a different name on a re-run it says it will make a NEW, empty server and waits for Enter; press Ctrl-C and run `fly apps list` if you meant to upgrade. Lost the admin password? Set a new one: `fly secrets set ADMIN_SECRET='at least 12 characters' --app <app>`.
 
 ## 2. Deploy by hand
 
@@ -35,7 +35,7 @@ fly secrets set --stage \
   ADMIN_SECRET="$(openssl rand -base64 18)" \
   PUBLIC_BASE_URL=https://<your-app>.fly.dev \
   TWILIO_ACCOUNT_SID=AC... TWILIO_AUTH_TOKEN=... OPENAI_API_KEY=sk-...
-fly deploy
+fly deploy --ha=false   # one machine only; check: flag from memory of Fly docs
 curl https://<your-app>.fly.dev/health     # should answer {"status":"ok", ...}
 ```
 
@@ -52,7 +52,7 @@ The database upgrades itself on start (new columns are added, nothing is dropped
 ## 4. Backups
 
 - **Volume snapshots (Fly does these automatically).** List them: `fly volumes snapshots list <volume-id> --app <app>` (get the id from `fly volumes list --app <app>`). # uncertain: argument form; and how many days Fly keeps them, check Fly's current docs. Take one now: `fly volumes snapshots create <volume-id>` # uncertain: subcommand name.
-- **Download a backup.** In the dashboard, the admin sees a "Download a backup" button (it calls `GET /api/backup`, admin only). Save the file somewhere safe. It contains call transcripts and personal facts: treat it like a password.
+- **Download a backup.** In the dashboard, open Settings and press "Download a copy of all GuardLine data" (it calls `GET /api/backup`, admin only). Save the file somewhere safe. It contains call transcripts and personal facts: treat it like a password.
 
 Do one real download after setup, so you know it works.
 

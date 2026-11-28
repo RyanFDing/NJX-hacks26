@@ -80,7 +80,7 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
     // (QA-PASS-3 #8); otherwise the message is from an unknown number.
     const recent = db.prepare("SELECT caller_number FROM calls WHERE recipient_id = ? AND outcome IN ('forwarded', 'held', 'whitelisted') AND created_at >= ? ORDER BY created_at DESC LIMIT 2")
       .all(r.id, new Date(Date.now() - 3 * 60_000).toISOString()) as { caller_number: string }[];
-    from = recent.length === 1 ? recent[0].caller_number : 'unknown';
+    from = (recent.length === 1 && recent[0].caller_number) || 'unknown';
     log('missed', 'loop', 'She did not answer a call GuardLine put through; the caller was offered a voice message.');
     xml(res, blockWithVoicemail({
       line: LINES.notAvailable,

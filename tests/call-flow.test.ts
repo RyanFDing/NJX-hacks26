@@ -55,7 +55,7 @@ describe('CallFlow decisions', () => {
     const { deps, r, flow } = setup(async () => approve);
     opening(flow);
     await vi.waitFor(() => expect(deps.control.updateCall).toHaveBeenCalled());
-    expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ transcript: null, caller_name: null });
+    expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ transcript: null, caller_name: null, caller_number: '', risk_reasoning: null, confidence_score: null, red_flags: [] });
   });
 
   it('with "everything" visibility, the transcript and caller name are kept', async () => {

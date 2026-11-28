@@ -43,7 +43,7 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - A real phone test with a real person, step by step in `docs/REAL-CALL-TEST.md`, including: (1) does Twilio run the `<Dial>` after `<Connect>` when the server drops the stream (kill the server mid-call); (2) do the GA Realtime event names match; (3) does the fallback URL fire when the server is stopped.
 - Building the Docker image once (`docker build .`) and starting it on a fresh Fly volume: `docker-entrypoint.sh` uses `setpriv` (in Debian's util-linux) to drop from root to `node`; no Docker daemon was available here.
 - Running `npm run deploy:fly` once; flyctl flags marked `# check:` in `scripts/deploy-fly.sh` are from memory.
-- Re-running "Set it up for me" (setup step 4) for anyone set up before 2026-11-28 08:31 PST: the old automatic fallback rang her with the caller's own number, which her phone silences on route A (FAIL-OPEN-REVIEW B1). Then the real-call checks F1 to F9 in `docs/REAL-CALL-TEST.md`.
+- Pressing "Make sure calls reach Mom if GuardLine stops working" again (setup step 4) for anyone set up before 2026-11-28 08:31 PST: the old automatic fallback rang her with the caller's own number, which her phone silences on route A (FAIL-OPEN-REVIEW B1). Then the real-call checks F1 to F9 in `docs/REAL-CALL-TEST.md`.
 - Testing `setup/auto-fallback` on a real Twilio account (does Twilio accept the Studio flow definition; does the flow ring her when the server is stopped).
 - Team names for deck slide 1 (the placeholder was removed until you supply them), and whether the April build took a real call on stage (the deck no longer claims it).
 - Confirming the unverified prices in `docs/COSTS.md` and carrier codes in the setup guide against the linked pages.

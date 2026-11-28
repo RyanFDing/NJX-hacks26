@@ -48,7 +48,7 @@ interface Recipient {
 | GET | `/api/recipients` | admin: all; family: own | `Recipient[]` |
 | POST | `/api/recipients` | admin | `{ name, label, family_name, real_number, guardline_number, route?, carrier? }` → `201 Recipient`. Numbers may be typed in any US format; they are normalised. `409` if the GuardLine number is already used. |
 | GET | `/api/recipients/:rid` | both | `Recipient` |
-| PATCH | `/api/recipients/:rid` | admin (all fields); family (`visibility`, `alert_forwarded`, `retention_days`; anything else from a family session is 403) | any subset of the create fields plus `visibility` (`'concerns'` only: widening to `'all'` needs her key press via setup/call-her), `live: false` (pause), `alert_forwarded`, `retention_days`, `ntfy_server`, `ntfy_token` (send `""` to clear); admin may send `declined_at: null` to resume after she said no |
+| PATCH | `/api/recipients/:rid` | admin (all fields); family (`visibility` narrowing, `alert_forwarded`, `retention_days`; a family session gets 403 for `live`, `preset`, `weekly_summary` and for widening `visibility`; other admin-only fields it sends are ignored) | any subset of the create fields plus `visibility` (`'concerns'` only: widening to `'all'` needs her key press via setup/call-her), `live: false` (pause), `alert_forwarded`, `retention_days`, `ntfy_server`, `ntfy_token` (send `""` to clear); admin may send `declined_at: null` to resume after she said no |
 | DELETE | `/api/recipients/:rid` | admin | Removes the person and all their data, including voice messages in Twilio and the Twilio fallback flow. `200 { ok, recordings, recordings_pending, fallback_removed }` |
 | POST | `/api/recipients/:rid/delete-data` | both | Deletes all calls, voice messages (also in Twilio), saved numbers and facts for this person; keeps the settings. `200 { deleted: { calls, contacts, facts, recordings }, recordings_pending }` where `recordings_pending` counts voice messages Twilio did not delete yet (retried hourly). |
 | POST | `/api/recipients/:rid/family-code` | admin | Makes a new family code (shown once): `200 { code }`. Replaces any old one. |
@@ -123,6 +123,6 @@ interface Fact { id: string; fact: string; created_at: string; }
 
 All `/voice/*` routes check `X-Twilio-Signature` against `PUBLIC_BASE_URL + path` and return `403` otherwise.
 
-`POST /voice/incoming`, `/voice/whisper`, `/voice/consent`, `/voice/after-dial`, `/voice/voicemail`, `/voice/recording`, `/voice/status`. WebSocket `/media-stream` accepts a stream only with the one-time token the incoming-call TwiML put in its `<Parameter>`.
+`POST /voice/incoming`, `/voice/whisper`, `/voice/consent`, `/voice/setup-call`, `/voice/visibility`, `/voice/after-dial`, `/voice/voicemail`, `/voice/recording`, `/voice/status`. WebSocket `/media-stream` accepts a stream only with the one-time token the incoming-call TwiML put in its `<Parameter>`.
 
-`GET /health` → `{ status: "ok" }` (no auth, no data).
+`GET /health` → `{ status: "ok", version: "..." }` (no auth, no data); 503 `{ status: "database unavailable" }` if the database cannot be read.

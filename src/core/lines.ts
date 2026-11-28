@@ -62,7 +62,7 @@ export const SETUP_CALL = {
   visibility: (family: string): string[] => {
     const who = family.trim() || 'Your family';
     return [
-      `This is GuardLine. ${who} asks to see every call GuardLine checks, even the ordinary ones. That means who called and what was said on new calls. It also shows the numbers of calls from the last few weeks, and any messages callers left.`,
+      `This is GuardLine. ${who} asks to see every call GuardLine checks, even the ordinary ones. That means who called and what was said on new calls. It also shows which of your saved numbers called in the last few weeks, and any messages callers left.`,
       `If you would rather ${who} only sees stopped calls and warnings, press 2.`,
       `If you are happy for ${who} to see every call, press 1.`,
       `If you press nothing, ${who} only sees stopped calls and warnings. Press 3 to hear this again.`,

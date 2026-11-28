@@ -22,7 +22,7 @@ GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). Thi
 - **The model proposes, code decides.** A screening model reads the conversation. Deterministic rules decide: a call is only stopped when the model is near-certain *and* names a reason. A caller who says it's an emergency is always put through, with a warning to her.
 - **She gets the warning.** When GuardLine isn't sure, she hears before the call connects: "Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call {your name}."
 - **You see what was stopped.** A web dashboard shows stopped and cautioned calls with what was said and why, voice messages from stopped callers, and one tap to always let a number through. Push alerts (via the free ntfy app) contain no names, numbers or what was said.
-- **She says yes first.** Before her number goes live, GuardLine calls her (with you beside her) and asks; she presses 1 to turn it on or 2 to keep it off. By default you see only calls that were stopped or came with a caution; calls that went through cleanly keep no details. Delete her call history from GuardLine any time.
+- **She says yes first.** Before her number goes live, GuardLine calls her (with you beside her) and asks; she presses 1 to turn it on or 2 to keep it off. By default you see only calls that were stopped or came with a caution; calls that went through cleanly keep no details: not the number, not what was said. Calls from saved numbers keep only which saved number called. Delete her call history from GuardLine any time.
 - **Built to fail open.** Screening model slow (8 s) or down, voice model drops, our server crashes mid-call, Twilio refuses an instruction: her phone rings; each path has an automated test. If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is. (The server-down path has not yet been tested on a real phone line.)
 
 ## Protect someone
@@ -33,7 +33,8 @@ You need:
 
 1. A **Twilio** account (the phone company GuardLine runs on), upgraded from trial, with one US phone number for her. Twilio Console → Phone Numbers → Buy a number. Upgrading matters: on a trial account callers hear Twilio's trial message and GuardLine cannot ring her.
 2. An **OpenAI** API key (platform.openai.com → API keys) with a little credit.
-3. A **Fly.io** account (needs a card) to run the server. Install `flyctl`.
+3. A **Fly.io** account (needs a card) to run the server. Install `flyctl` and sign in once with `fly auth login`.
+4. On your computer: git and Node 22 or newer (nodejs.org). macOS or Linux; on Windows use WSL.
 
 Deploy with one command (it asks for the Twilio and OpenAI keys, creates everything on Fly.io, and prints the admin password; run it again later to update):
 
@@ -48,24 +49,26 @@ Or by hand ([docs/DEPLOY.md](docs/DEPLOY.md) has backups, restore and updating):
 git clone https://github.com/RyanFDing/NJX-hacks26 && cd NJX-hacks26 && git checkout finish
 # Pick an app name and put it in fly.toml (app = "..."), then:
 fly launch --no-deploy --copy-config
-fly volumes create guardline_data --size 1
+fly volumes create guardline_data --size 1 --region iad
 fly secrets set ADMIN_SECRET='a long password you will remember' \
   PUBLIC_BASE_URL=https://<your-app>.fly.dev \
   TWILIO_ACCOUNT_SID=AC... TWILIO_AUTH_TOKEN=... OPENAI_API_KEY=sk-...
-fly deploy
+fly deploy --ha=false   # exactly one machine
 ```
 
 Then open `https://<your-app>.fly.dev`, sign in with your `ADMIN_SECRET`, and follow the 9 setup steps:
 
 1. What it costs.
-2. Talk to her first (three sentences to say, and her choice of what you see).
-3. Who you are protecting: her first name, a word for alerts like "Mom", her real number, your first name.
-4. Her GuardLine number: one click points it at your server, and a second click sets up a Twilio-hosted backup that rings her if your server is ever down (or follow the shown manual steps). The dashboard warns until the backup is set.
-5. How calls reach GuardLine: carrier forwarding code for her carrier, the phone setting that silences unsaved numbers, and saving the GuardLine number in her contacts as "GuardLine call".
-6. Numbers that always ring through: the pharmacy, the doctor's office, her closest people, and hospital/emergency numbers.
-7. Alerts: install ntfy and subscribe to her (random) topic; send a test.
-8. With her beside you: GuardLine calls her phone and asks; she presses 1, and her number goes live. Then a test call to her real number from a phone she hasn't saved.
-9. Done: a printable card for her fridge with how to turn it off.
+2. Talk to them first (three sentences to say, and her choice of what you see).
+3. Who we are protecting: her first name, a word for alerts like "Mom", her real number, your first name.
+4. The GuardLine number: paste the Twilio number and press "Connect this number", then press "Make sure calls reach Mom if GuardLine stops working" to set up a Twilio-hosted backup that rings her if your server is ever down (or follow the shown manual steps). The dashboard warns until the backup is set.
+5. How calls reach GuardLine: the forwarding code for her carrier, then on her phone: first save the GuardLine number in her contacts as "GuardLine call", then turn on the setting that silences unsaved numbers.
+6. People who always get through: the pharmacy, the doctor's office, her closest people, and hospital/emergency numbers.
+7. Alerts: install ntfy, subscribe to her (random) topic and send a test; choose how strict GuardLine is.
+8. Ask Mom and turn it on: with her beside you, press "Call Mom now"; GuardLine rings her and asks; she presses 1 and her number goes live. Then a test call to her real number from a phone she hasn't saved.
+9. Setup finished: a printable card for her fridge with how to turn it off.
+
+After deploying, open Settings and look at "Server check": it says in plain words whether the web address, Twilio and OpenAI are set up right.
 
 One install can protect several people (a family or a friend group). Give each family a **family code** (Settings) so they see only their own person.
 
@@ -116,6 +119,7 @@ npm ci
 npm test              # vitest, no network, no model calls
 npm run typecheck
 npm run build:site    # builds the demo into site/ (core compiled with tsc)
+npm i --no-save playwright && npx playwright install chromium   # once, for the two browser checks
 npm run check:site    # headless check of the demo at phone width
 node scripts/check-dashboard.mjs   # headless check of the dashboard against fixtures
 cp .env.example .env  # fill in, then:

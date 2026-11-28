@@ -162,7 +162,8 @@ say "Saving settings (they are not shown) ..."
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 say "Building and deploying. A lot of technical text will scroll past; that is normal. This takes a few minutes (not yet timed)."
 # check: --config path outside the repo, --dockerfile absolute path, --build-arg
-"$FLY" deploy --app "$APP_NAME" --config "$FLY_TOML" --dockerfile "$ROOT/Dockerfile" --build-arg "GIT_SHA=${GIT_SHA}" "$ROOT"
+# --ha=false: exactly one machine (SQLite has one writer). check: flag from memory of Fly docs.
+"$FLY" deploy --ha=false --app "$APP_NAME" --config "$FLY_TOML" --dockerfile "$ROOT/Dockerfile" --build-arg "GIT_SHA=${GIT_SHA}" "$ROOT"
 
 # 7. wait for /health -----------------------------------------------------------------------------
 say "Waiting for the server to start (up to two minutes) ..."
@@ -187,7 +188,9 @@ if [ "$FIRST_RUN" = 1 ]; then
   say "                  If you lose it, you can make a new one with:"
   say "                    fly secrets set ADMIN_SECRET='at least 12 characters' --app ${APP_NAME}"
 else
-  say "Admin password:   unchanged (this was an upgrade)."
+  say "Admin password:   unchanged (kept from the first run)."
+  say "                  If this is your first successful deploy and you never saw the password, make a new one:"
+  say "                    fly secrets set ADMIN_SECRET='at least 12 characters' --app ${APP_NAME}"
 fi
 say ""
 say "Next: open the dashboard on your phone or computer and follow the 9 setup steps."
