@@ -54,7 +54,7 @@ a { color: var(--brand); }
 [hidden] { display: none !important; }
 
 /* Header: its edges line up with the 760px content column */
-.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s4); padding: var(--s2) max(var(--s4), calc((100% - 760px) / 2 + var(--s4))); border-bottom: 1px solid var(--line); background: var(--surface); }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s4); padding: var(--s2) max(var(--s4), calc((100% - 1040px) / 2 + var(--s4))); border-bottom: 1px solid var(--line); background: var(--surface); }
 .brand { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 700; font-size: var(--t-head); color: var(--text); text-decoration: none; min-height: 48px; }
 .brand svg { color: var(--brand); }
 .top nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); }
@@ -139,7 +139,7 @@ a.logmain:hover { background: var(--note-bg); }
 .verdict p { margin: var(--s1) 0 0; }
 .verdict.o-blocked { border-color: var(--stop-fg); } .verdict.o-held { border-color: var(--warn-fg); } .verdict.o-forwarded, .verdict.o-whitelisted { border-color: var(--ok-fg); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); padding: 0; margin: var(--s1) 0 0; list-style: none; }
-.chips li { padding: var(--s1) var(--s3); border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-fg); font-size: var(--t-cap); font-weight: 600; }
+.chips li { padding: var(--s1) var(--s3); border-radius: var(--r-sm); background: var(--note-bg); color: var(--text); border: 1px solid var(--line); font-size: var(--t-cap); font-weight: 600; }
 
 dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s4); margin: 0; }
 dl.facts dt { font-weight: 600; color: var(--muted); }
@@ -231,3 +231,8 @@ details > summary { min-height: 44px; box-sizing: border-box; padding-block: 10p
 .top nav .linkbtn { text-decoration: none; min-height: 48px; padding: 0 var(--s1); }
 ol.codes { margin: var(--s1) 0; padding-left: var(--s5); }
 ol.codes li { margin: 4px 0; }
+
+/* POLISH-REVIEW MAJOR 4: the dashboard header matches the public site */
+.top nav a, .top nav .linkbtn { color: var(--text); }
+.top nav a[aria-current="page"] { color: var(--brand); }
+.linkbtn.quiet { font-size: var(--t-cap); min-height: 44px; padding: 0; }

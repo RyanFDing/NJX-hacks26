@@ -475,9 +475,10 @@ function summaryBlock(s, rec) {
   return h('p', { class: 'summary' }, `This week: ${w.checked || 0} checked, ${w.stopped || 0} stopped, ${w.caution || 0} put through with a caution, ${w.put_through || 0} put through, ${w.hung_up || 0} hung up${w.not_checked ? `, ${w.not_checked} not checked` : ''}.${last}`);
 }
 
-function trustButton(rid, call, label = 'Always let this number through', withHint = true) {
+function trustButton(rid, call, label = 'Always let this number through', withHint = true, quiet = false) {
   if (!isAdmin()) return null; // saved numbers skip screening: only the admin adds them (relay review 1100 M2)
-  const b = h('button', { type: 'button', class: 'btn small', 'aria-label': `${label}: ${callerText(call)}` }, label);
+  // In lists it is a text button, so rows are not a wall of buttons (POLISH-REVIEW MAJOR 5).
+  const b = h('button', { type: 'button', class: quiet ? 'linkbtn quiet' : 'btn small', 'aria-label': `${label}: ${callerText(call)}` }, label);
   const msg = h('span', { class: 'small', role: 'status', tabindex: '-1' });
   const hint = h('p', { class: 'hint', style: 'margin:0' }, 'Callers can fake a number, so use this only for someone you know.');
   hint.hidden = !withHint;
@@ -545,7 +546,7 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
     if (c.outcome === 'missed') t2.push(h('span', {}, `GuardLine had already put this call through. ${L} did not pick up, so the caller was offered a voice message.`));
   }
   const inner = [outcomeIcon(c.outcome), h('div', { class: 't1' }, t1, st && h('span', { class: 'visually-hidden' }, '. '), st && h('span', { class: 'sure' }, st)), h('time', { datetime: c.created_at }, shortTime(c.created_at)), h('div', { class: 't2' }, ...t2)];
-  const acts = [withPlayer && c.has_voicemail && voicemailPlayer(rid, c), withTrust && kept && c.outcome !== 'missed' && trustButton(rid, c, undefined, false)].filter((x) => x);
+  const acts = [withPlayer && c.has_voicemail && voicemailPlayer(rid, c), withTrust && kept && c.outcome !== 'missed' && trustButton(rid, c, undefined, false, true)].filter((x) => x);
   if (!kept) return h('li', { class: 'logrow plain' }, h('div', { class: 'logmain' }, ...inner));
   return h('li', { class: 'logrow' }, h('a', { class: 'logmain', href }, ...inner), acts.length > 0 && h('div', { class: 'logactions' }, ...acts));
 }
@@ -585,6 +586,7 @@ async function viewHome(rid) {
     const reaching = rec.route !== 'A' || !!rec.reached_at || calls.length > 0;
     const allQuiet = svcOk && rec.live_at && !rec.declined_at && reaching && !issues.length && !recent.length;
     body.replaceChildren(...[
+      summaryBlock(summary, rec),
       rec.live_at && !rec.declined_at && !reaching && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `Calls don't reach GuardLine yet.`), ` Still to do: set up ${L}'s phone and make a test call.`), isAdmin() ? h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8')) : h('p', { class: 'small' }, 'Ask the person who set up GuardLine to finish step 8.')),
       allQuiet && h('div', { class: 'notice ok' }, h('p', {}, h('strong', {}, `GuardLine is on for ${L}.`), ` Nothing to do. You'll get an alert on your phone if a call needs you${rec.weekly_summary !== false ? ', and a count of the week\'s calls once a week' : ''}.`)),
       rec.declined_at && declinedNotice(rec, () => render(), { withAsk: false }),
@@ -596,20 +598,17 @@ async function viewHome(rid) {
         recent.map((c) => h('div', {},
           h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : 'Unknown number'}, ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `GuardLine had a problem, so it rang ${L} without a check.` : `${L} heard a warning on the call.`}`),
           h('p', { class: 'small' }, c.decision_source === 'direct' ? `Most calls are fine. Check on ${L} if you don't know the number.` : `If you call, ask how ${L} is first.`),
-          h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`)),
-          h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said')),
-          trustButton(rid, c, undefined, false)))),
+          h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`), h('a', { class: 'btn', href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))))),
       !rec.declined_at && h('h2', {}, 'Voice messages'),
       !rec.declined_at && (vms.length ? callList(rid, vms, { withTrust: true, withPlayer: true }) : h('p', { class: 'muted' }, 'No voice messages.')),
       !rec.declined_at && h('h2', {}, 'Callers who hung up'),
       !rec.declined_at && (hung.length ? callList(rid, hung, { withTrust: true }) : h('p', { class: 'muted' }, 'No one hung up on GuardLine recently.')),
       issues.length > 0 && h('details', { class: 'notice' }, h('summary', {}, `${issues.length} setup ${issues.length === 1 ? 'step is' : 'steps are'} not finished`), ...issues),
+      h('h2', {}, 'All calls'),
       rec.consent_at && h('p', { class: 'small muted' }, consentLine(rec)),
-      summaryBlock(summary, rec),
       !rec.declined_at && h('p', { class: 'small muted' }, rec.visibility === 'all'
         ? `${L} chose: you see every screened call.`
         : `${rec.consent_at ? `${L} chose` : `Until ${L} chooses`}: you see the details of stopped calls and calls put through with a caution. Other calls are listed without details.`),
-      h('h2', {}, 'All calls'),
       calls.length ? callLog(rid, calls, trustClean) : h('p', { class: 'muted' }, 'No calls yet.')].filter((x) => x));
   };
   const sig = () => JSON.stringify(data);
@@ -795,7 +794,7 @@ function factsPanel(rid) {
 async function viewFacts(rid) {
   const p = factsPanel(rid);
   await p.refresh();
-  page('A secret question', p.el);
+  page('Secret question', p.el);
 }
 
 // ---------- strictness presets ----------
@@ -1016,7 +1015,14 @@ async function viewSettings(rid) {
         h('p', {}, `Turn off forwarding and the unknown-caller setting on ${L}'s phone first. Otherwise calls from numbers ${L} has not saved will not ring.`),
         h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: `#/p/${e}/setup/9` }, 'How to pause GuardLine'), rm)));
   }
-  if (kids.length > 7) { const rest = kids.splice(7); kids.push(h('details', { class: 'card advanced' }, h('summary', {}, 'Advanced: server check, copy of your data, family access, remove'), ...rest)); }
+  // Everything from the server check on goes in the Advanced box, so its label matches what is
+  // inside (POLISH-REVIEW MAJOR 7).
+  const cut = kids.findIndex((k) => k && k.getAttribute && ['srv-h', 'adm-h'].includes(k.getAttribute('aria-labelledby')));
+  if (cut > -1) {
+    const rest = kids.splice(cut);
+    const label = rest.some((k) => k.getAttribute('aria-labelledby') === 'srv-h') ? 'Advanced: server check, copy of your data, family access, remove' : 'Advanced: family access, remove';
+    kids.push(h('details', { class: 'card advanced' }, h('summary', {}, label), ...rest));
+  }
   page('Settings', ...kids);
 }
 
@@ -1075,7 +1081,7 @@ async function viewCard(rid) {
 
 // ---------- setup wizard ----------
 const wiz = { rid: null, draft: { name: '', label: '', real_number: '', family_name: '', family_phone: '', guardline_number: '' }, visibility: 'concerns', route: 'A', carrier: '', stepStart: {}, testSeen: {}, alertsFailed: {} };
-const STEP_TITLES = ['What it costs', 'Talk to them first', 'Who GuardLine answers for', 'The GuardLine number', 'How calls reach GuardLine', 'People who always get through', 'Alerts', 'Test call', 'Setup finished'];
+const STEP_TITLES = ['What it costs', 'Talk to them first', 'Who GuardLine answers for', 'The GuardLine number', 'How calls reach GuardLine', 'Saved numbers', 'Alerts', 'Test call', 'Setup finished'];
 const storeGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const storeSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* ignore */ } };
 const WL = () => wiz.draft.label || 'your parent';

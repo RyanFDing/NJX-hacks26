@@ -69,7 +69,7 @@
               <a class="btn primary" href="#play/grandchild-bail">Hear a scam call get stopped</a>
               <a class="btn" href="dashboard/#/p/r1">See the family dashboard</a>
             </div>
-            <p class="caption">Free demo with fictional calls. Nothing to install on her phone.</p>
+            <p class="caption">Nothing to install on her phone.</p>
           </div>
           <div class="hero-visual" aria-hidden="true">
             <div class="device" id="hero-preview"></div>
@@ -135,7 +135,7 @@
           <div class="link-cards audience" aria-label="Who is this for">
             <a class="link-card" href="#setup"><strong>For families</strong><span>What setup takes, what it costs, and how to ask.</span></a>
             <a class="link-card" href="#parent"><strong>For the person whose phone it is</strong><span>Your phone, your choice: what GuardLine does, what your family sees, and how to say no.</span></a>
-            <a class="link-card" href="#stopped"><strong>If GuardLine answered your call</strong><span>What happened, and how to reach her.</span></a>
+            <a class="link-card" href="#stopped"><strong>If GuardLine stopped your call</strong><span>What happened, and how to reach her.</span></a>
           </div>
         </div>
       </section>
@@ -144,7 +144,7 @@
     <!-- SAMPLE CALLS -->
     <section id="view-calls" class="view app" aria-labelledby="calls-title" hidden>
       <h1 id="calls-title" class="h-title">Margaret's calls <span class="tag sample">Sample</span></h1>
-      <p class="caption">Margaret is fictional. Scripted callers and pre-written model answers, decided by GuardLine's real rules.</p>
+      <p class="caption">Margaret is fictional. Scripted callers and pre-written AI answers, decided by GuardLine's real rules.</p>
       <div class="stats" id="stats"></div>
       <div id="call-list"></div>
     </section>
@@ -159,12 +159,12 @@
     <section id="view-try" class="view app" aria-labelledby="try-title" hidden>
       <h1 id="try-title" class="h-title">Be the caller</h1>
       <p class="lead-sm">You are calling Margaret's protected line. Pick a call to watch, or <a href="#own-title">type your own</a>.</p>
-      <p class="caption">Scripted sample runs: the caller's lines and the model's answers are pre-written. The rules that turn the model's answer into what happens are GuardLine's real ones.</p>
+      <p class="caption">Scripted calls: the caller's lines and the AI's answers are written in advance. What happens next is decided by GuardLine's real rules.</p>
       <div id="scenario-groups"></div>
 
       <div class="card own">
         <h2 id="own-title" class="heading">Type your own</h2>
-        <p>With no model, GuardLine's real rules can only put your call through or put it through with a caution: keyword checks alone never stop a call. In the real product a model makes the call.</p>
+        <p>Without an AI key, GuardLine's real rules can only put your call through or add a caution. Warning signs alone never stop a call. In the real product, an AI decides too.</p>
         <details class="advanced">
           <summary>Advanced: use the real screener with your own OpenAI key</summary>
           <fieldset class="judge-choice">
@@ -215,8 +215,8 @@
         <li><h2 class="heading">A stranger calls</h2><p>She gives out the GuardLine number, or her phone forwards calls she doesn't answer to it. Nothing is installed on her phone.</p></li>
         <li><h2 class="heading">Saved numbers ring straight through</h2><p>Numbers she has saved, such as family and her doctor, ring straight through. Everyone else is asked who they are, so save the numbers that matter.</p></li>
         <li><h2 class="heading">Everyone else hears a short greeting</h2><p><q id="disclosure-line"></q> Then three short questions: who they are calling for, their name, and what it is about.</p></li>
-        <li><h2 class="heading">A second model reads the conversation</h2><p>It looks for the signs of a scam, such as requests for money, codes or secrecy.</p></li>
-        <li><h2 class="heading">Code, not the model, decides</h2><p>A call is only stopped when the model is near-certain and names a reason. A caller who says it's an emergency is always put through, with a warning to her.</p></li>
+        <li><h2 class="heading">A separate AI reads the conversation</h2><p>It looks for the signs of a scam, such as requests for money, codes or secrecy.</p></li>
+        <li><h2 class="heading">Fixed rules make the final call</h2><p>A call is only stopped when the AI is near-certain and names a reason. A caller who says it's an emergency is always put through, with a warning to her.</p></li>
         <li><h2 class="heading">When GuardLine is unsure, the call still rings</h2><p>Before it connects, she hears: <q id="whisper-line"></q></p></li>
         <li><h2 class="heading">You get an alert</h2><p>Right away for calls put through with a caution, with no caller name or number in it. The details are on your dashboard. A stopped caller can leave a message for you to play.</p></li>
       </ol>
@@ -347,7 +347,7 @@
     <div class="wrap foot-grid">
       <div class="foot-brand">
         <p class="brand-sm">GuardLine</p>
-        <p class="caption">GuardLine won first place at the NJX × 1435 Capital hackathon in April 2026. This is a free demo with fictional calls. This version has not yet answered a real phone call.</p>
+        <p class="caption">GuardLine won first place at the NJX × 1435 Capital hackathon in April 2026. This version has not yet answered a real phone call.</p>
       </div>
       <nav aria-label="Footer" class="foot-links">
         <a href="#how">How it works</a>
@@ -358,7 +358,7 @@
         <a href="https://github.com/RyanFDing/NJX-hacks26/tree/finish">Source code</a>
       </nav>
     </div>
-    <div class="wrap"><p class="caption foot-note">Demo with fictional sample data. Your key, if you enter one, never leaves this tab except to go to OpenAI (api.openai.com).</p></div>
+    <div class="wrap"><p class="caption foot-note">If you enter an OpenAI key, it never leaves this tab except to go to OpenAI (api.openai.com).</p></div>
   </footer>
   <script type="module" src="app.js"></script>
 </body>

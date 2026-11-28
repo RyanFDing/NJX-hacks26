@@ -79,13 +79,13 @@ export function scriptedJudge(scenario: Scenario): Judge {
 export const offlineJudge: Judge = async ({ ruleHits, round, transcript }) => {
   const labels = ruleHits.map(h => h.label);
   if (ruleHits.length > 0) {
-    return { action: 'hold_for_review', confidence: 0.4, reasoning: `Offline keyword rules: the caller ${labels.join(', ')}. With no model to judge, GuardLine puts the call through with a caution.`, red_flags: labels, iteration: round };
+    return { action: 'hold_for_review', confidence: 0.4, reasoning: `Keyword check only: the caller ${labels.join(', ')}. With no AI to judge, GuardLine puts the call through with a caution.`, red_flags: labels, iteration: round };
   }
   const said = transcript.filter(e => e.role === 'caller').map(e => e.text).join(' ').trim();
   if (said.split(/\s+/).length < 4) {
-    return { action: 'hold_for_review', confidence: 0.5, reasoning: 'Offline keyword rules: the caller said very little.', red_flags: [], iteration: round };
+    return { action: 'hold_for_review', confidence: 0.5, reasoning: 'Keyword check only: the caller said very little.', red_flags: [], iteration: round };
   }
-  return { action: 'approve', confidence: 0.86, reasoning: 'Offline keyword rules: no warning signs in what the caller said.', red_flags: [], iteration: round };
+  return { action: 'approve', confidence: 0.86, reasoning: 'Keyword check only: no warning signs in what the caller said.', red_flags: [], iteration: round };
 };
 
 export async function simulateCall(scenario: Scenario, judge: Judge): Promise<SimResult> {

@@ -184,7 +184,7 @@ ok(t.includes("No details kept (Mom's choice).") && t.includes('Rang straight th
 ok((await page.locator('.logrow.plain a, .logrow.plain button').count()) === 0 && (await page.locator('.logrow.plain').count()) === 4, 'redacted rows have no actions');
 ok((await page.locator('.daygroup h3').count()) >= 2 && (await page.locator('.logmain .oicon svg').count()) >= 8, 'call log has day headers and an icon on every row');
 ok(await page.evaluate(() => { const r = document.querySelector('a.logmain'); const k = [...r.children].map((c) => c.getBoundingClientRect()); return getComputedStyle(r).display === 'grid' && k.every((b) => b.right <= r.getBoundingClientRect().right + 1); }), 'log row grid keeps the time inside the row');
-ok(t.indexOf('A call came through with a caution') < t.indexOf('Voice messages') && t.indexOf('Voice messages') < t.indexOf('Callers who hung up') && t.indexOf('Callers who hung up') < t.indexOf('This week:'), 'home order: caution, voice messages, hung up, summary');
+ok(t.indexOf('This week:') < t.indexOf('A call came through with a caution') && t.indexOf('A call came through with a caution') < t.indexOf('Voice messages') && t.indexOf('Voice messages') < t.indexOf('Callers who hung up'), 'home order: week summary first, then caution, voice messages, hung up (POLISH-REVIEW MAJOR 5)');
 ok((await page.locator('a[href="tel:+15555550101"]').count()) >= 1 && !/Call Mom now/.test(t) && !/may still be on the phone/.test(t), 'Call Mom is a tel: link, no urgency wording');
 await page.click('summary:has-text("not finished")');
 ok((await page.locator('details').innerText()).includes("Not finished: if GuardLine's server is down, calls will not reach Mom"), 'home setup notice wording');

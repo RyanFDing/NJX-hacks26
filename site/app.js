@@ -10,9 +10,9 @@ const RECIPIENT = 'Margaret';
 const FAMILY = 'Dana';
 const OUTCOME = {
   blocked: { label: 'Stopped', verdict: 'Stopped', icon: 'shield-x', say: 'The call did not ring. The caller was asked to leave a message for her family.' },
-  held: { label: 'Caution', verdict: 'Put through with a caution', icon: 'triangle', say: 'Margaret heard a caution first, and her family got an alert.' },
+  held: { label: 'Put through with a caution', verdict: 'Put through with a caution', icon: 'triangle', say: 'Margaret heard a caution first, and her family got an alert.' },
   forwarded: { label: 'Put through', verdict: 'Put through', icon: 'check', say: 'The call rang through to Margaret.' },
-  whitelisted: { label: 'Saved', verdict: 'Saved number', icon: 'bookmark', say: 'Saved number, rang straight through.' },
+  whitelisted: { label: 'Saved number', verdict: 'Saved number', icon: 'bookmark', say: 'Saved number, rang straight through.' },
   hung_up: { label: 'Caller hung up', verdict: 'Caller hung up', icon: 'phone-off', say: 'The caller left before a decision.' },
 };
 const ACTION_WORD = { block: 'Stop', warn: 'Put through with a caution', forward: 'Put through', ask: 'Ask one more question' };
@@ -101,26 +101,29 @@ function bubbleHtml(you, e) {
   const speaker = e.role === 'caller' ? (you ? 'You (caller)' : 'Caller') : 'GuardLine';
   // In "Type your own", show only that a rule matched, not which words, so the demo is not a
   // tool for tuning a scam script (PSYCH-REVIEW-5 minor 7).
-  const what = you ? `${hits.length} keyword check${hits.length === 1 ? '' : 's'} matched` : `Matched a rule: ${esc(hits.map(h => h.label).join(', '))}`;
+  const what = you ? `${hits.length} warning sign${hits.length === 1 ? '' : 's'} heard` : `Warning sign: ${esc(hits.map(h => h.label).join(', '))}`;
   const mark = hits.length ? `<span class="match">${icon('triangle', 16)}${what}</span>` : '';
   return `<div class="bubble ${e.role}${hits.length ? ' matched' : ''}"><span class="speaker">${speaker}</span>${esc(e.text)}${mark}</div>`;
 }
 
 /** The decision card: what GuardLine decided after one screening round, and the checks behind it. */
-function decisionHtml(round, { offline = false, typed = false } = {}) {
+function decisionHtml(round, { offline = false, typed = false, compact = false } = {}) {
   const g = round.gated;
   const d = round.decision;
   const emergency = g.source === 'emergency_claim';
   const failed = g.source === 'error' || g.source === 'timeout';
   const outcome = ACTION_OUTCOME[g.action];
-  const head = `${ACTION_WORD[g.action]}${emergency ? ' · emergency' : failed ? ' · screener did not answer' : ` · ${sure(d)}`}`;
+  const head = `${ACTION_WORD[g.action]}${emergency ? ' (emergency)' : failed ? ' (the AI did not answer)' : ` (${sure(d)})`}`;
   const model = emergency ? 'not asked (decided at once)' : failed ? 'did not answer' : `${MODEL_WORD[d.action]} (${sure(d)})`;
   const n = round.ruleHits.length;
+  const headLine = `<p class="decision-head">${icon('shield', 20)}<span>GuardLine decided: <b>${esc(head)}</b></span></p>`;
+  // The landing page shows only the verdict line, not the table (POLISH-REVIEW MAJOR 2).
+  if (compact) return `<div class="decision${outcome ? ` o-${outcome}` : ''}">${headLine}</div>`;
   return `<div class="decision${outcome ? ` o-${outcome}` : ''}">
-    <p class="decision-head">${icon('shield', 20)}<span>GuardLine decided: <b>${esc(head)}</b></span></p>
+    ${headLine}
     <dl>
-      <div><dt>${offline ? 'Keyword rules (no model)' : 'Model'}</dt><dd>${esc(model)}</dd></div>
-      <div><dt>Keyword checks</dt><dd>${n} found</dd></div>
+      <div><dt>${offline ? 'Keyword check only (no AI)' : 'AI check'}</dt><dd>${esc(model)}</dd></div>
+      <div><dt>Warning signs heard</dt><dd>${n}</dd></div>
       ${typed ? '' : `<div><dt>Emergency mentioned</dt><dd>${emergency ? 'yes' : 'no'}</dd></div>`}
       ${g.gate && !emergency ? `<div><dt>Rule applied</dt><dd>${esc(g.gate)}</dd></div>` : ''}
     </dl>
@@ -142,8 +145,8 @@ function renderLanding() {
     const shown = t.slice(lastAsk, lastAsk + 2);
     const finalRound = bail.result.rounds[bail.result.rounds.length - 1];
     $('#hero-preview').innerHTML = `
-      <div class="device-head"><strong>Calling Margaret</strong><span class="tag sample">Sample call</span></div>
-      <div class="phone live">${transcriptHtml(shown)}${decisionHtml(finalRound)}${bubbleHtml(false, t[t.length - 1])}</div>`;
+      <div class="device-head"><strong>Calling Margaret</strong></div>
+      <div class="phone live">${transcriptHtml(shown)}${decisionHtml(finalRound, { compact: true })}${bubbleHtml(false, t[t.length - 1])}</div>`;
   }
   $('#panel-caller').innerHTML = [LINES.disclosure, LINES.askWho, LINES.askName, LINES.askReason]
     .map(text => bubbleHtml(false, { role: 'receptionist', text })).join('');
@@ -188,8 +191,8 @@ function renderCallDetail(id) {
   document.title = `${O.verdict}: sample call, ${when} · GuardLine`;
   const number = c.trusted ? c.number : c.scenario.callerNumber;
   const numberRow = `<div><dt>Number</dt><dd><span class="num">${esc(fmtNumber(number))}</span> <span class="caption">(fictional)</span></dd></div>`;
-  const trust = `<div class="action"><button class="btn small" type="button" aria-disabled="true" aria-describedby="sample-actions">Always let this number through</button></div>`;
-  const sampleNote = `<p class="caption sample-note" id="sample-actions">Sample: these buttons work in the <a href="dashboard/">family dashboard</a>. Here they do nothing.</p>`;
+  // No dead buttons: say what the family dashboard offers here, and link to it (POLISH-REVIEW MAJOR 6).
+  const trust = `<p class="caption">In the family dashboard you can let a number like this always ring through. <a href="dashboard/#/p/r1">Open the sample dashboard</a>.</p>`;
 
   if (c.trusted) {
     $('#call-detail').innerHTML = `
@@ -231,10 +234,9 @@ function renderCallDetail(id) {
       <div><dt>Said it was about</dt><dd>${esc(reasonOf(c))}</dd></div>
     </dl>
     <div class="actions">
-      ${isHeld ? `<div class="action"><button class="btn small" type="button" aria-disabled="true" aria-describedby="call-mom-hint sample-actions">${icon('phone', 20)}Call Mom</button><p class="caption" id="call-mom-hint">Ask how she is first.</p></div>` : ''}
+      ${isHeld ? `<p class="caption">On a call like this the family dashboard shows a “Call Mom” button, with the hint: Ask how she is first.</p>` : ''}
       ${trust}
     </div>
-    ${sampleNote}
     <h2 class="heading" style="margin:32px 0 4px">What was said</h2>
     <p class="caption">After the opening line: “${esc(LINES.disclosure)}”</p>
     <div class="phone">${transcriptHtml(r.transcript)}</div>`;
@@ -307,7 +309,7 @@ async function playScenario(id) {
   const token = ++playToken;
   synth?.cancel();
   $('#player-title').textContent = s.title;
-  $('#player-label').textContent = `Scripted sample run: caller lines and model answers are pre-written; the decision rules are the real ones.${speakOn() ? '' : ' Playing as text. Tick Read it aloud to hear it.'}`;
+  $('#player-label').textContent = `Scripted call: the lines and the AI's answers are written in advance; the rules are the real ones.${speakOn() ? '' : ' Playing as text. Tick Read it aloud to hear it.'}`;
   $('#player-log').innerHTML = '';
   $('#player-log').classList.add('live');
   $('#player-result').innerHTML = '';
@@ -403,8 +405,8 @@ function renderOwnStart() {
   $('#reply-form').querySelector('button').disabled = false;
   $('#player-title').textContent = 'Your call to Margaret';
   $('#player-label').textContent = own.mode === 'live'
-    ? 'Live: your replies are judged by the real screener prompt using your key. The decision rules are the real ones.'
-    : 'No model: keyword rules only, so the worst outcome is a caution. The decision rules are the real ones; in the product a model judges.';
+    ? 'Live: your replies are judged by the real AI screening prompt using your key. The rules that decide are the real ones.'
+    : 'No AI: keyword check only, so the most that can happen is a caution. The rules are GuardLine\'s real ones.';
   $('#player-log').innerHTML = '';
   $('#player-log').classList.add('live');
   $('#player-result').innerHTML = '';

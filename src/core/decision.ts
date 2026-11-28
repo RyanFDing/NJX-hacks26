@@ -24,9 +24,9 @@ export type FinalAction = 'forward' | 'warn' | 'block' | 'ask';
  */
 export type Preset = 'clear' | 'warn_more' | 'never_stop';
 export const PRESETS: { id: Preset; name: string; meaning: string }[] = [
-  { id: 'clear', name: 'Stop only clear scams (recommended)', meaning: 'Stops a call only when it is near-certain and there is a named reason. Doubtful calls ring through with a warning.' },
-  { id: 'warn_more', name: 'Warn on more calls', meaning: 'Same stops, but any warning sign, or any doubt, means a warning before the call rings.' },
-  { id: 'never_stop', name: "Never stop a call, only ask who's calling", meaning: 'Every call rings through. Doubtful calls come with a warning.' },
+  { id: 'clear', name: 'Stop only clear scams (recommended)', meaning: 'Stops a call only when it is near-certain and there is a named reason. Doubtful calls ring through with a caution.' },
+  { id: 'warn_more', name: 'Warn on more calls', meaning: 'Same stops, but any warning sign, or any doubt, means a caution before the call rings.' },
+  { id: 'never_stop', name: "Never stop a call, only ask who's calling", meaning: 'Every call rings through. Doubtful calls come with a caution.' },
 ];
 const WARN_MORE_APPROVE_MIN = 0.85;
 

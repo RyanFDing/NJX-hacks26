@@ -44,9 +44,9 @@
   };
   var PRESETS = [
     // Same words as src/core/decision.ts PRESETS (GET /api/presets).
-    { id: 'clear', name: 'Stop only clear scams (recommended)', meaning: 'Stops a call only when it is near-certain and there is a named reason. Doubtful calls ring through with a warning.' },
-    { id: 'warn_more', name: 'Warn on more calls', meaning: 'Same stops, but any warning sign, or any doubt, means a warning before the call rings.' },
-    { id: 'never_stop', name: "Never stop a call, only ask who's calling", meaning: 'Every call rings through. Doubtful calls come with a warning.' }];
+    { id: 'clear', name: 'Stop only clear scams (recommended)', meaning: 'Stops a call only when it is near-certain and there is a named reason. Doubtful calls ring through with a caution.' },
+    { id: 'warn_more', name: 'Warn on more calls', meaning: 'Same stops, but any warning sign, or any doubt, means a caution before the call rings.' },
+    { id: 'never_stop', name: "Never stop a call, only ask who's calling", meaning: 'Every call rings through. Doubtful calls come with a caution.' }];
   // Same codes as src/forwarding-codes.ts (GET /api/forwarding-codes).
   var CODES = { verizon: { on: '*71{n}', off: '*73', note: 'If *71 does not work, Verizon says to call customer service. Verizon home phone uses different codes.', source: 'https://www.verizon.com/support/how-to-use-call-forwarding', verified: false },
     att: { on: '*61*{n}#  and  *67*{n}#  and  *62*{n}#', off: '#61#  and  #67#  and  #62#', note: 'The no-answer, busy and unreachable codes are the standard GSM codes and were not found on an AT&T page: test them.', source: 'https://www.att.com/device-support/article/wireless/KM1504443/ATT/sms:', verified: false },

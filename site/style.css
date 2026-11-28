@@ -431,3 +431,6 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .parent-list li { margin: 10px 0; }
 .link-cards.audience { margin-top: var(--s5); }
 @media (min-width: 840px) { .link-cards.audience { grid-template-columns: 1fr 1fr 1fr; } }
+
+/* POLISH-REVIEW minor 9: no one-word last lines in big headings */
+.display, .title, .h-title { text-wrap: balance; }

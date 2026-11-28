@@ -128,7 +128,7 @@ await page.waitForSelector('#call-list .row');
     await page.waitForSelector('#call-detail .verdict');
     const d = await page.evaluate(() => {
       const v = document.querySelector('#call-detail');
-      return { first: v.firstElementChild?.className || '', text: v.innerText, transcript: v.querySelectorAll('.bubble').length, callMom: [...v.querySelectorAll('button')].some(b => /Call Mom/.test(b.textContent)) };
+      return { first: v.firstElementChild?.className || '', text: v.innerText, transcript: v.querySelectorAll('.bubble').length, callMom: /Call Mom/.test(v.innerText) };
     });
     if (!/verdict/.test(d.first)) fail(`${href}: verdict block is not first`);
     // A clean call keeps no number at all (her default), so there is nothing to mark.
@@ -148,8 +148,8 @@ await page.click('#skip-play').catch(() => {});
 await page.waitForSelector('#player-result .result', { timeout: 20000 });
 {
   const dec = await page.$$eval('#player-log .decision', els => els.map(e => e.innerText));
-  if (!dec.length || !/GuardLine decided: Stop · sure/.test(dec[dec.length - 1])) fail(`player: no "GuardLine decided: Stop · sure" card (${dec.join(' | ')})`);
-  if (!/Model\s+stop \(sure\)/.test(dec[dec.length - 1]) || !/Keyword checks\s+\d+ found/.test(dec[dec.length - 1]) || !/Emergency mentioned\s+no/.test(dec[dec.length - 1])) fail('player: decision card rows missing');
+  if (!dec.length || !/GuardLine decided: Stop \(sure\)/.test(dec[dec.length - 1])) fail(`player: no "GuardLine decided: Stop (sure)" card (${dec.join(' | ')})`);
+  if (!/AI check\s+stop \(sure\)/.test(dec[dec.length - 1]) || !/Warning signs heard\s+\d+/.test(dec[dec.length - 1]) || !/Emergency mentioned\s+no/.test(dec[dec.length - 1])) fail('player: decision card rows missing');
   if (await page.$('#player-log .bubble.note')) fail('player: the old "Behind the scenes" note is still there');
   console.log('scripted scam call:', (await page.textContent('#player-result .verdict-title')).trim(), '·', dec[dec.length - 1].split('\n')[0]);
 }
