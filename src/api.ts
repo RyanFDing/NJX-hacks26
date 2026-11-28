@@ -8,6 +8,7 @@ import os from 'os';
 import path from 'path';
 import { serviceStatus } from './service-health.js';
 import { runDoctor } from './doctor.js';
+import { PRESETS } from './core/decision.js';
 import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import type { CallControl } from './call-control.js';
@@ -119,6 +120,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   });
 
   router.get('/forwarding-codes', (_req, res) => res.json(FORWARDING_CODES));
+  router.get('/presets', (_req, res) => res.json(PRESETS));
 
   // "Is everything set up right?" (Settings > Server check). Admin only: it names settings.
   router.get('/doctor', requireAdmin, async (_req, res) => {
@@ -220,6 +222,10 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (b.live === false) patch.live_at = null;
     if (b.alert_forwarded !== undefined) patch.alert_forwarded = b.alert_forwarded ? 1 : 0;
     if (b.weekly_summary !== undefined) patch.weekly_summary = b.weekly_summary ? 1 : 0;
+    if (b.preset !== undefined) {
+      if (!['clear', 'warn_more', 'never_stop'].includes(b.preset)) return bad(res, 400, 'Choose one of the three settings.');
+      patch.preset = b.preset;
+    }
     if (b.retention_days !== undefined) {
       const d = Number(b.retention_days);
       if (!Number.isInteger(d) || d < 1 || d > 365) return bad(res, 400, 'Keep history for 1 to 365 days.');

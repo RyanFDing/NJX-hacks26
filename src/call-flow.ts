@@ -115,7 +115,7 @@ export class CallFlow {
         this.deps.screen({ transcript: [...this.transcript], callerNumber: this.callerNumber, recipientName: r.name, iteration: round, facts, ruleHits }),
         SCREENER_TIMEOUT_MS + 500,
       );
-      gated = applyGates(decision, { followupsAsked: this.followups, hasFacts: facts.length > 0, ruleHits, vaguePurpose: isVaguePurpose(this.transcript), facts, recipientName: r.name });
+      gated = applyGates(decision, { followupsAsked: this.followups, hasFacts: facts.length > 0, ruleHits, vaguePurpose: isVaguePurpose(this.transcript), facts, recipientName: r.name, preset: r.preset ?? 'clear' });
       noteServiceSuccess();
     } catch (err) {
       if (noteServiceFailure(r.id)) this.deps.alert('service_down', r);

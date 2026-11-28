@@ -65,6 +65,7 @@ export interface RecipientRow {
   live_at: string | null;
   weekly_summary: number;
   last_summary_at: string | null;
+  preset: 'clear' | 'warn_more' | 'never_stop';
   fallback_set: number;
   fallback_flow_sid: string | null;
   family_code_hash: string | null;
@@ -91,6 +92,7 @@ export interface Recipient {
   declined_at: string | null;
   live_at: string | null;
   weekly_summary: boolean;
+  preset: 'clear' | 'warn_more' | 'never_stop';
   fallback_set: boolean;
   has_family_code: boolean;
   created_at: string;

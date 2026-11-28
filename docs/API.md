@@ -34,6 +34,7 @@ interface Recipient {
   has_ntfy_token: boolean;   // the token itself is never returned
   consent_at: string | null; // set when she pressed 1 on her phone
   declined_at: string | null; // set when she pressed 2: GuardLine stops answering her calls until an admin resumes it
+  preset: 'clear' | 'warn_more' | 'never_stop'; // how strict: 'clear' = Stop only clear scams (recommended); see GET /api/presets
   weekly_summary: boolean;    // one counts-only summary push a week (default on)
   live_at: string | null;     // screening is on. Null until she says yes on the setup call (or the admin goes live with the first-call fallback); calls to a number that is not live ring her directly and are not kept
   fallback_set: boolean;     // last setup check found a fallback URL on the number
@@ -115,6 +116,7 @@ interface Fact { id: string; fact: string; created_at: string; }
 | GET | `/api/doctor` | admin. `{ checks: { name, level: 'ok' \| 'warn' \| 'fail', detail, fix? }[] }`: plain-language checks of the address, database, Twilio, the model provider and ntfy. Read-only. |
 | GET | `/api/service-status` | any session. `{ ok, consecutive_failures, last_failure_at, last_success_at }`: `ok` is false after 3 screening failures in a row (the family also gets one push). |
 | GET | `/api/backup` | admin. Downloads a copy of the whole database (`application/vnd.sqlite3`, attachment). |
+| GET | `/api/presets` | `{ id, name, meaning }[]`: the three settings with the words to show. |
 | GET | `/api/forwarding-codes` | `{ verizon: {...}, att: {...}, tmobile: {...} }` with `on`, `off`, `source` (link) and `verified: false` |
 
 ## Voice webhooks (Twilio only)

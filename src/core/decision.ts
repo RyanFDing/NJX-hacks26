@@ -16,6 +16,20 @@ export const CALL_DEADLINE_MS = 75000;
 
 export type FinalAction = 'forward' | 'warn' | 'block' | 'ask';
 
+/**
+ * How strict GuardLine is (PRO-BAR M5). Names shown to the family:
+ * - clear: "Stop only clear scams (recommended)": the default gates.
+ * - warn_more: "Warn on more calls": any warning sign, or a model that is not quite sure, means a caution.
+ * - never_stop: "Never stop a call, only ask who's calling": nothing is stopped; doubtful calls get a caution.
+ */
+export type Preset = 'clear' | 'warn_more' | 'never_stop';
+export const PRESETS: { id: Preset; name: string; meaning: string }[] = [
+  { id: 'clear', name: 'Stop only clear scams (recommended)', meaning: 'Stops a call only when it is near-certain and there is a named reason. Doubtful calls ring through with a warning.' },
+  { id: 'warn_more', name: 'Warn on more calls', meaning: 'Same stops, but any warning sign, or any doubt, means a warning before the call rings.' },
+  { id: 'never_stop', name: "Never stop a call, only ask who's calling", meaning: 'Every call rings through. Doubtful calls come with a warning.' },
+];
+const WARN_MORE_APPROVE_MIN = 0.85;
+
 export interface GateContext {
   /** Follow-up questions already asked (not counting the three opening questions). */
   followupsAsked: number;
@@ -27,6 +41,8 @@ export interface GateContext {
   emergencyClaim?: boolean;
   /** The only reason given was "personal" or "private" (rules.isVaguePurpose). */
   vaguePurpose?: boolean;
+  /** How strict GuardLine is; default 'clear'. */
+  preset?: Preset;
   /** Saved facts and her name: a follow-up question must never say them (security review M6). */
   facts?: string[];
   recipientName?: string;
@@ -120,6 +136,16 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
   if (d.action === 'approve' && ctx.vaguePurpose && !(d.verified_fact_matched && ctx.hasFacts && d.red_flags.length === 0)) {
     d = { ...d, action: 'hold_for_review' };
     gate = 'the only reason given was that it is personal';
+  }
+
+  // 5c. Presets (PRO-BAR M5).
+  if (ctx.preset === 'warn_more' && d.action === 'approve' && (d.confidence < WARN_MORE_APPROVE_MIN || ctx.ruleHits.length > 0)) {
+    d = { ...d, action: 'hold_for_review' };
+    gate = 'set to warn on more calls';
+  }
+  if (ctx.preset === 'never_stop' && d.action === 'reject') {
+    d = { ...d, action: 'hold_for_review' };
+    gate = 'set to never stop a call';
   }
 
   // 6. Question cap.

@@ -90,6 +90,18 @@ describe('safeQuestion (security M6) and vague purpose (L2)', () => {
   });
 });
 
+describe('presets (PRO-BAR M5)', () => {
+  it('"warn on more calls" cautions a not-quite-sure approval and any keyword hit', () => {
+    expect(applyGates(d({ confidence: 0.8 }), { ...ctx, preset: 'warn_more' })).toMatchObject({ outcome: 'held' });
+    expect(applyGates(d({ confidence: 0.95 }), { ...ctx, preset: 'warn_more' })).toMatchObject({ outcome: 'forwarded' });
+    expect(applyGates(d({ confidence: 0.95 }), { ...ctx, preset: 'warn_more', ruleHits: [{ id: 'wire', label: 'x', severity: 'medium' as const }] })).toMatchObject({ outcome: 'held' });
+  });
+  it('"never stop a call" turns a stop into a caution', () => {
+    expect(applyGates(d({ action: 'reject', confidence: 0.01, red_flags: ['gift cards'] }), { ...ctx, preset: 'never_stop' })).toMatchObject({ action: 'warn', outcome: 'held' });
+    expect(applyGates(d({ action: 'reject', confidence: 0.01, red_flags: ['gift cards'] }), ctx)).toMatchObject({ action: 'block' });
+  });
+});
+
 describe('spoken lines', () => {
   it('never contain accusing words', () => {
     const all = [...Object.values(LINES), spokenLineFor('forward'), spokenLineFor('warn'), spokenLineFor('block')].join(' ').toLowerCase();
