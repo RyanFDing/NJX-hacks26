@@ -21,6 +21,8 @@ export interface CallRecord {
   transcript: string | null;
   voicemail_sid?: string | null;
   voicemail_seconds?: number | null;
+  /** Written transcript of the voice message, for family members who cannot listen. */
+  voicemail_text?: string | null;
   created_at: string;
 }
 

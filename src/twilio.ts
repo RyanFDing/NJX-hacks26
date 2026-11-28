@@ -6,7 +6,7 @@ import type { Config } from './config.js';
 import type { RecipientRow } from './types.js';
 import type { AlertKind } from './alerts.js';
 import type { CallControl } from './call-control.js';
-import { queueRecordingDelete, findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
+import { queueRecordingDelete, setVoicemailText, findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
 import { blockWithVoicemail, consentAnswer, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
 import { registerPendingStream } from './pending.js';
 import { normalizeNumber, maskNumber } from './phone.js';
@@ -17,6 +17,8 @@ export interface VoiceDeps {
   config: Config;
   alert: (kind: AlertKind, recipient: RecipientRow) => void;
   control: CallControl;
+  /** Speech to text for voice messages; optional, failures are ignored. */
+  transcribe?: (mp3: ArrayBuffer) => Promise<string>;
 }
 
 const DAY = 86400e3;
@@ -167,6 +169,20 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
       if (call && call.recipient_id === r.id && Number.isFinite(seconds) && seconds >= 1) {
         setVoicemail(db, callSid, recSid, seconds);
         deps.alert('voicemail', r);
+        if (deps.transcribe) {
+          const t = deps.transcribe;
+          // Give Twilio a moment to finish the file, then transcribe it for the dashboard.
+          void (async () => {
+            try {
+              const res = await deps.control.fetchRecordingMp3(recSid);
+              if (!res.ok) return;
+              const text = (await t(await res.arrayBuffer())).trim();
+              if (text) setVoicemailText(db, callSid, text);
+            } catch (err) {
+              console.error('Voice message transcription failed:', err instanceof Error ? err.message : err);
+            }
+          })();
+        }
       } else {
         // Empty, or for a call we no longer have: do not leave it in Twilio (security review L6).
         deps.control.deleteRecording(recSid).catch(() => queueRecordingDelete(db, recSid));

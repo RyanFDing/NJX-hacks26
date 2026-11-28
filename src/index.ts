@@ -9,7 +9,7 @@ import { setupWebSocketServer } from './ws-handler.js';
 import { createApiRouter } from './api.js';
 import { rateLimit, sameOriginWrites, sessionMiddleware, twilioSignature } from './auth.js';
 import { twilioCallControl, type CallControl } from './call-control.js';
-import { screenCall, type ScreenInput } from './screener.js';
+import { screenCall, transcribeAudio, type ScreenInput } from './screener.js';
 import { buildAlert, sendAlert, type AlertKind } from './alerts.js';
 import { runRetention } from './retention.js';
 import type { RecipientRow, ScreeningDecision } from './types.js';
@@ -20,6 +20,7 @@ export interface AppDeps {
   control: CallControl;
   screen: (input: ScreenInput) => Promise<ScreeningDecision>;
   alert: (kind: AlertKind, recipient: RecipientRow) => void;
+  transcribe?: (mp3: ArrayBuffer) => Promise<string>;
 }
 
 export function defaultDeps(db: Database.Database, config: Config): AppDeps {
@@ -28,6 +29,7 @@ export function defaultDeps(db: Database.Database, config: Config): AppDeps {
     config,
     control: twilioCallControl(config),
     screen: (input) => screenCall(input, { apiKey: config.openaiApiKey, baseURL: config.openaiBaseUrl, model: config.screenerModel }),
+    transcribe: (mp3) => transcribeAudio(mp3, { apiKey: config.openaiApiKey, baseURL: config.openaiBaseUrl, model: config.transcribeModel }),
     alert: (kind, recipient) => {
       const msg = buildAlert(kind, recipient);
       if (msg) void sendAlert(recipient, msg, `${config.publicBaseUrl}/`);

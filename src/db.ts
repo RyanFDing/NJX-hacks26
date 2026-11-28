@@ -69,6 +69,7 @@ export function initDb(db: DB): void {
   addColumn(db, 'calls', 'caller_spoke INTEGER');
   addColumn(db, 'calls', 'voicemail_sid TEXT');
   addColumn(db, 'calls', 'voicemail_seconds INTEGER');
+  addColumn(db, 'calls', 'voicemail_text TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS calls_recipient_time ON calls (recipient_id, created_at)');
 
   // The old whitelist had UNIQUE(phone_number) across everyone; v2 is unique per person.
@@ -360,6 +361,10 @@ export function getCallById(db: DB, recipientId: string, id: string): CallRecord
 export function getCallBySid(db: DB, id: string): CallRecord | null {
   const r = db.prepare('SELECT * FROM calls WHERE id = ?').get(id) as CallRow | undefined;
   return r ? rowToCall(r) : null;
+}
+
+export function setVoicemailText(db: DB, callSid: string, text: string): void {
+  db.prepare('UPDATE calls SET voicemail_text = ? WHERE id = ?').run(text.slice(0, 4000), callSid);
 }
 
 export function setVoicemail(db: DB, callSid: string, recordingSid: string, seconds: number | null): boolean {

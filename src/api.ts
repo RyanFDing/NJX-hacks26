@@ -68,6 +68,7 @@ export function publicCall(c: CallRecord) {
     transcript: Array.isArray(transcript) ? transcript : null,
     has_voicemail: !!c.voicemail_sid,
     voicemail_seconds: c.voicemail_seconds ?? null,
+    voicemail_text: c.voicemail_text ?? null,
     created_at: c.created_at,
   };
 }

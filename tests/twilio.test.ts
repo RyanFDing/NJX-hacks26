@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/index.js';
 import { addContact, getCallById, logCall, getRecipient } from '../src/db.js';
@@ -158,6 +158,16 @@ describe('Twilio webhooks', () => {
     await post(app, `/voice/recording?rid=${rid}`, { CallSid: 'CA5', RecordingSid: sid, RecordingDuration: '14', RecordingStatus: 'completed' });
     expect(getCallById(deps.db, rid, 'CA5')).toMatchObject({ voicemail_sid: sid, voicemail_seconds: 14 });
     expect(deps.alert).toHaveBeenCalledWith('voicemail', expect.objectContaining({ id: rid }));
+  });
+
+  it('a voice message is transcribed for the dashboard when transcription is available', async () => {
+    const d2 = makeDeps();
+    (d2 as any).transcribe = async () => 'Hi, this is the clinic, please call us back.';
+    const app2 = createApp(d2);
+    const rid2 = addMargaret(d2.db).id;
+    logCall(d2.db, { id: 'CA7', recipient_id: rid2, caller_number: '+15559990000', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.02, risk_reasoning: null, outcome: 'blocked', transcript: null, created_at: new Date().toISOString() });
+    await post(app2, `/voice/recording?rid=${rid2}`, { CallSid: 'CA7', RecordingSid: 'RE0123456789abcdef0123456789abcdef', RecordingDuration: '6', RecordingStatus: 'completed' });
+    await vi.waitFor(() => expect(getCallById(d2.db, rid2, 'CA7')!.voicemail_text).toBe('Hi, this is the clinic, please call us back.'));
   });
 
   it('a recording for another person\'s call is ignored', async () => {

@@ -70,6 +70,7 @@ interface Call {
   transcript: { role: 'caller' | 'receptionist'; text: string; timestamp: string }[] | null;
   has_voicemail: boolean;
   voicemail_seconds: number | null;
+  voicemail_text: string | null; // written transcript of the voice message (may arrive a few seconds after the message)
   created_at: string;
 }
 ```

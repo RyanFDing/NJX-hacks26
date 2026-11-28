@@ -33,6 +33,13 @@ function client(o: ScreenerOptions): OpenAI {
   return c;
 }
 
+/** Transcribe a voice message (MP3) so family members who cannot listen can read it. */
+export async function transcribeAudio(mp3: ArrayBuffer, o: ScreenerOptions & { model: string }): Promise<string> {
+  const file = new File([mp3], 'message.mp3', { type: 'audio/mpeg' });
+  const r = await client(o).audio.transcriptions.create({ file, model: o.model }, { timeout: 30_000 });
+  return typeof r === 'string' ? r : (r as { text?: string }).text ?? '';
+}
+
 /**
  * Ask the screening model for a decision. Throws on any failure (network, timeout, unusable
  * answer) so the caller can fail open; it never invents a decision.
