@@ -36,7 +36,7 @@ interface Recipient {
   declined_at: string | null; // set when she pressed 2: GuardLine stops answering her calls until an admin resumes it
   preset: 'clear' | 'warn_more' | 'never_stop'; // how strict: 'clear' = Stop only clear scams (recommended); see GET /api/presets
   weekly_summary: boolean;    // one counts-only summary push a week (default on)
-  live_at: string | null;     // screening is on. Null until she says yes on the setup call (or the admin goes live with the first-call fallback); calls to a number that is not live ring her directly and are not kept
+  live_at: string | null;     // screening is on. Null until she says yes on the setup call (or the admin goes live with the first-call fallback); calls to a number that is not live are dialled to her from the GuardLine number with no questions, and are not kept. A new `real_number` resets `live_at` and `consent_at`
   fallback_set: boolean;     // last setup check found a fallback URL on the number
   has_family_code: boolean;
   created_at: string;
@@ -85,7 +85,7 @@ interface Call {
 | GET | `/api/recipients/:rid/calls/:id` | |
 | GET | `/api/recipients/:rid/calls/:id/voicemail` | `audio/mpeg` stream, proxied from Twilio |
 | POST | `/api/recipients/:rid/calls/:id/trust` | `{ name? }` adds the caller's number to the saved list → `201 Contact` |
-| GET | `/api/recipients/:rid/summary` | `{ week: { checked, stopped, caution, put_through, hung_up, messages }, last_call_at }` (last 7 days) |
+| GET | `/api/recipients/:rid/summary` | `{ week: { checked, stopped, caution, put_through, hung_up, messages }, last_call_at }` (last 7 days; `messages` counts only messages the family may hear) |
 
 ## Saved numbers and facts
 
