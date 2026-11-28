@@ -24,7 +24,7 @@ She may not, and the research says adult children tend to want monitoring more t
 The Twilio number gets a fallback URL that dials her straight away, and if the voice model or our connection drops mid-call, Twilio runs the dial step that follows the stream, so the call rings through. Tests cover the fail-open code paths, but whether Twilio really behaves this way on a live call is still on the "Needs Ryan" list.
 
 **8. How do you know it works? What is the catch rate?**
-There is no real-world catch rate, false-block rate or time-to-connect, because no real calls have been screened by the finished product. The only planned measure is a scripted red-team set (40 scam and 20 legitimate scripted calls run through the real decision rules with a mocked model), and it had not been run when this was written.
+There is no real-world catch rate, false-block rate or time-to-connect, because no real calls have been screened by the finished product. The only measure is a scripted red-team set of 60 invented calls with no model (`docs/REDTEAM.md`): the keyword rules alone caution 37 of 40 scams and 1 of 17 ordinary calls, but those rules were tuned on the same scripts, so treat it as a check of the safety rules (no emergency or real call ever blocked), not a catch rate.
 
 **9. What about voice cloning, where the caller sounds like her grandson?**
 GuardLine does not detect cloned voices, and that is on the not-building list. It judges what the caller says, not how they sound, so a cloned grandson who mentions an accident is put through with a caution, and the family code word the FTC and AARP advise is still needed.
@@ -45,4 +45,4 @@ Then unknown calls ring her phone directly and unscreened, so nothing is lost bu
 They already sell the "AI answers, family is told" idea, one of them (Protect & Assist) at $49.99 a month, so GuardLine is not first, and their real traction is unknown. GuardLine's differences are that it is open source and self-hosted, its fail-open rules are public code, she hears the caution herself and gives her own consent, and it costs about $15 to $21 a month per person by estimate, but none of that has been proven on real calls.
 
 **15. What would you build next?**
-First, a real test call on a real phone and the scripted red-team set, so there is at least one honest number. After that come the design notes already planned for SMS screening, a family group view and a weekly "calls we stopped" summary, and a hosted version only if real families show they would pay above cost.
+First, a real test call on a real phone and a red-team run with recorded answers from a live model, so there is at least one honest number. After that come the design notes already planned for SMS screening, a family group view and a weekly "calls we stopped" summary, and a hosted version only if real families show they would pay above cost.

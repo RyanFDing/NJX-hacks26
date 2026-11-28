@@ -74,7 +74,7 @@ All from search summaries, unverified; links as given in `docs/research/MARKET-C
 - **No carrier-level spam data.** It judges each call from one conversation. Carriers and Hiya/Truecaller see millions of calls and know a robocall number before it rings.
 - **Forwarding is fragile.** It depends on carrier codes nobody has checked, on forwarding behaviour that is still an open question, and on Pixel's own advice not to mix screening with forwarding. Anyone holding her phone can turn forwarding off with one dial code. No check was found in the code that warns the family when forwarding stops.
 - **Skilled scams mostly get through with a caution.** The spec says so plainly: with fail-open rules, a convincing scam usually rings through with a caution. Any call that mentions an accident, a hospital or the police is always put through, and that includes the grandchild-after-an-accident script. The promise is a warning, not a block.
-- **No real-world measurements.** There is no catch rate, no false-block rate, no time-to-connect from real calls, and no family has used it. The planned measure is a scripted red-team set (40 scam and 20 legitimate scripted calls with a mocked model). It had not been run when this was written.
+- **No real-world measurements.** There is no catch rate, no false-block rate, no time-to-connect from real calls, and no family has used it. The only measure is a scripted red-team set with no model (`docs/REDTEAM.md`): keyword rules caution 37 of 40 invented scams and 1 of 17 ordinary calls, tuned on the same scripts, so it shows the safety rules hold, not how well a real screener catches scams.
 
 ## What would change this verdict
 
