@@ -4,7 +4,7 @@
 
 import type { RecipientRow, Outcome } from './types.js';
 
-export type AlertKind = Outcome | 'voicemail' | 'voicemail_missed' | 'test' | 'declined' | 'service_down' | 'summary';
+export type AlertKind = Outcome | 'voicemail' | 'voicemail_missed' | 'direct' | 'test' | 'declined' | 'service_down' | 'summary';
 
 export interface AlertMessage {
   title: string;
@@ -43,6 +43,8 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
       return { title: 'GuardLine: call with a caution', body: `GuardLine put a call through to ${who} with a caution. If ${who} is on the phone now, call. Open to see.`, priority: 'high', tags: 'warning' };
     case 'voicemail':
       return { title: 'GuardLine: message left', body: `A caller GuardLine stopped left a message for ${who}. Listen in case it's real.`, priority: 'high', tags: 'speech_balloon' };
+    case 'direct':
+      return { title: 'GuardLine: call not checked', body: `A call rang straight through to ${who} without a check or a warning. Open to see.`, priority: 'high', tags: 'warning' };
     case 'voicemail_missed':
       return { title: 'GuardLine: message left', body: `A caller left ${who} a message after ${who} did not pick up. Open to listen.`, priority: 'default', tags: 'speech_balloon' };
     case 'blocked':

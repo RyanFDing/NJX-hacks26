@@ -124,6 +124,7 @@ export function initDb(db: DB): void {
   addColumn(db, 'recipients', 'last_summary_at TEXT');
   addColumn(db, 'recipients', "preset TEXT NOT NULL DEFAULT 'clear'");
   addColumn(db, 'recipients', 'visibility_declined_at TEXT');
+  addColumn(db, 'recipients', 'reached_at TEXT');
   if (!columns(db, 'recipients').includes('live_at')) {
     // People who existed before setup calls were screened already: keep them live.
     db.exec('ALTER TABLE recipients ADD COLUMN live_at TEXT');
@@ -226,6 +227,7 @@ export function toPublicRecipient(r: RecipientRow): Recipient {
     weekly_summary: !!r.weekly_summary,
     preset: r.preset,
     visibility_declined_at: r.visibility_declined_at ?? null,
+    reached_at: r.reached_at ?? null,
     fallback_set: !!r.fallback_set,
     has_family_code: !!r.family_code_hash,
     created_at: r.created_at,
@@ -264,7 +266,7 @@ export function createRecipient(db: DB, input: NewRecipient): RecipientRow {
 }
 
 const UPDATABLE = ['name', 'label', 'family_name', 'real_number', 'guardline_number', 'route', 'carrier', 'visibility',
-  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'declined_at', 'live_at', 'weekly_summary', 'last_summary_at', 'preset', 'visibility_declined_at', 'fallback_set', 'fallback_flow_sid', 'family_code_hash'] as const;
+  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'declined_at', 'live_at', 'weekly_summary', 'last_summary_at', 'preset', 'visibility_declined_at', 'reached_at', 'fallback_set', 'fallback_flow_sid', 'family_code_hash'] as const;
 export type RecipientUpdate = Partial<Record<(typeof UPDATABLE)[number], string | number | null>>;
 
 export function updateRecipient(db: DB, id: string, patch: RecipientUpdate): RecipientRow | null {
@@ -357,6 +359,9 @@ export function logCall(db: DB, call: CallRecord): void {
     knew_recipient_name: call.knew_recipient_name == null ? null : call.knew_recipient_name ? 1 : 0,
     caller_spoke: call.caller_spoke == null ? null : call.caller_spoke ? 1 : 0,
   });
+  // The first call GuardLine ever logged for her: proof that calls reach it, kept when history is
+  // deleted (CODE-REVIEW-2 m5).
+  if (call.recipient_id) db.prepare('UPDATE recipients SET reached_at = COALESCE(reached_at, ?) WHERE id = ?').run(call.created_at, call.recipient_id);
 }
 
 interface CallRow extends Omit<CallRecord, 'red_flags' | 'caller_spoke'> { red_flags: string | null; caller_spoke: number | null }
@@ -391,12 +396,12 @@ export function markTestCall(db: DB, recipientId: string, callId: string): boole
   return db.prepare('UPDATE calls SET is_test = 1 WHERE id = ? AND recipient_id = ?').run(callId, recipientId).changes > 0;
 }
 
-/** She picked up a call that was rung through (kept only as a flag, for the saved-number loop guard). */
+/** The ring to her for this call is over, answered or not (a flag for the saved-number loop guard). */
 export function markAnswered(db: DB, callSid: string, recipientId: string): void {
   db.prepare('UPDATE calls SET answered = 1 WHERE id = ? AND recipient_id = ?').run(callSid, recipientId);
 }
 
-/** A saved number rung through to her in the last `ms` that she did not pick up (or is still ringing). */
+/** A saved number rung through to her in the last `ms` whose ring is still going. */
 export function recentUnansweredSaved(db: DB, recipientId: string, number: string, ms: number, now = Date.now()): boolean {
   return !!db.prepare("SELECT 1 FROM calls WHERE recipient_id = ? AND caller_number = ? AND outcome = 'whitelisted' AND answered = 0 AND created_at >= ? LIMIT 1")
     .get(recipientId, number, new Date(now - ms).toISOString());

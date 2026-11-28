@@ -11,6 +11,11 @@ export function noteSetupCall(guardlineNumber: string, now = Date.now()): void {
   placed.set(guardlineNumber, now);
 }
 
+/** She answered the setup call, so nothing will come back. */
+export function clearSetupCall(guardlineNumber: string): void {
+  placed.delete(guardlineNumber);
+}
+
 /** Whether a call from this GuardLine number is most likely a setup call coming back. */
 export function isRecentSetupCall(guardlineNumber: string, now = Date.now()): boolean {
   const t = placed.get(guardlineNumber);

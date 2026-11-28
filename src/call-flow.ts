@@ -170,7 +170,7 @@ export class CallFlow {
    */
   async failOpenForShutdown(): Promise<void> {
     if (this.finished) return;
-    await this.finish(failOpen('error', 'GuardLine was restarting, so this call was put through to her without a check.', this.round), { bare: true });
+    await this.finish({ ...failOpen('error', 'GuardLine was restarting, so this call was put through to her without a check.', this.round), source: 'direct' }, { bare: true });
   }
 
   /** The voice assistant failed. Put the call through with a caution. */
@@ -211,7 +211,7 @@ export class CallFlow {
       await this.deps.control.updateCall(this.callSid, twiml);
       console.log(`[${this.callSid}] ${outcome} (${gated.source}) for caller ${maskNumber(this.callerNumber)}`);
       this.save(record);
-      if (!alreadyAlerted) this.deps.alert(outcome, r);
+      if (!alreadyAlerted) this.deps.alert(gated.source === 'direct' ? 'direct' : outcome, r);
     } catch (err) {
       console.error(`[${this.callSid}] could not update the call (${err instanceof Error ? err.message : err}); dropping the stream so Twilio dials her`);
       // Twilio refuses to redirect a call that has ended (21220): the caller hung up while GuardLine
@@ -226,13 +226,14 @@ export class CallFlow {
       // what really happened: it rang her directly, with no caution (QA pass 2, issue 1).
       this.deps.dropStream();
       const planned = { forwarded: 'put through', held: 'put through with a caution', blocked: 'stopped' }[outcome as 'forwarded' | 'held' | 'blocked'] ?? outcome;
+      // Built as a held call, so its details are kept even under her default (CODE-REVIEW-2 m2).
       this.save({
-        ...record,
+        ...this.record({ ...gated, outcome: 'held' }, true),
         outcome: 'held',
-        decision_source: 'error',
+        decision_source: 'direct',
         risk_reasoning: `GuardLine meant to ${planned === 'stopped' ? 'stop' : 'put through'} this call (${planned}) but could not reach Twilio, so it rang her directly without the caution. ${record.risk_reasoning ?? ''}`.trim(),
       });
-      this.deps.alert('held', r);
+      this.deps.alert('direct', r);
     }
     this.state = 'done';
   }

@@ -188,9 +188,9 @@ describe('CallFlow fails open (slice 4)', () => {
     await vi.runAllTimersAsync();
     expect(dropStream).toHaveBeenCalled();
     const c = getCallById(deps.db, r.id, 'CA1')!;
-    expect(c).toMatchObject({ outcome: 'held', decision_source: 'error' });
+    expect(c).toMatchObject({ outcome: 'held', decision_source: 'direct' });
     expect(c.risk_reasoning).toMatch(/could not reach Twilio/);
-    expect(deps.alert).toHaveBeenCalledWith('held', expect.anything());
+    expect(deps.alert).toHaveBeenCalledWith('direct', expect.anything());
     expect(deps.alert).not.toHaveBeenCalledWith('blocked', expect.anything());
   });
 
@@ -233,7 +233,7 @@ describe('CallFlow fails open (slice 4)', () => {
     const twiml = lastTwiml(deps);
     expect(twiml).toContain('callerId="+15550002222"');
     expect(twiml).not.toContain('/voice/');
-    expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ outcome: 'held', decision_source: 'error' });
+    expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ outcome: 'held', decision_source: 'direct' });
   });
 
   it('decides only once', async () => {

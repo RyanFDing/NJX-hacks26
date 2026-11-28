@@ -106,11 +106,13 @@
       return reply(200, r2);
     }
     if (rest === 'summary') {
-      var cs = mine();
+      // Same rule as the server's getSummary: no saved numbers, missed calls or the family's test call.
+      var all = mine();
+      var cs = all.filter(function (c) { return !c.is_test && c.outcome !== 'whitelisted' && c.outcome !== 'missed'; });
       var cnt = function (f) { return cs.filter(f).length; };
       return reply(200, { week: { checked: cs.length, stopped: cnt(function (c) { return c.outcome === 'blocked'; }), caution: cnt(function (c) { return c.outcome === 'held'; }),
-        put_through: cnt(function (c) { return c.outcome === 'forwarded' || c.outcome === 'whitelisted'; }), hung_up: cnt(function (c) { return c.outcome === 'hung_up'; }), messages: cnt(function (c) { return c.has_voicemail; }) },
-        last_call_at: cs.length ? cs[0].created_at : null });
+        put_through: cnt(function (c) { return c.outcome === 'forwarded'; }), hung_up: cnt(function (c) { return c.outcome === 'hung_up'; }), messages: cnt(function (c) { return c.has_voicemail; }) },
+        last_call_at: all.length ? all[0].created_at : null });
     }
     if (rest === 'calls' && m === 'GET') {
       var since = u.searchParams.get('since');

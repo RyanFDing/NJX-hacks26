@@ -113,6 +113,11 @@ describe('Twilio webhooks', () => {
     await incoming('+15551230009', { CallSid: 'CAs3' });
     await post(app, `/voice/after-dial?rid=${rid}`, { CallSid: 'CAs3', DialCallStatus: 'completed' });
     expect((await incoming('+15551230009', { CallSid: 'CAs4' })).text).toContain('<Dial');
+    // Not picked up and ended (no-answer): a later call is rung through again too (code review 2 B1).
+    addContact(deps.db, rid, { id: 'cs5', phone_number: '+15551230010', name: 'Dr. Lee', relationship: null, kind: 'trusted' });
+    await incoming('+15551230010', { CallSid: 'CAs5' });
+    await post(app, `/voice/after-dial?rid=${rid}`, { CallSid: 'CAs5', DialCallStatus: 'no-answer' });
+    expect((await incoming('+15551230010', { CallSid: 'CAs6' })).text).toContain('<Dial');
   });
 
   it('a saved emergency number with a failed caller-ID check still rings through, with a caution (m2)', async () => {
@@ -291,7 +296,10 @@ describe('Twilio webhooks', () => {
     expect(back.text).not.toContain('<Record');
     expect(back.text).not.toContain('<Dial');
     expect(getCallById(deps.db, rid, 'CAback')).toBeNull();
-    noteSetupCall('+15550002222', Date.now() - 10 * 60_000);
+    // Once she picks up the setup call, a real caller's handed-back call gets the message offer (code review 2 M1).
+    noteSetupCall('+15550002222');
+    await post(app, `/voice/setup-call?rid=${rid}&purpose=visibility`, { CallSid: 'CAsetup' });
+    expect((await incoming('+15550002222', { CallSid: 'CAback2' })).text).toContain('<Record');
   });
 
   it('a recording for another person\'s call is ignored', async () => {

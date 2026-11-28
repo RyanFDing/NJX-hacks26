@@ -41,6 +41,7 @@ const SOURCE = {
   callback: 'This number hung up on GuardLine earlier, so it was put through.',
   caller: 'The caller ended the call.',
   loop: 'GuardLine had already put this call through. The phone\'s carrier handed it back because it was not picked up.',
+  direct: 'GuardLine could not finish, so the call rang straight through without a check or a warning.',
 };
 
 const safeUrl = (u, fallback = '') => (typeof u === 'string' && /^https:\/\//.test(u) ? u : fallback);
@@ -559,7 +560,8 @@ async function viewHome(rid) {
   };
   let data = await load();
   const svc = h('div', { role: 'status' });
-  drawServiceNotice(svc, await getServiceStatus(), rid, data.rec);
+  let svcOk = true;
+  { const st = await getServiceStatus(); svcOk = !st || st.ok !== false; drawServiceNotice(svc, st, rid, data.rec); }
   const body = h('div', {});
   const stamp = h('p', { class: 'small muted' });
   const draw = () => {
@@ -576,8 +578,8 @@ async function viewHome(rid) {
     // Nothing open: say plainly that it is on and that there is nothing to do (PSYCH-SETUP-WALK M4).
     // Route A: calls reach GuardLine only once her phone is set up; the first call logged after it
     // went live shows that it is (PSYCH review of 577c7e3).
-    const reaching = rec.route !== 'A' || calls.length > 0;
-    const allQuiet = rec.live_at && !rec.declined_at && reaching && !issues.length && !recent.length;
+    const reaching = rec.route !== 'A' || !!rec.reached_at || calls.length > 0;
+    const allQuiet = svcOk && rec.live_at && !rec.declined_at && reaching && !issues.length && !recent.length;
     body.replaceChildren(...[
       rec.live_at && !rec.declined_at && !reaching && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `Calls don't reach GuardLine yet.`), ` Still to do: set up ${L}'s phone and make a test call.`), isAdmin() ? h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8')) : h('p', { class: 'small' }, 'Ask the person who set up GuardLine to finish step 8.')),
       allQuiet && h('div', { class: 'notice ok' }, h('p', {}, h('strong', {}, `GuardLine is on for ${L}.`), ` Nothing to do. You'll get an alert on your phone if a call needs you${rec.weekly_summary !== false ? ', and a count of the week\'s calls once a week' : ''}.`)),
@@ -588,7 +590,7 @@ async function viewHome(rid) {
       recent.length && h('section', { class: 'notice warn', 'aria-labelledby': 'caution-h' },
         h('h2', { id: 'caution-h', style: 'margin-top:0' }, 'A call came through with a caution'),
         recent.map((c) => h('div', {},
-          h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : 'Unknown number'}, ${dayTime(c.created_at)}. ${L} heard a warning on the call.`),
+          h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : 'Unknown number'}, ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `It rang straight through without a check or a warning to ${L}.` : `${L} heard a warning on the call.`}`),
           h('p', { class: 'small' }, `If you call, ask how ${L} is first.`),
           h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`)),
           h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said')),
@@ -624,7 +626,7 @@ async function viewHome(rid) {
   const timer = setInterval(async () => {
     if (document.hidden) return;
     try {
-      drawServiceNotice(svc, await getServiceStatus(), rid, data.rec);
+      { const st = await getServiceStatus(); svcOk = !st || st.ok !== false; drawServiceNotice(svc, st, rid, data.rec); }
       const next = await load();
       const before = data.calls.length;
       data = next;
@@ -887,11 +889,12 @@ async function viewSettings(rid) {
         try { res = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'visibility' }); } catch (err) { if (err.status === 409) { recCache.delete(rid); setTimeout(() => render(), 1500); } throw err; }
         askMsg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`;
         if (askTimer) clearInterval(askTimer);
+        const declinedBefore = rec.visibility_declined_at ?? null;
         let n = 0;
         const t = askTimer = setInterval(async () => {
           n++;
           if (n > 20 || !askB.isConnected) { clearInterval(t); return; }
-          try { const r = await getRec(rid, true); if ((r.visibility === 'all' || r.visibility_declined_at) && askB.isConnected) { clearInterval(t); render(); } } catch { /* ignore */ }
+          try { const r = await getRec(rid, true); if ((r.visibility === 'all' || (r.visibility_declined_at ?? null) !== declinedBefore) && askB.isConnected) { clearInterval(t); render(); } } catch { /* ignore */ }
         }, 3000);
         });
       });
@@ -1379,7 +1382,7 @@ async function step8() {
   const L = lab(rec);
   curRec = rec;
   const key = `gl-test-${rid}`;
-  let since = wiz.stepStart[rid] || storeGet(key) || rec.live_at;
+  let since = wiz.stepStart[rid] || storeGet(key);
   if (!since) { since = new Date().toISOString(); storeSet(key, since); }
   wiz.stepStart[rid] = since;
   const target = rec.route === 'B' ? rec.guardline_number : rec.real_number;
@@ -1432,6 +1435,8 @@ async function step8() {
   q.append(yn('ring', `Did ${L}'s phone ring, showing GuardLine call?`), causes);
   q.addEventListener('change', () => {
     const a = ($('input[name=ring]:checked') || {}).value;
+    // Only once the family member says it rang is the call marked as their test (CODE-REVIEW-2 B2).
+    if (a === 'yes' && testCallId && isAdmin()) { api('POST', `/recipients/${e}/calls/${encodeURIComponent(testCallId)}/test`).catch(() => undefined); testCallId = null; }
     nextB.disabled = !(a === 'yes' && rec.live_at);
     causes.replaceChildren(...(a === 'no' ? [h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `If ${L}'s phone did not ring, the likely causes are:`)), h('ul', {},
       h('li', {}, 'GuardLine is not connected to the Twilio number (step 4) or the Twilio account is still a trial account.'),
@@ -1464,7 +1469,7 @@ async function step8() {
     h('h2', {}, `3. ${L}'s answer`), statusEl, h('p', {}, fallback),
     turnOnSec, phoneSec,
     testSec), { next: nextB, skip, title: `Ask ${L} and turn it on` });
-  let shown = false; let lastKey = '';
+  let shown = false; let lastKey = ''; let testCallId = null;
   const poll = async (force) => {
     if (document.hidden && !force) return;
     try {
@@ -1492,7 +1497,7 @@ async function step8() {
         if (calls.length && !shown) {
           shown = true; wiz.testSeen[rid] = true;
           const c = calls[0];
-          if (isAdmin()) api('POST', `/recipients/${e}/calls/${encodeURIComponent(c.id)}/test`).catch(() => undefined);
+          testCallId = c.id;
           landed.replaceChildren(h('div', { class: 'notice ok' }, h('p', {}, h('strong', {}, 'The test call arrived.')), h('p', {}, outcomeBadge(c.outcome), c.caller_number ? ` from ${fmtPhone(c.caller_number)}, ${dayTime(c.created_at)}` : ` ${dayTime(c.created_at)}`),
             c.outcome === 'held' && h('p', {}, 'It was put through with a caution. That is fine for a test.'),
             h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))));
@@ -1512,7 +1517,7 @@ async function step9() {
   const L = lab(rec);
   const off = await pauseCodes(rec);
   // A test is done when any call was logged after it went live (kept by the server, not just this tab).
-  let testDone = !!wiz.testSeen[rid];
+  let testDone = !!wiz.testSeen[rid] || !!rec.reached_at;
   if (!testDone && rec.live_at) { try { testDone = (await api('GET', `/recipients/${e}/calls?limit=1`)).length > 0; } catch { /* show the to-do */ } }
   const missing = [];
   if (!rec.live_at && !rec.declined_at) missing.push([`GuardLine is not turned on yet`, wizHref(8)]);

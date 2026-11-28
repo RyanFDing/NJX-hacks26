@@ -118,7 +118,7 @@ export function setupCall(o: { sentences: string[]; actionUrl: string; noKey: st
 
 /** For the Twilio Console fallback (a TwiML Bin): dial her directly if the server is unreachable. */
 export function fallbackTwiml(realNumber: string, callerId?: string): string {
-  return doc(dialVerb({ to: realNumber, callerId, timeoutSeconds: 25 }));
+  return doc(dialVerb({ to: realNumber, callerId, timeoutSeconds: 18 }));
 }
 
 export function empty(): string {

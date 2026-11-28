@@ -70,6 +70,8 @@ export interface RecipientRow {
   preset: 'clear' | 'warn_more' | 'never_stop';
   /** She kept the default when asked to share every call (no repeat asks for 30 days). */
   visibility_declined_at: string | null;
+  /** When the first call reached GuardLine for her (kept when history is deleted). */
+  reached_at: string | null;
   fallback_set: number;
   fallback_flow_sid: string | null;
   family_code_hash: string | null;
@@ -99,6 +101,8 @@ export interface Recipient {
   preset: 'clear' | 'warn_more' | 'never_stop';
   /** She kept the default when asked to share every call (no repeat asks for 30 days). */
   visibility_declined_at: string | null;
+  /** When the first call reached GuardLine for her (kept when history is deleted). */
+  reached_at: string | null;
   fallback_set: boolean;
   has_family_code: boolean;
   created_at: string;

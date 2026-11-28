@@ -40,6 +40,12 @@ export function activeCallCount(): number {
  * The server is shutting down (deploy or restart): put every call still being screened straight
  * through to her, from the GuardLine number, with no link back to this server (FAIL-OPEN-REVIEW M4).
  */
+let closing = false;
+/** Shutting down: refuse new media streams (Twilio then runs the fallback <Dial>) (CODE-REVIEW-2 M2). */
+export function stopAcceptingStreams(): void {
+  closing = true;
+}
+
 export async function failOpenAll(): Promise<void> {
   await Promise.all([...active].map(f => f.failOpenForShutdown().catch(() => undefined)));
 }
@@ -63,15 +69,15 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
   };
   const clientIp = (req: IncomingMessage): string => {
     if (deps.config.trustProxy) {
+      // Fly sets this itself; the first X-Forwarded-For entry is client-controlled, so it is not used.
       const fly = req.headers['fly-client-ip'];
       if (typeof fly === 'string' && fly) return fly;
-      const xff = req.headers['x-forwarded-for'];
-      if (typeof xff === 'string' && xff) return xff.split(',')[0].trim();
     }
     return req.socket.remoteAddress || 'unknown';
   };
 
   wss.on('connection', (twilioWs: WebSocket, req: IncomingMessage) => {
+    if (closing) { twilioWs.close(); return; }
     const trusted = signedByTwilio(req);
     const ip = clientIp(req);
     if (!trusted && (unstarted >= MAX_UNSTARTED || (perIp.get(ip) ?? 0) >= MAX_UNSTARTED_PER_IP)) {

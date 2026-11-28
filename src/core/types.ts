@@ -36,4 +36,6 @@ export type DecisionSource =
   | 'max_rounds'
   | 'callback'
   | 'caller'
-  | 'loop';
+  | 'loop'
+  /** Rang straight through with no check and no warning to her (restart, or Twilio unreachable). */
+  | 'direct';

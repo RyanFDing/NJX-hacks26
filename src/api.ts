@@ -204,7 +204,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       if (b.real_number !== undefined) { const v = normalizeNumber(b.real_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.real_number = v;
         // A different phone has not said yes: it goes back to the setup call (CODE-REVIEW-PROBAR #10).
         // Nor has it chosen to share every call (relay review 1100 m1).
-        if (v !== req.recipient!.real_number) { patch.live_at = null; patch.consent_at = null; patch.visibility = 'concerns'; patch.visibility_declined_at = null; } }
+        if (v !== req.recipient!.real_number) { patch.live_at = null; patch.consent_at = null; patch.visibility = 'concerns'; patch.visibility_declined_at = null; patch.reached_at = null; } }
       if (b.guardline_number !== undefined) { const v = normalizeNumber(b.guardline_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.guardline_number = v; }
       if (b.route !== undefined) patch.route = b.route === 'B' ? 'B' : 'A';
       if (b.carrier !== undefined) patch.carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;

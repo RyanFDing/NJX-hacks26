@@ -11,7 +11,7 @@ import { blockWithVoicemail, consentAnswer, setupCall, empty, forwardCall, hangu
 import { registerPendingStream } from './pending.js';
 import { normalizeNumber, maskNumber } from './phone.js';
 import { LINES, SETUP_CALL } from './core/lines.js';
-import { isRecentSetupCall } from './setup-calls.js';
+import { clearSetupCall, isRecentSetupCall } from './setup-calls.js';
 import { detailsKept } from './api.js';
 
 export interface VoiceDeps {
@@ -114,7 +114,8 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
     // Rung through for this number in the last 90 seconds: her carrier is handing it back because
     // she is busy or did not answer. Take a message instead of ringing her again (FAIL-OPEN-REVIEW M5).
     let again = false;
-    try { again = recentUnansweredSaved(db, r.id, from, 90_000); } catch { /* ring her */ }
+    // Only on route A: there her carrier hands back a call she is not answering. On route B nothing does.
+    if (r.route === 'A') { try { again = recentUnansweredSaved(db, r.id, from, 90_000); } catch { /* ring her */ } }
     if (again) {
       log('missed', contact.kind === 'emergency' ? 'emergency' : 'trusted', 'A saved number called again just after a ring to her phone, so the caller was offered a voice message instead of ringing her again.');
       xml(res, blockWithVoicemail({ line: LINES.notAvailable, actionUrl: `${base}/voice/voicemail?rid=${rid}`, recordingCallbackUrl: `${base}/voice/recording?rid=${rid}` }));
@@ -200,6 +201,8 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
   router.post('/setup-call', (req, res) => {
     const r = recipientFrom(req);
     if (!r) return xml(res, hangup());
+    // She picked up, so her carrier will not hand this call back (CODE-REVIEW-2 M1).
+    clearSetupCall(r.guardline_number);
     const rid = encodeURIComponent(r.id);
     if (req.query.purpose === 'visibility') {
       return xml(res, setupCall({ sentences: SETUP_CALL.visibility(r.family_name), actionUrl: `${config.publicBaseUrl}/voice/visibility?rid=${rid}`, noKey: SETUP_CALL.visibilityNoKey(r.family_name) }));
@@ -232,11 +235,10 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
     const r = recipientFrom(req);
     const status = String(req.body.DialCallStatus || '');
     if (!r) return xml(res, sayAndHangup(LINES.notAvailableNoMessage));
-    if (status === 'completed' || status === 'answered') {
-      // A saved number that calls again soon after an answered call is rung through again.
-      try { markAnswered(db, String(req.body.CallSid || ''), r.id); } catch { /* the call matters more */ }
-      return xml(res, hangup());
-    }
+    // The ring is over, whatever its result: a saved number calling again later is rung through
+    // again. Only a call handed back while this ring is still going is caught (CODE-REVIEW-2 B1).
+    try { markAnswered(db, String(req.body.CallSid || ''), r.id); } catch { /* the call matters more */ }
+    if (status === 'completed' || status === 'answered') return xml(res, hangup());
     // The record should not say more than happened: note that the ring did not reach her
     // (FAIL-OPEN-REVIEW m4).
     const note = status === 'failed' ? 'The call did not connect to her phone.' : status === 'canceled' ? 'The caller hung up before her phone was answered.' : status === 'busy' ? 'Her phone was busy.' : status === 'no-answer' ? 'Her phone rang and was not picked up.' : '';

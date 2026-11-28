@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import { initDb, migrateLegacyEnv } from './db.js';
 import { createVoiceRouter } from './twilio.js';
-import { failOpenAll, setupWebSocketServer } from './ws-handler.js';
+import { failOpenAll, setupWebSocketServer, stopAcceptingStreams } from './ws-handler.js';
 import { createApiRouter } from './api.js';
 import { rateLimit, sameOriginWrites, sessionMiddleware, twilioSignature } from './auth.js';
 import { twilioCallControl, type CallControl } from './call-control.js';
@@ -147,9 +147,12 @@ async function main() {
     console.log('Shutting down...');
     clearInterval(sweepTimer);
     setTimeout(() => process.exit(1), 15_000).unref();
-    // Calls being screened are put straight through first (FAIL-OPEN-REVIEW M4), at most 5 s.
+    // No new calls or streams from here; calls being screened are put straight through first
+    // (FAIL-OPEN-REVIEW M4, CODE-REVIEW-2 M2), at most 5 s.
+    stopAcceptingStreams();
+    const closed = new Promise<void>(res => server.close(() => res()));
     await Promise.race([failOpenAll(), new Promise(res => setTimeout(res, 5_000))]).catch(() => undefined);
-    server.close(() => {
+    void closed.then(() => {
       db.close();
       process.exit(0);
     });
