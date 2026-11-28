@@ -18,10 +18,11 @@ import { createRequire } from 'module';
 const VERSION: string = (() => {
   // Works from src/ (tsx) and from dist/src/ (the built image).
   const req = createRequire(import.meta.url);
+  const sha = process.env.GIT_SHA && process.env.GIT_SHA !== 'unknown' ? `+${process.env.GIT_SHA}` : '';
   for (const p of ['../package.json', '../../package.json']) {
-    try { return req(p).version as string; } catch { /* try the next */ }
+    try { return `${req(p).version as string}${sha}`; } catch { /* try the next */ }
   }
-  return 'unknown';
+  return `unknown${sha}`;
 })();
 
 export interface AppDeps {

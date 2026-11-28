@@ -26,7 +26,14 @@ You need:
 2. An **OpenAI** API key (platform.openai.com → API keys) with a little credit.
 3. A **Fly.io** account (needs a card) to run the server. Install `flyctl`.
 
-Deploy:
+Deploy with one command (it asks for the Twilio and OpenAI keys, creates everything on Fly.io, and prints the admin password; run it again later to update):
+
+```bash
+git clone https://github.com/RyanFDing/NJX-hacks26 && cd NJX-hacks26 && git checkout finish
+npm run deploy:fly
+```
+
+Or by hand ([docs/DEPLOY.md](docs/DEPLOY.md) has backups, restore and updating):
 
 ```bash
 git clone https://github.com/RyanFDing/NJX-hacks26 && cd NJX-hacks26 && git checkout finish
@@ -109,4 +116,4 @@ DB_PATH=demo.db npm run seed:demo   # fictional sample calls for screenshots
 
 ## Docs
 
-[SPEC](docs/SPEC.md) · [API](docs/API.md) · [Audit of the hackathon build](docs/AUDIT.md) · [Psychology research](docs/PSYCH-RESEARCH.md) · [Costs](docs/COSTS.md) · [Legal questions](docs/LEGAL-NOTES.md) · [Decisions and open items](docs/DECISIONS.md) · [Real-call test plan](docs/REAL-CALL-TEST.md) · [Launch kit](launch/)
+[SPEC](docs/SPEC.md) · [Deploy and operate](docs/DEPLOY.md) · [Use as a starter](docs/STARTER.md) · [API](docs/API.md) · [Audit of the hackathon build](docs/AUDIT.md) · [Psychology research](docs/PSYCH-RESEARCH.md) · [Costs](docs/COSTS.md) · [Legal questions](docs/LEGAL-NOTES.md) · [Decisions and open items](docs/DECISIONS.md) · [Real-call test plan](docs/REAL-CALL-TEST.md) · [Launch kit](launch/)
