@@ -1093,7 +1093,7 @@ function step2() {
       h('p', {}, '"Your friends and the pharmacy will not be asked anything."'),
       h('p', {}, '"When a stranger calls, what they say is written down and checked by computer programs from other companies. I will get an alert when something looks wrong, and I can read what the stranger said. It will not catch every scam."'),
       h('p', {}, '"You can turn it off any time, and I will not see your friends\' calls unless you say so."')),
-    h('div', { class: 'notice' }, h('p', {}, h('strong', {}, 'What you will see: '), 'the details of stopped calls and calls that came with a caution. Calls put through cleanly are listed without a number or name. Only your parent can let you see every call, by pressing 1 when GuardLine rings their phone. You can ask them later, in Settings.')),
+    h('div', { class: 'notice' }, h('p', {}, h('strong', {}, 'What you will see: '), 'the details of stopped calls, calls that came with a caution, and calls where the caller hung up on GuardLine. Calls put through cleanly are listed without a number or name. Only your parent can let you see every call, by pressing 1 when GuardLine rings their phone. You can ask them later, in Settings.')),
     h('div', { class: 'notice' }, h('p', {}, h('strong', {}, 'If they say no, stop here.'), ' Nothing has been set up yet, and you can ask again another day.')),
     h('p', { class: 'muted' }, 'They give their own answer on their own phone in step 8, when GuardLine rings them with you beside them: press 1 for yes, press 2 for no.'));
   wizFrame(2, c, { next: nextBtn('Next', () => { location.hash = '#/setup/3'; }) });
@@ -1336,7 +1336,9 @@ async function step8() {
     h('li', {}, `"Hello ${rec.name}. This is GuardLine, a computer voice, calling with ${fam}'s help."`),
     h('li', {}, '"If a number you have not saved calls you, GuardLine will answer first and ask who it is."'),
     h('li', {}, '"Saved numbers ring straight through."'),
-    h('li', {}, `"${fam} will see the calls GuardLine stops or warns you about, and will be told your answer."`),
+    h('li', {}, `"${fam} will see the calls GuardLine stops or warns you about."`),
+    h('li', {}, `"${fam} will also see calls where the caller hung up on GuardLine, with their number and what they said."`),
+    h('li', {}, `"${fam} will be told your answer."`),
     h('li', {}, '"Press 1 for yes. Press 2 for no. Press 3 to hear this again."')));
   // 2. call her
   const callBtn = h('button', { type: 'button', class: 'btn primary' }, `Call ${L} now`);
