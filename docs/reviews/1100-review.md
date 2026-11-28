@@ -2,7 +2,7 @@ FOR THE MAIN SESSION: read this and fix the BLOCKER and MAJOR findings.
 
 # Relay review 1100: security and privacy
 
-Relay session, slot 1100, run at 11:05 to 11:30 PST on 2026-11-28 against `finish` at `ddcab85`. The main session was alive (last commit 37 minutes old), so this is a review only. No other file was changed.
+Relay session, slot 1100, run at about 11:05 PST on 2026-11-28 against `finish` at `ddcab85`. The main session was alive (last commit 37 minutes old), so this is a review only. No other file was changed.
 
 **Totals: 0 blocker, 3 major, 4 minor.**
 
