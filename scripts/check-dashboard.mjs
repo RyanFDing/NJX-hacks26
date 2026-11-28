@@ -28,7 +28,7 @@ const base = `http://localhost:${server.address().port}/`;
 const iso = (minAgo) => new Date(Date.now() - minAgo * 60000).toISOString();
 const rec = (o) => ({ id: 'r1', name: 'Margaret', label: 'Mom', family_name: 'Dana', real_number: '+15555550101', guardline_number: '+15555550142', route: 'A', carrier: 'verizon',
   visibility: 'concerns', alert_forwarded: false, retention_days: 30, ntfy_server: 'https://ntfy.sh', ntfy_topic: 'gl-k3x9q2m7', has_ntfy_token: false,
-  consent_at: null, declined_at: null, live_at: null, weekly_summary: true, fallback_set: false, has_family_code: false, created_at: iso(9000), ...o });
+  consent_at: null, declined_at: null, live_at: null, weekly_summary: true, preset: 'clear', fallback_set: false, has_family_code: false, created_at: iso(9000), ...o });
 const call = (id, outcome, min, o = {}) => ({ id, recipient_id: 'r1', caller_number: '+15555550' + (200 + Number(id.slice(1))), caller_name: null, stated_purpose: null, outcome,
   decision_source: 'screener', sure: true, risk_reasoning: null, red_flags: [], questions_asked: 2, screening_ms: 21000, transcript: null, has_voicemail: false, voicemail_seconds: null, voicemail_text: null, details_kept: true, created_at: iso(min), ...o });
 const transcript = [
@@ -69,6 +69,7 @@ async function api(route) {
   if (p === '/service-status') return json(route, 200, { ok: S.svcOk, consecutive_failures: S.svcOk ? 0 : 3, last_failure_at: S.svcOk ? null : iso(2), last_success_at: iso(30) });
   if (p === '/backup') return S.backupFail ? json(route, 404, { error: 'Sample: there is no real database to download.' }) : route.fulfill({ status: 200, contentType: 'application/vnd.sqlite3', headers: { 'content-disposition': 'attachment; filename="guardline-test.db"' }, body: Buffer.from('SQLite format 3') });
   if (p === '/doctor') return json(route, S.role === 'admin' ? 200 : 403, S.role === 'admin' ? { checks: [{ name: "GuardLine's web address", level: 'ok', detail: 'PUBLIC_BASE_URL is set.' }, { name: 'Twilio', level: 'warn', detail: 'The account balance is low.', fix: 'Add credit in the Twilio Console.' }, { name: 'OpenAI account', level: 'fail', detail: 'OpenAI refused the key.', fix: 'Check the OpenAI key and credit, then restart GuardLine.' }] } : { error: 'Not allowed.' });
+  if (p === '/presets') return json(route, 200, [{ id: 'clear', name: 'Stop only clear scams (recommended)', meaning: 'Stops a call only when very sure.' }, { id: 'warn_more', name: 'Warn on more calls', meaning: 'More calls ring through with a caution.' }, { id: 'never_stop', name: "Never stop a call, only ask who's calling", meaning: 'Every call rings through.' }]);
   if (p === '/forwarding-codes') return json(route, 200, { verizon: { on: '*71 + the GuardLine number', off: '*73', source: 'https://www.verizon.com/support/call-forwarding-faqs/', verified: false }, att: { on: '*004*GuardLine number#', off: '##004#', source: 'https://www.att.com/support/article/wireless/KM1008820/', verified: false }, tmobile: { on: '**004*GuardLine number#', off: '##004#', source: 'https://www.t-mobile.com/support/plans-features/call-forwarding', verified: false } });
   if (p === '/recipients' && m === 'GET') return json(route, 200, S.empty ? [] : S.people);
   if (p === '/recipients' && m === 'POST') { if (S.people.some((x) => x.guardline_number.slice(-4) === String(body.guardline_number).replace(/\D/g, '').slice(-4))) return json(route, 409, { error: 'That GuardLine number is already protecting someone.' }); const r = rec({ ...body, id: 'r3', carrier: body.carrier || null, consent_at: null, fallback_set: false, route: body.route || 'A' }); S.people.push(r); return json(route, 201, r); }
@@ -205,10 +206,26 @@ t = await look('home-declined', { shot: true });
 ok(t.includes("Grandpa said no, so GuardLine is off. Grandpa's phone rings as before. That is Grandpa's decision.") && !/Talk with Grandpa|ask what worried/.test(t), 'declined notice is calm');
 ok(!(await page.locator('.notice.stop').count()) && !(await page.locator('button:has-text("Ask Grandpa again")').count()) && !/Voice messages|Callers who hung up|chose: you see/.test(t), 'declined home: not red, no ask-again button, no empty blocks');
 await go('#/p/r4/settings'); await page.waitForSelector('summary:has-text("If Grandpa changes their mind")'); await page.click('summary:has-text("If Grandpa changes their mind")');
-await page.click('button:has-text("Ask Grandpa again on the phone")'); await page.waitForSelector('dialog[open]'); await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
+await page.click('button:has-text("Ask Grandpa again on the phone")'); await page.waitForSelector('dialog.dlg[open]'); await page.keyboard.press('Escape'); await page.waitForSelector('dialog.dlg', { state: 'detached' });
 ok(S.calledHer.length === 0, 'Escape does not place the call');
 await page.click('button:has-text("Ask Grandpa again on the phone")'); await page.click('dialog button:has-text("Call now")');
 await page.waitForSelector("text=GuardLine is calling Grandpa's phone now."); ok(S.calledHer.at(-1) === 'consent', 'resume uses a new setup call'); S.calledHer = [];
+// header: logo + Menu on a phone (sheet), inline nav on desktop
+if ((await page.evaluate(() => window.innerWidth)) < 640) {
+  ok(await page.locator('#nav').isHidden() && await page.locator('#menu-btn').isVisible(), 'phone: nav is behind a Menu button');
+  ok(await page.evaluate(() => document.querySelector('.top').getBoundingClientRect().height < 80), 'phone: header is one row');
+  await page.click('#menu-btn'); await page.waitForSelector('dialog.sheet[open]');
+  ok((await page.getAttribute('#menu-btn', 'aria-expanded')) === 'true' && /Settings/.test(await page.locator('dialog.sheet').innerText()), 'menu opens as a sheet, aria-expanded true');
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
+  ok(await page.evaluate(() => !!document.activeElement.closest('dialog.sheet')), 'menu traps focus');
+  await page.keyboard.press('Escape'); await page.waitForSelector('dialog.sheet', { state: 'hidden' });
+  await page.waitForTimeout(200);
+  ok((await page.getAttribute('#menu-btn', 'aria-expanded')) === 'false' && await page.evaluate(() => document.activeElement.id === 'menu-btn'), 'Escape closes the menu and focus returns to the button');
+  await page.click('#menu-btn'); await page.click('dialog.sheet a:has-text("Saved numbers")'); await page.waitForSelector('text=Always ring through'); ok(page.url().endsWith('/contacts'), 'menu link navigates and closes the sheet');
+  await go('#/p/r1'); await page.waitForSelector('text=All calls');
+} else {
+  ok(await page.locator('#menu-btn').isHidden() && await page.locator('#nav').isVisible(), 'desktop: inline nav, no Menu button');
+}
 // 4 call detail
 await go('#/p/r1'); await page.waitForSelector('text=All calls');
 await page.click('a.logmain:has-text("Put through with a caution")'); await page.waitForSelector('text=Questions asked');
@@ -229,8 +246,8 @@ await look('contacts', { shot: true });
 await page.fill('#c-name', 'Dr. Lee Office'); await page.fill('#c-num', '(555) 555-0330'); await page.fill('#c-rel', 'doctor'); await page.click('button:has-text("Save this number")');
 await page.waitForSelector('text=Dr. Lee Office');
 await page.fill('#c-name', 'Dup'); await page.fill('#c-num', '5555550330'); S.expectHttp = true; await page.click('button:has-text("Save this number")'); await page.waitForSelector('text=That number is already saved.'); S.expectHttp = false;
-await page.click('button[aria-label="Remove Dr. Lee Office"]'); await page.waitForSelector('dialog[open]'); await look('contacts-confirm');
-await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' }); ok((await page.locator('text=Dr. Lee Office').count()) > 0, 'Escape cancels remove');
+await page.click('button[aria-label="Remove Dr. Lee Office"]'); await page.waitForSelector('dialog.dlg[open]'); await look('contacts-confirm');
+await page.keyboard.press('Escape'); await page.waitForSelector('dialog.dlg', { state: 'detached' }); ok((await page.locator('text=Dr. Lee Office').count()) > 0, 'Escape cancels remove');
 await page.click('button[aria-label="Remove Dr. Lee Office"]'); await page.click('dialog button:has-text("Remove")'); await page.waitForSelector('text=Dr. Lee Office', { state: 'detached' });
 // facts
 await go('#/p/r1/facts'); await page.waitForSelector('text=Biscuit'); await look('facts');
@@ -244,12 +261,14 @@ await page.fill('#secret', 'admin-pass'); await page.click('button:has-text("Sig
 ok(page.url().endsWith('#/p/r1/contacts'), 'sign-in returns to the same page');
 // 6 settings
 await go('#/p/r1/settings'); await page.waitForSelector('text=Send a test alert');
-ok((await page.locator('nav >> text=Secret question').count()) === 1, 'nav says Secret question');
+ok((await page.locator('#nav >> text=Secret question').count()) === 1, 'nav says Secret question');
 t = await look('settings', { shot: true });
 ok(t.includes('https://ntfy.sh/gl-k3x9q2m7') && t.includes('ntfy://ntfy.sh/gl-k3x9q2m7'), 'ntfy links');
+ok(/Stop only clear scams \(recommended\)/.test(t) && /Warn on more calls/.test(t) && /Never stop a call, only ask who's calling/.test(t) && await page.locator('input[name=preset][value=clear]').isChecked(), 'settings: three presets from the API, recommended is selected');
+await page.check('input[name=preset][value=warn_more]');
 await page.selectOption('#retention', '90'); await page.uncheck('#weekly-summary'); await page.click('button:has-text("Save settings")'); await page.waitForSelector('text=Saved.');
 ok(await page.evaluate(() => document.activeElement && document.activeElement.textContent === 'Save settings'), 'focus stays on Save settings after saving');
-ok(S.people[0].retention_days === 90 && S.people[0].weekly_summary === false, 'settings patched (retention, weekly summary)');
+ok(S.people[0].retention_days === 90 && S.people[0].weekly_summary === false && S.people[0].preset === 'warn_more', 'settings patched (retention, weekly summary, preset)');
 ok(/A weekly summary push \(counts only\)/.test(t), 'weekly summary toggle');
 // what the family sees: widening needs her own key press
 ok(/Only Mom can choose to share every call, by pressing 1 when GuardLine rings their phone\./.test(t), 'visibility says only she can widen');
@@ -265,7 +284,7 @@ t = await look('home-all', { shot: true }); ok(/Saved number(?!s)/.test(t) && t.
 ok((await page.locator('li.logrow:has-text("Said Pat") button:has-text("Always let this number through")').count()) === 1, 'clean call from a real caller offers Always let through');
 await go('#/p/r1/settings'); await page.click('button:has-text("Show only stopped and cautioned calls")'); await page.waitForSelector('text=Only calls that were stopped or came with a caution'); ok(S.people[0].visibility === 'concerns', 'narrowing works');
 // pause and turn back on
-await page.click('button:has-text("Pause GuardLine")'); await page.waitForSelector('dialog[open]'); await page.click('dialog button:has-text("Pause GuardLine")');
+await page.click('button:has-text("Pause GuardLine")'); await page.waitForSelector('dialog.dlg[open]'); await page.click('dialog button:has-text("Pause GuardLine")');
 await page.waitForSelector('button:has-text("Turn back on")'); ok(S.people[0].live_at === null, 'pause sends live:false');
 await page.click('button:has-text("Turn back on")'); await page.waitForSelector('button:has-text("Pause GuardLine")'); ok(S.goLive.at(-1) && S.people[0].live_at !== null, 'turn back on uses go-live');
 // screening down: red notice on people and home, polled without stealing focus
@@ -299,14 +318,14 @@ const [dlw] = await Promise.all([page.waitForEvent('download'), page.click('butt
 ok(dlw.suggestedFilename() === 'guardline-test.db', 'backup saved with the filename from Content-Disposition');
 ok(/OK/.test(t) && /Needs attention/.test(t) && /Not working/.test(t) && /What to do: Check the OpenAI key and credit/.test(t), 'server check lists markers, detail and fix');
 ok(/A copy of every person's calls and settings\. Keep it somewhere private\./.test(t), 'backup sentence');
-await page.click('button:has-text("Delete everything GuardLine has kept about Mom")'); await page.waitForSelector('dialog[open]'); t = await look('settings-delete-dialog', { shot: true }); ok(/pharmacy and doctor will be asked questions again/.test(await page.locator('dialog').innerText()), 'delete dialog warns about saved numbers');
+await page.click('button:has-text("Delete everything GuardLine has kept about Mom")'); await page.waitForSelector('dialog.dlg[open]'); t = await look('settings-delete-dialog', { shot: true }); ok(/pharmacy and doctor will be asked questions again/.test(await page.locator('dialog.dlg').innerText()), 'delete dialog warns about saved numbers');
 await page.click('dialog button:has-text("Delete everything")'); await page.waitForSelector('text=Deleted 8 calls, 2 voice messages, 2 saved numbers and 1 fact. 1 voice message could not be deleted from Twilio yet; GuardLine will keep trying every hour.');
 await page.fill('#ntfy-token', 'tk_secret'); await page.click('button:has-text("Save token")');
 await page.click('button:has-text("Make a family code")'); await page.waitForSelector('#family-code'); ok((await page.locator('#family-code').innerText()) === 'FAM-7KQ2-9XTR', 'family code shown');
 await page.click('button:has-text("Copy code")');
-await page.click('button:has-text("Remove this person")'); await page.waitForSelector('dialog[open]');
+await page.click('button:has-text("Remove this person")'); await page.waitForSelector('dialog.dlg[open]');
 ok(await page.locator('dialog button:has-text("Remove for good")').isDisabled(), 'remove needs the name typed');
-await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
+await page.keyboard.press('Escape'); await page.waitForSelector('dialog.dlg', { state: 'detached' });
 await go('#/p/r4/settings'); await page.waitForSelector('summary:has-text("Advanced")'); await page.click('summary:has-text("Advanced")');
 await page.click('button:has-text("Remove this person")'); await page.fill('dialog input', 'harold'); await page.click('dialog button:has-text("Remove for good")');
 await page.waitForSelector('text=Harold was removed. 2 voice messages could not be deleted from Twilio yet; GuardLine will keep trying every hour.');
@@ -363,7 +382,7 @@ ok(await page.locator('button:has-text("Next")').isDisabled(), 'step6 Next disab
 await page.reload(); await page.waitForSelector('text=Step 6 of 9');
 ok(await page.locator('button:has-text("Next")').isDisabled(), 'step6 Next disabled after reload');
 await look('step6-empty', { shot: true });
-await page.click('button:has-text("Skip for now")'); await page.waitForSelector('dialog[open]'); await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
+await page.click('button:has-text("Skip for now")'); await page.waitForSelector('dialog.dlg[open]'); await page.keyboard.press('Escape'); await page.waitForSelector('dialog.dlg', { state: 'detached' });
 await page.fill('#c-name', 'Corner Pharmacy'); await page.fill('#c-num', '555 555 0311'); await page.click('button:has-text("Save this number")'); await page.waitForSelector('text=Corner Pharmacy');
 await look('step6');
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 7 of 9');
@@ -371,7 +390,10 @@ t = await look('step7');
 ok((await page.locator('a[href="https://ntfy.sh/gl-k3x9q2m7"]').count()) >= 1 && /App Store/.test(t) && /Google Play/.test(t), 'step7 content');
 ok(/opens in a new tab/.test(await page.locator('a[href^="https://apps.apple.com"]').innerText()), 'new-tab links say so');
 await page.click('button:has-text("Send a test alert")'); await page.waitForSelector('text=Test alert sent.');
+ok(await page.locator('input[name=preset][value=clear]').isChecked(), 'step7 offers the presets with the recommended one picked');
+await page.check('input[name=preset][value=never_stop]');
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 8 of 9');
+ok(S.people.find((x) => x.id === 'r3').preset === 'never_stop', 'step7 saves the chosen preset');
 t = await look('step8-ask', { shot: true });
 ok(/Ask Grandma and turn it on/.test(t) && t.includes("Grandma, there's a receptionist for numbers you don't know. Friends and the doctor you've saved ring straight through. I only hear about the scam ones. One button press turns it off. Try it for a month?"), 'step8 title and the ask script');
 ok(await page.locator('button:has-text("Turn on GuardLine")').isDisabled() && /Not answered yet/.test(t) && /This turns on once Grandma has said yes\./.test(t) && (await page.locator('text=Then make a test call').isHidden()), 'turn on waits for her yes, says why; test call comes after');
@@ -384,8 +406,8 @@ await go('#/people'); await page.waitForSelector("text=GuardLine is not answerin
 await go('#/p/r3/setup/8'); await page.waitForSelector('text=Step 8 of 9'); const glBefore = S.goLive.length;
 await page.click('button:has-text("Call Grandma now")'); await page.waitForSelector("text=GuardLine is calling Grandma's phone.");
 ok(S.calledHer.at(-1) === 'consent', 'Call now uses the setup call');
-await page.click('button:has-text("I can\'t call Grandma now")'); await page.waitForSelector('dialog[open]');
-ok(/While a real caller waits, Grandma will be asked a yes or no question\. That can feel rushed or confusing\./.test(await page.locator('dialog').innerText()) && /Only do this if you cannot call Grandma now/.test(await page.locator('dialog').innerText()) && await page.evaluate(() => document.activeElement.textContent === 'Cancel'), 'fallback dialog names the cost, Cancel is focused'); await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
+await page.click('button:has-text("I can\'t call Grandma now")'); await page.waitForSelector('dialog.dlg[open]');
+ok(/While a real caller waits, Grandma will be asked a yes or no question\. That can feel rushed or confusing\./.test(await page.locator('dialog.dlg').innerText()) && /Only do this if you cannot call Grandma now/.test(await page.locator('dialog.dlg').innerText()) && await page.evaluate(() => document.activeElement.textContent === 'Cancel'), 'fallback dialog names the cost, Cancel is focused'); await page.keyboard.press('Escape'); await page.waitForSelector('dialog.dlg', { state: 'detached' });
 ok(S.goLive.length === glBefore && S.people.find((x) => x.id === 'r3').live_at === null, 'Escape does not turn it on');
 S.people.find((x) => x.id === 'r3').consent_at = iso(0); // she pressed 1
 await page.waitForSelector('text=Said yes:', { timeout: 8000 });

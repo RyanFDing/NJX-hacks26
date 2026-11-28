@@ -213,26 +213,45 @@ function confirmDialog({ title, body, confirmLabel = 'Confirm', danger = false, 
 }
 
 // ---------- chrome ----------
-function renderNav(active) {
-  const nav = $('#nav');
-  nav.replaceChildren();
-  if (!session) return;
+function navItems(active) {
   const link = (href, text, key) => h('a', { href, 'aria-current': active === key ? 'page' : null }, text);
   const rid = currentRid();
-  if (session.role === 'admin') nav.append(link('#/people', 'People', 'people'));
+  const out = [];
+  if (session.role === 'admin') out.push(link('#/people', 'People', 'people'));
   if (rid) {
     const e = encodeURIComponent(rid);
-    nav.append(link(`#/p/${e}`, 'Calls', 'home'), link(`#/p/${e}/contacts`, 'Saved numbers', 'contacts'),
+    out.push(link(`#/p/${e}`, 'Calls', 'home'), link(`#/p/${e}/contacts`, 'Saved numbers', 'contacts'),
       link(`#/p/${e}/facts`, 'Secret question', 'facts'), link(`#/p/${e}/settings`, 'Settings', 'settings'));
   }
-  const out = h('button', { type: 'button', class: 'linkbtn' }, 'Sign out');
-  out.addEventListener('click', async () => {
+  const so = h('button', { type: 'button', class: 'linkbtn' }, 'Sign out');
+  so.addEventListener('click', async () => {
     try { await api('POST', '/logout'); } catch { /* ignore */ }
     // Forget the family phone numbers kept in this browser for the fridge card (security review L8).
     try { for (const k of Object.keys(localStorage)) if (k.startsWith('gl-family-phone')) localStorage.removeItem(k); } catch { /* ignore */ }
     session = null; returnTo = ''; flash = ''; recCache.clear(); location.hash = '#/login';
   });
-  nav.append(out);
+  out.push(so);
+  return out;
+}
+// Desktop: inline nav. Phone: a "Menu" button opens a sheet (native dialog: focus trap, Escape, focus returns).
+function renderNav(active) {
+  const nav = $('#nav');
+  nav.replaceChildren();
+  const btn = $('#menu-btn');
+  if (!session) { btn.hidden = true; return; }
+  btn.hidden = false;
+  nav.append(...navItems(active));
+  let sheet = $('#menu-sheet');
+  if (!sheet) {
+    sheet = h('dialog', { id: 'menu-sheet', class: 'sheet', 'aria-label': 'Menu' });
+    document.body.append(sheet);
+    btn.addEventListener('click', () => { sheet.showModal(); btn.setAttribute('aria-expanded', 'true'); });
+    sheet.addEventListener('close', () => { btn.setAttribute('aria-expanded', 'false'); btn.focus(); });
+    sheet.addEventListener('click', (ev) => { if (ev.target === sheet || (ev.target.closest && ev.target.closest('a, .linkbtn'))) sheet.close(); });
+  }
+  const close = h('button', { type: 'button', class: 'btn small' }, 'Close menu');
+  close.addEventListener('click', () => sheet.close());
+  sheet.replaceChildren(h('nav', { 'aria-label': 'Menu' }, ...navItems(active)), h('div', { class: 'cta-row' }, close));
 }
 function currentRid() {
   const m = /^#\/p\/([^/]+)/.exec(location.hash);
@@ -733,18 +752,28 @@ async function viewFacts(rid) {
   page('A secret question', p.el);
 }
 
+// ---------- strictness presets ----------
+const getPresets = () => api('GET', '/presets').then((r) => (Array.isArray(r) ? r : null)).catch(() => null);
+function presetFieldset(presets, current, legend = 'How strict GuardLine is') {
+  return h('fieldset', {}, h('legend', {}, legend), presets.map((p) => h('label', { class: 'choice' },
+    h('input', { type: 'radio', name: 'preset', value: p.id, checked: current === p.id }), h('span', {}, p.name, h('small', {}, p.meaning)))));
+}
+const pickedPreset = (root) => { const r = (root || document).querySelector('input[name=preset]:checked'); return r ? r.value : null; };
+
 // ---------- settings ----------
 async function viewSettings(rid) {
   const e = encodeURIComponent(rid);
   const rec = await getRec(rid, true);
   const admin = session.role === 'admin';
   const L = lab(rec);
+  const presets = admin ? await getPresets() : null;
   const alertFwd = h('input', { type: 'checkbox', id: 'alert-fwd', checked: !!rec.alert_forwarded, style: 'width:24px;height:24px' });
   const weekly = h('input', { type: 'checkbox', id: 'weekly-summary', checked: rec.weekly_summary !== false, style: 'width:24px;height:24px' });
   const ret = h('select', { id: 'retention' }, [7, 30, 90, 365].map((d) => h('option', { value: String(d), selected: Number(rec.retention_days) === d }, `${d} days`)));
   if (![7, 30, 90, 365].includes(Number(rec.retention_days))) ret.prepend(h('option', { value: String(rec.retention_days), selected: true }, `${rec.retention_days} days`));
   const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save settings');
   const form = h('form', { class: 'card', novalidate: true },
+    presets && presetFieldset(presets, rec.preset || 'clear'),
     h('fieldset', {}, h('legend', {}, 'Alerts'),
       h('label', { class: 'choice', for: 'alert-fwd' }, alertFwd, h('span', {}, 'Also alert me when a call is put through cleanly', h('small', {}, 'Off by default. Calls with a caution and voice messages always alert you.'))),
       h('label', { class: 'choice', for: 'weekly-summary' }, weekly, h('span', {}, 'A weekly summary push (counts only)', h('small', {}, 'One push a week with counts. No names or numbers.')))),
@@ -753,7 +782,7 @@ async function viewSettings(rid) {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     await act(save, async () => {
-      const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, weekly_summary: weekly.checked, retention_days: Number(ret.value) });
+      const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, weekly_summary: weekly.checked, retention_days: Number(ret.value), ...(pickedPreset(form) ? { preset: pickedPreset(form) } : {}) });
       recCache.set(rid, r); announce('Settings saved'); const m = $('#save-msg'); if (m) m.textContent = 'Saved.';
     });
   });
@@ -1212,17 +1241,24 @@ async function step6() {
 
 async function step7() {
   const rec = await getRec(wiz.rid, true);
+  const presets = await getPresets();
   const topicUrl = `${safeUrl(rec.ntfy_server, 'https://ntfy.sh').replace(/\/+$/, '')}/${rec.ntfy_topic}`;
   const test = h('button', { type: 'button', class: 'btn primary' }, 'Send a test alert');
   const msg = h('p', { role: 'status', class: 'small' });
   test.addEventListener('click', () => act(test, async () => { await api('POST', `/recipients/${encodeURIComponent(wiz.rid)}/alerts/test`); msg.textContent = 'Test alert sent. It should arrive on your phone within a few seconds. If it did not, check you subscribed to the topic below.'; announce('Test alert sent'); }));
-  wizFrame(7, h('div', {},
+  const body7 = h('div', {},
     h('p', { class: 'lead' }, 'GuardLine tells you about calls through ntfy, a free app that shows alerts on your phone. Alerts never contain names, numbers or what was said.'),
     h('ol', { class: 'steps' },
       h('li', {}, 'Install ntfy on your phone: ', h('a', { href: 'https://apps.apple.com/app/ntfy/id1625396347', target: '_blank', rel: 'noopener' }, 'App Store (iPhone)'), ' or ', h('a', { href: 'https://play.google.com/store/apps/details?id=io.heckel.ntfy', target: '_blank', rel: 'noopener' }, 'Google Play (Android)'), '.'),
       h('li', {}, 'Subscribe to your private topic: tap ', h('a', { href: topicUrl, target: '_blank', rel: 'noopener' }, topicUrl), ' on your phone, or add the topic name ', h('span', { class: 'code' }, rec.ntfy_topic), ' in the app.'),
       h('li', {}, 'Send a test alert and check it arrives.')),
-    h('div', { class: 'cta-row' }, test), msg), { next: nextBtn('Next', () => { location.hash = wizHref(8); }) });
+    h('div', { class: 'cta-row' }, test), msg,
+    presets && h('div', {}, h('h2', {}, 'Optional: how strict should GuardLine be?'), presetFieldset(presets, rec.preset || 'clear', 'Choose one (the recommended one is already picked)')));
+  wizFrame(7, body7, { next: nextBtn('Next', (b) => act(b, async () => {
+    const pr = pickedPreset(body7);
+    if (pr && pr !== (rec.preset || 'clear')) { const r = await api('PATCH', `/recipients/${encodeURIComponent(wiz.rid)}`, { preset: pr }); recCache.set(wiz.rid, r); }
+    location.hash = wizHref(8);
+  })) });
 }
 
 async function step8() {

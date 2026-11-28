@@ -10,7 +10,7 @@
   var rec = function (o) {
     return Object.assign({ id: 'r1', name: 'Margaret', label: 'Mom', family_name: 'Dana', real_number: '+15555550101', guardline_number: '+15555550142', route: 'A', carrier: 'verizon',
       visibility: 'concerns', alert_forwarded: false, retention_days: 30, ntfy_server: 'https://ntfy.sh', ntfy_topic: 'gl-sample7k2m', has_ntfy_token: false,
-      consent_at: null, declined_at: null, live_at: null, weekly_summary: true, fallback_set: false, has_family_code: false, created_at: iso(9000) }, o);
+      consent_at: null, declined_at: null, live_at: null, weekly_summary: true, preset: 'clear', fallback_set: false, has_family_code: false, created_at: iso(9000) }, o);
   };
   var call = function (id, outcome, min, o) {
     return Object.assign({ id: id, recipient_id: 'r1', caller_number: '+15555550' + (200 + Number(id.slice(1))), caller_name: null, stated_purpose: null, outcome: outcome,
@@ -42,6 +42,10 @@
     facts: { r1: [{ id: 'f1', fact: 'The first dog was called Biscuit', created_at: iso(900) }] },
     seq: 10, role: 'admin', testSeen: {}
   };
+  var PRESETS = [
+    { id: 'clear', name: 'Stop only clear scams (recommended)', meaning: 'GuardLine stops a call only when it is very sure. Otherwise the call rings through, with a caution if unsure.' },
+    { id: 'warn_more', name: 'Warn on more calls', meaning: 'More calls ring through with a caution. Stops are rare.' },
+    { id: 'never_stop', name: "Never stop a call, only ask who's calling", meaning: 'Every call rings through. GuardLine asks who is calling and why, and cautions when unsure.' }];
   var CODES = { verizon: { on: '*71 + the GuardLine number', off: '*73', source: 'https://www.verizon.com/support/call-forwarding-faqs/', verified: false },
     att: { on: '*004*GuardLine number#', off: '##004#', source: 'https://www.att.com/support/article/wireless/KM1008820/', verified: false },
     tmobile: { on: '**004*GuardLine number#', off: '##004#', source: 'https://www.t-mobile.com/support/plans-features/call-forwarding', verified: false } };
@@ -64,6 +68,7 @@
     if (path === '/logout') { S.loggedIn = false; return reply(200, { ok: true }); }
     if (!S.loggedIn) return reply(401, { error: 'Sign in first.' });
     if (path === '/me') return reply(200, { role: 'admin' });
+    if (path === '/presets') return reply(200, PRESETS);
     if (path === '/forwarding-codes') return reply(200, CODES);
     if (path === '/service-status') return reply(200, { ok: true, consecutive_failures: 0, last_failure_at: null, last_success_at: iso(1) });
     if (path === '/backup') return reply(404, { error: 'Sample: there is no real database to download.' });
