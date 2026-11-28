@@ -14,6 +14,7 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 
 - **Rule 8 / step 9 / rule 14: current pricing and API pages could not be opened.** This cloud session's network allows only the npm registry and GitHub; openai.com, platform.openai.com, developers.openai.com, twilio.com, fly.io, render.com, ftc.gov and the carrier sites all fail DNS. All prices, API shapes and carrier codes came from web-search summaries that cite those pages. Every such figure is marked "from search summary, unverified" with the pricing-page link. Ryan should open the links and confirm before any number goes in front of a judge.
 - **Realtime API migration (rule 14).** Done from search summaries of OpenAI's GA migration notes, not from the docs themselves. The bridge accepts both the beta and GA event names and logs unknown events, so it works whichever is right; needs one real call to confirm.
+- **Deck QR code (step 10).** Downloading a QR-code package with `npx` was refused by this session's permission check, so the deck shows the demo URL in large type instead of a QR code until one is added.
 - **Psychologist research** has no verbatim Reddit or forum quotes; reddit.com was unreachable. Evidence is second-hand and labelled `reported`.
 
 ## Needs Ryan
