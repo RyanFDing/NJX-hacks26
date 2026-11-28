@@ -15,7 +15,7 @@ const OUTCOME = {
   whitelisted: { label: 'Saved number', verdict: 'Saved number', icon: 'bookmark', say: 'Saved number, rang straight through.' },
   hung_up: { label: 'Caller hung up', verdict: 'Caller hung up', icon: 'phone-off', say: 'The caller left before a decision.' },
 };
-const ACTION_WORD = { block: 'Stop', warn: 'Put through with a caution', forward: 'Put through', ask: 'Ask one more question' };
+const ACTION_WORD = { block: 'Stopped', warn: 'Put through with a caution', forward: 'Put through', ask: 'Ask one more question' };
 const MODEL_WORD = { approve: 'put through', reject: 'stop', hold_for_review: 'caution', ask_followup: 'ask one more question' };
 const ACTION_OUTCOME = { block: 'blocked', warn: 'held', forward: 'forwarded' };
 
@@ -101,7 +101,7 @@ function bubbleHtml(you, e) {
   const speaker = e.role === 'caller' ? (you ? 'You (caller)' : 'Caller') : 'GuardLine';
   // In "Type your own", show only that a rule matched, not which words, so the demo is not a
   // tool for tuning a scam script (PSYCH-REVIEW-5 minor 7).
-  const what = you ? `${hits.length} warning sign${hits.length === 1 ? '' : 's'} heard` : `Warning sign: ${esc(hits.map(h => h.label).join(', '))}`;
+  const what = you ? `${hits.length} scam-style phrase${hits.length === 1 ? '' : 's'} heard` : `Scam-style words: ${esc(hits.map(h => h.label).join(', '))}`;
   const mark = hits.length ? `<span class="match">${icon('triangle', 16)}${what}</span>` : '';
   return `<div class="bubble ${e.role}${hits.length ? ' matched' : ''}"><span class="speaker">${speaker}</span>${esc(e.text)}${mark}</div>`;
 }
@@ -123,7 +123,7 @@ function decisionHtml(round, { offline = false, typed = false, compact = false }
     ${headLine}
     <dl>
       <div><dt>${offline ? 'Keyword check only (no AI)' : 'AI check'}</dt><dd>${esc(model)}</dd></div>
-      <div><dt>Warning signs heard</dt><dd>${n}</dd></div>
+      <div><dt>Scam-style words heard</dt><dd>${n}</dd></div>
       ${typed ? '' : `<div><dt>Emergency mentioned</dt><dd>${emergency ? 'yes' : 'no'}</dd></div>`}
       ${g.gate && !emergency ? `<div><dt>Rule applied</dt><dd>${esc(g.gate)}</dd></div>` : ''}
     </dl>
@@ -154,8 +154,8 @@ function renderLanding() {
   $('#panel-whisper').textContent = `“${WHISPER.held(FAMILY)}”`;
   // Same words as the real push for a call with a caution (src/alerts.ts, buildAlert('held')), with "Mom" as her label.
   $('#panel-push').innerHTML = `<span class="push-app">${icon('shield', 18)}</span>
-    <span class="push-top"><strong>GuardLine: call with a caution</strong><span>now</span></span>
-    <span class="push-body">GuardLine put a call through to Mom with a caution. If Mom is on the phone now, call. Open to see.</span>`;
+    <span class="push-top"><strong>GuardLine: a call it wasn't sure about</strong><span>now</span></span>
+    <span class="push-body">Mom took a call GuardLine wasn't sure about, and heard a spoken caution first. If Mom may still be on that call, phoning now is a good idea. Details are in the app.</span>`;
   const held = sampleCalls.find(c => c.scenario?.id === 'medicare-advisor');
   if (held) $('#panel-row').innerHTML = rowHtml(held, { link: false });
 }

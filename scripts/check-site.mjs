@@ -148,8 +148,8 @@ await page.click('#skip-play').catch(() => {});
 await page.waitForSelector('#player-result .result', { timeout: 20000 });
 {
   const dec = await page.$$eval('#player-log .decision', els => els.map(e => e.innerText));
-  if (!dec.length || !/GuardLine decided: Stop \(sure\)/.test(dec[dec.length - 1])) fail(`player: no "GuardLine decided: Stop (sure)" card (${dec.join(' | ')})`);
-  if (!/AI check\s+stop \(sure\)/.test(dec[dec.length - 1]) || !/Warning signs heard\s+\d+/.test(dec[dec.length - 1]) || !/Emergency mentioned\s+no/.test(dec[dec.length - 1])) fail('player: decision card rows missing');
+  if (!dec.length || !/GuardLine decided: Stopped \(sure\)/.test(dec[dec.length - 1])) fail(`player: no "GuardLine decided: Stopped (sure)" card (${dec.join(' | ')})`);
+  if (!/AI check\s+stop \(sure\)/.test(dec[dec.length - 1]) || !/Scam-style words heard\s+\d+/.test(dec[dec.length - 1]) || !/Emergency mentioned\s+no/.test(dec[dec.length - 1])) fail('player: decision card rows missing');
   if (await page.$('#player-log .bubble.note')) fail('player: the old "Behind the scenes" note is still there');
   console.log('scripted scam call:', (await page.textContent('#player-result .verdict-title')).trim(), '·', dec[dec.length - 1].split('\n')[0]);
 }

@@ -41,7 +41,7 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
   const who = (r.label || 'them').trim();
   switch (kind) {
     case 'held':
-      return { title: 'GuardLine: call with a caution', body: `GuardLine put a call through to ${who} with a caution. If ${who} is on the phone now, call. Open to see.`, priority: 'high', tags: 'warning' };
+      return { title: "GuardLine: a call it wasn't sure about", body: `${who} took a call GuardLine wasn't sure about, and heard a spoken caution first. If ${who} may still be on that call, phoning now is a good idea. Details are in the app.`, priority: 'high', tags: 'warning' };
     case 'voicemail':
       return { title: 'GuardLine: message left', body: `A caller GuardLine stopped left a message for ${who}. Listen in case it's real.`, priority: 'high', tags: 'speech_balloon' };
     case 'direct':

@@ -25,7 +25,7 @@ describe('alert texts', () => {
       expect(text).not.toMatch(/SCAM|URGENT|!/);
       expect(m.tags).not.toContain('rotating_light');
     }
-    expect(buildAlert('held', r)!.body).toContain('to Mom with a caution');
+    expect(buildAlert('held', r)!.body).toContain('Mom took a call GuardLine wasn\'t sure about, and heard a spoken caution first');
   });
 });
 
