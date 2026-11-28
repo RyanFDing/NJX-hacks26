@@ -94,3 +94,7 @@ Commit and push after each milestone. Update "Progress" each time. When blocked 
 ## Progress
 
 - 2026-11-28: branch `finish` created from `main` `397194e`; this file and `.claude/agents/psychologist.md` added. No product code changed yet.
+- 04:00 PST: steps 1-3 done (`docs/AUDIT.md`, `docs/PSYCH-RESEARCH.md`, `docs/SPEC.md` v2 after the psychologist audit, `docs/DECISIONS.md`). Pushes to `finish` work. Network note: provider pricing/docs pages cannot be opened from this session; see DECISIONS.
+- 04:03 PST: step 4 (slice 1, public demo) done: `site/` + shared `src/core/`; `npm run check:site` passes at 390px with no console errors, all sample calls labelled.
+- 04:15 PST: steps 5-7 code done (security, several recipients, fail-open call flow, new dashboard in `public/`, Dockerfile, fly.toml). 150 tests green, including forged-webhook and unauthenticated-request tests and fail-open tests (`tests/call-flow.test.ts`, `tests/bridge.test.ts`).
+- 04:20 PST: step 8 mostly built (setup wizard, disclosure, whisper, consent press-1, voice messages); psychologist review of the dashboard running.

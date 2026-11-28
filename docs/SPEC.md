@@ -152,7 +152,7 @@ A phone app, App Store work, payments, our own telephony, voice-clone detection,
 
 ## Costs and the biggest risk
 
-Estimated per screened call: about $0.03 when stopped; about $0.09 to $0.12 when put through for 3 minutes. About $19 a month for one person at 5 unknown calls a day, all put through, including the number and hosting. All unit prices are from search summaries of the providers' pricing pages, which this session could not open; see `docs/COSTS.md`.
+Estimated per screened call: about $0.03 to $0.04 when stopped; about $0.09 to $0.11 when put through for 3 minutes. About $19 to $21 a month for one person at 5 unknown calls a day, all put through, including the number and hosting (about $15 with a realistic mix). All unit prices are from search summaries of the providers' pricing pages, which this session could not open; see `docs/COSTS.md`.
 
 **Biggest risk:** a real, urgent call from an unknown number is delayed or lost. Mitigations: fail open everywhere, emergency claims never blocked, blocking only on a near-certain score with a named red flag, voice messages for stopped callers with a high-priority push, the hung-up list with one-tap "always let through", and the caution she hears herself.
 

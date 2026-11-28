@@ -686,7 +686,7 @@ function step1() {
   const link = (u, t) => h('a', { href: u, target: '_blank', rel: 'noopener' }, t);
   wizFrame(1, h('div', {},
     h('p', { class: 'lead' }, 'GuardLine runs on your own accounts, so you pay the providers directly. There is no GuardLine fee.'),
-    h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, 'About $19 a month for 5 unknown calls a day'), '. This is an estimate. The prices have not yet been checked against the providers\' pages.')),
+    h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, 'About $19 to $21 a month for 5 unknown calls a day'), '. This is an estimate. The prices have not yet been checked against the providers\' pages.')),
     h('p', {}, 'Check the real prices before you start: ', link('https://www.twilio.com/en-us/voice/pricing/us', 'Twilio call prices'), ', ', link('https://openai.com/api/pricing/', 'OpenAI prices'), ' and ', link('https://fly.io/docs/about/pricing/', 'Fly.io hosting prices'), '.'),
     h('p', {}, 'Twilio is the company that gives GuardLine a phone number and answers the calls. OpenAI provides the voice assistant that asks the questions. Fly.io is where GuardLine runs.'),
     h('p', {}, 'Plan about an hour the first time. Have her with you for the conversation, her phone settings and the test call.')),
