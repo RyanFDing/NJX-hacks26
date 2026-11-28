@@ -50,8 +50,12 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
 
   // She said no, or has not said yes yet (the number is not live): GuardLine steps aside.
   // Ring her directly and keep no record (PRO-BAR B1: she says yes first).
+  // Ring from the GuardLine number: on route A her phone silences numbers she has not saved,
+  // and the GuardLine number is saved (QA-PASS-3 #1). A call she did not answer comes back here
+  // from her own carrier; dialling her again would loop, so say she is unavailable and end it.
   if (r.declined_at || !r.live_at) {
-    xml(res, forwardCall({ to: r.real_number, timeoutSeconds: 25 }));
+    if (from === r.guardline_number) { xml(res, sayAndHangup(LINES.notAvailableNoMessage)); return; }
+    xml(res, forwardCall({ to: r.real_number, callerId: r.guardline_number, timeoutSeconds: 25 }));
     return;
   }
 
@@ -66,9 +70,11 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   if (from === r.guardline_number) {
     // The carrier shows GuardLine's own number here; the real caller is the one GuardLine just
     // put through. Use that number if it is clear, otherwise record the caller as unknown.
-    const recent = db.prepare("SELECT caller_number FROM calls WHERE recipient_id = ? AND outcome IN ('forwarded', 'held', 'whitelisted') AND created_at >= ? ORDER BY created_at DESC LIMIT 1")
-      .get(r.id, new Date(Date.now() - 3 * 60_000).toISOString()) as { caller_number: string } | undefined;
-    from = recent?.caller_number ?? 'unknown';
+    // Only when exactly one call was put through in the last 3 minutes is it clearly that caller
+    // (QA-PASS-3 #8); otherwise the message is from an unknown number.
+    const recent = db.prepare("SELECT caller_number FROM calls WHERE recipient_id = ? AND outcome IN ('forwarded', 'held', 'whitelisted') AND created_at >= ? ORDER BY created_at DESC LIMIT 2")
+      .all(r.id, new Date(Date.now() - 3 * 60_000).toISOString()) as { caller_number: string }[];
+    from = recent.length === 1 ? recent[0].caller_number : 'unknown';
     log('missed', 'loop', 'She did not answer a call GuardLine put through; the caller was offered a voice message.');
     xml(res, blockWithVoicemail({
       line: LINES.notAvailable,

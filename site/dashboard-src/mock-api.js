@@ -43,9 +43,10 @@
     seq: 10, role: 'admin', testSeen: {}
   };
   var PRESETS = [
-    { id: 'clear', name: 'Stop only clear scams (recommended)', meaning: 'GuardLine stops a call only when it is very sure. Otherwise the call rings through, with a caution if unsure.' },
-    { id: 'warn_more', name: 'Warn on more calls', meaning: 'More calls ring through with a caution. Stops are rare.' },
-    { id: 'never_stop', name: "Never stop a call, only ask who's calling", meaning: 'Every call rings through. GuardLine asks who is calling and why, and cautions when unsure.' }];
+    // Same words as src/core/decision.ts PRESETS (GET /api/presets).
+    { id: 'clear', name: 'Stop only clear scams (recommended)', meaning: 'Stops a call only when it is near-certain and there is a named reason. Doubtful calls ring through with a warning.' },
+    { id: 'warn_more', name: 'Warn on more calls', meaning: 'Same stops, but any warning sign, or any doubt, means a warning before the call rings.' },
+    { id: 'never_stop', name: "Never stop a call, only ask who's calling", meaning: 'Every call rings through. Doubtful calls come with a warning.' }];
   var CODES = { verizon: { on: '*71 + the GuardLine number', off: '*73', source: 'https://www.verizon.com/support/call-forwarding-faqs/', verified: false },
     att: { on: '*004*GuardLine number#', off: '##004#', source: 'https://www.att.com/support/article/wireless/KM1008820/', verified: false },
     tmobile: { on: '**004*GuardLine number#', off: '##004#', source: 'https://www.t-mobile.com/support/plans-features/call-forwarding', verified: false } };
@@ -162,7 +163,7 @@
         if (purpose === 'visibility') r2.visibility = 'all';
         else { r2.consent_at = iso(0); r2.live_at = iso(0); r2.declined_at = null; }
       }, 3000);
-      return reply(200, { ok: true, purpose: purpose });
+      return reply(200, { ok: true, purpose: purpose, sample: true });
     }
     if (rest === 'go-live') {
       if (r2.declined_at) return reply(409, { error: 'They said no on the phone. Ask them again before turning GuardLine on.' });

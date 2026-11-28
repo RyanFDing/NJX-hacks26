@@ -93,6 +93,10 @@ describe('Twilio webhooks', () => {
     logCall(deps.db, { id: 'CAfwd', recipient_id: rid, caller_number: '+15559990123', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.9, risk_reasoning: null, outcome: 'forwarded', transcript: null, created_at: new Date().toISOString() });
     await incoming('+15550002222', { CallSid: 'CA101' });
     expect(getCallById(deps.db, rid, 'CA101')!.caller_number).toBe('+15559990123');
+    // Two calls put through in the last 3 minutes: not clear which one, so unknown (QA-PASS-3 #8).
+    logCall(deps.db, { id: 'CAfwd2', recipient_id: rid, caller_number: '+15559990124', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.9, risk_reasoning: null, outcome: 'forwarded', transcript: null, created_at: new Date().toISOString() });
+    await incoming('+15550002222', { CallSid: 'CA102' });
+    expect(getCallById(deps.db, rid, 'CA102')!.caller_number).toBe('unknown');
   });
 
   it('callback rule: someone who spoke and hung up gets through with a caution once, silent hang-ups do not', async () => {
@@ -147,7 +151,15 @@ describe('Twilio webhooks', () => {
     const res = await post(app2, '/voice/incoming', { CallSid: 'CAx', From: '+15559990000', To: '+15550002222' });
     expect(res.text).not.toContain('<Connect');
     expect(res.text).toContain('<Number>+15550001111</Number>');
+    // From the GuardLine number, which is saved on her phone, so the silence setting lets it ring.
+    expect(res.text).toContain('callerId="+15550002222"');
     expect(getCallById(d2.db, r2.id, 'CAx')).toBeNull();
+    // A call she did not answer comes back from her carrier: no second ring, no loop, nothing kept.
+    const back = await post(app2, '/voice/incoming', { CallSid: 'CAy', From: '+15550002222', To: '+15550002222' });
+    expect(back.text).not.toContain('<Dial');
+    expect(back.text).not.toContain('<Record');
+    expect(back.text).toContain('<Hangup/>');
+    expect(getCallById(d2.db, r2.id, 'CAy')).toBeNull();
   });
 
   it('setup call: asks her, 1 records her yes and turns screening on, then says goodbye', async () => {

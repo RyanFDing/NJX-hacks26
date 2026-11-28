@@ -218,7 +218,11 @@ export function createApiRouter(deps: ApiDeps): Router {
     }
     // Resume after she said no (only once the family has talked with her; the dashboard says so).
     if (admin && b.declined_at === null) { patch.declined_at = null; }
-    // Pausing is allowed to anyone who manages her; resuming goes through go-live.
+    // Pausing, the preset and the weekly summary are the admin's: a family code holder could pause
+    // but never resume (go-live is admin only), so they may not pause either (QA-PASS-3 #6).
+    if (!admin && (b.live !== undefined || b.preset !== undefined || b.weekly_summary !== undefined)) {
+      return bad(res, 403, 'Only the person who set up GuardLine can change that.');
+    }
     if (b.live === false) patch.live_at = null;
     if (b.alert_forwarded !== undefined) patch.alert_forwarded = b.alert_forwarded ? 1 : 0;
     if (b.weekly_summary !== undefined) patch.weekly_summary = b.weekly_summary ? 1 : 0;

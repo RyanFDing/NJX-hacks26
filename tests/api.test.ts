@@ -113,6 +113,10 @@ describe('API security (slice 2)', () => {
     const cookie = login.headers['set-cookie'][0].split(';')[0];
     expect((await request(app).patch(`/api/recipients/${rid}`).set('Cookie', cookie).send({ visibility: 'all' })).status).toBe(403);
     expect((await request(app).patch(`/api/recipients/${rid}`).set('Cookie', cookie).send({ visibility: 'concerns' })).status).toBe(200);
+    // It cannot pause (it could never resume), change the preset or the weekly summary (QA-PASS-3 #6).
+    for (const body of [{ live: false }, { preset: 'never_stop' }, { weekly_summary: false }]) {
+      expect((await request(app).patch(`/api/recipients/${rid}`).set('Cookie', cookie).send(body)).status).toBe(403);
+    }
   });
 
   it('a failed Twilio delete is queued and retried, not forgotten (security M5)', async () => {

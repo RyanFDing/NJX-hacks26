@@ -371,7 +371,7 @@ function declinedNotice(rec, onDone, { withAsk = true } = {}) {
     b.addEventListener('click', async () => {
       const ok = await confirmDialog({ title: `Ask ${L} again?`, confirmLabel: 'Call now', body: [`Only do this if ${L} says it is all right to be asked again, and ${L} is with you.`, `GuardLine will ring ${L}'s phone and ask again: press 1 for yes, press 2 for no.`] });
       if (!ok) return;
-      await act(b, async () => { await api('POST', `/recipients/${encodeURIComponent(rec.id)}/setup/call-her`, { purpose: 'consent' }); msg.textContent = `GuardLine is calling ${L}'s phone now.`; announce(msg.textContent); });
+      await act(b, async () => { const res = await api('POST', `/recipients/${encodeURIComponent(rec.id)}/setup/call-her`, { purpose: 'consent' }); msg.textContent = res && res.sample ? `Sample: no phone is called. In a few seconds ${L} "presses 1".` : `GuardLine is calling ${L}'s phone now.`; announce(msg.textContent); });
     });
     kids.push(h('details', {}, h('summary', {}, `If ${L} changes their mind`), h('div', { class: 'cta-row' }, b), msg));
   }
@@ -415,7 +415,7 @@ async function viewPeople() {
       return h('li', { class: 'item' },
         h('div', { class: 'row' }, h('h2', { class: 'who grow', style: 'margin:0;font-size:1.15rem' }, h('a', { href: `#/p/${e}` }, p.name)), h('span', { class: 'muted' }, p.label)),
         h('div', { class: 'what' }, `GuardLine number ${fmtPhone(p.guardline_number)}`),
-        !p.live_at && !p.declined_at && h('div', { class: 'small' }, `GuardLine is not answering ${p.label}'s calls yet. Finish setup step 8.`),
+        !p.live_at && !p.declined_at && h('div', { class: 'small' }, p.consent_at ? `GuardLine is paused. Turn it back on in Settings.` : `GuardLine is not answering ${p.label}'s calls yet. Finish setup step 8.`),
         p.declined_at ? h('div', { class: 'small' }, `${p.label} said no, so GuardLine is off.`) : h('div', { class: 'small' }, consentLine(p)),
         !p.fallback_set && h('div', { class: 'small' }, notFinishedText(p) + ' (setup step 4)'),
         h('div', { class: 'row' }, h('a', { href: `#/p/${e}`, 'aria-label': `See calls for ${p.name}` }, 'See calls'), h('a', { href: `#/p/${e}/settings`, 'aria-label': `Settings for ${p.name}` }, 'Settings')));
@@ -546,7 +546,9 @@ async function viewHome(rid) {
     const trustClean = (c) => ({ withTrust: rec.visibility === 'all' && c.outcome === 'forwarded' && c.details_kept !== false });
     body.replaceChildren(...[
       rec.declined_at && declinedNotice(rec, () => render(), { withAsk: false }),
-      !rec.live_at && !rec.declined_at && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is not answering ${L}'s calls yet.`), ' Finish setup step 8.'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8'))),
+      !rec.live_at && !rec.declined_at && (rec.consent_at
+        ? h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is paused.`), ` Calls from numbers ${L} has not saved go straight to ${L}'s phone with no questions.`), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/settings` }, 'Turn it back on in Settings')))
+        : h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is not answering ${L}'s calls yet.`), ' Finish setup step 8.'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8')))),
       recent.length && h('section', { class: 'notice warn', 'aria-labelledby': 'caution-h' },
         h('h2', { id: 'caution-h', style: 'margin-top:0' }, 'A call came through with a caution'),
         recent.map((c) => h('div', {},
@@ -797,13 +799,13 @@ async function viewSettings(rid) {
     if (admin) {
       const pause = h('button', { type: 'button', class: 'btn' }, 'Pause GuardLine');
       pause.addEventListener('click', async () => {
-        if (!(await confirmDialog({ title: 'Pause GuardLine?', confirmLabel: 'Pause GuardLine', body: `Calls from numbers ${L} has not saved will ring ${L} directly, and will not be kept, until you turn it back on.` }))) return;
+        if (!(await confirmDialog({ title: 'Pause GuardLine?', confirmLabel: 'Pause GuardLine', body: `Calls from numbers ${L} has not saved will be passed straight to ${L}'s phone, with no questions, showing as "GuardLine call". Nothing about them is kept. This lasts until you turn it back on.` }))) return;
         await act(pause, async () => { const r = await api('PATCH', `/recipients/${e}`, { live: false }); recCache.set(rid, r); announce('GuardLine is paused'); render(); });
       });
       statusKids.push(h('div', { class: 'cta-row' }, pause));
     }
   } else if (!rec.declined_at) {
-    statusKids.push(h('p', {}, `No. Calls to ${L} ring ${L} directly and are not kept.`));
+    statusKids.push(h('p', {}, `No. Calls from numbers ${L} has not saved are passed straight to ${L}'s phone, with no questions, and nothing about them is kept.`));
     if (admin) {
       const on = h('button', { type: 'button', class: 'btn primary' }, 'Turn back on');
       on.addEventListener('click', () => act(on, async () => { const r = await api('POST', `/recipients/${e}/go-live`, {}); recCache.set(rid, r && r.id ? r : { ...rec, live_at: new Date().toISOString() }); announce('GuardLine is on'); render(); }));
@@ -826,8 +828,8 @@ async function viewSettings(rid) {
       const askB = h('button', { type: 'button', class: 'btn' }, `Ask ${L} on the phone`);
       const askMsg = h('p', { class: 'small', role: 'status' });
       askB.addEventListener('click', () => act(askB, async () => {
-        await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'visibility' });
-        askMsg.textContent = `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`; announce(askMsg.textContent);
+        const res = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'visibility' });
+        askMsg.textContent = res && res.sample ? `Sample: no phone is called. In a few seconds ${L} "presses 1".` : `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`; announce(askMsg.textContent);
         let n = 0; const t = setInterval(async () => { n++; try { const r = await getRec(rid, true); if (r.visibility === 'all') { clearInterval(t); render(); } } catch { /* ignore */ } if (n > 20 || !askB.isConnected) clearInterval(t); }, 3000);
       }));
       visKids.push(h('div', { class: 'cta-row' }, askB), askMsg);
@@ -945,6 +947,9 @@ async function viewSettings(rid) {
   page('Settings', ...kids);
 }
 
+// Carrier codes carry {n} for the 10-digit GuardLine number (src/forwarding-codes.ts).
+const fillCode = (code, num) => String(code || '').split('{n}').join(String(num || '').replace(/\D/g, '').slice(-10) || 'the GuardLine number');
+
 // ---------- fridge card ----------
 async function pauseCodes(rec) {
   if (rec.route === 'A' && rec.carrier && rec.carrier !== 'other') {
@@ -964,7 +969,7 @@ async function viewCard(rid) {
     ? h('p', {}, `GuardLine only answers calls to the new number, so there is nothing to turn off on the phone. Call ${F} and say you want it off.`)
     : h('div', {},
       h('p', {}, h('strong', {}, 'To turn GuardLine off:')),
-      h('ol', {}, h('li', {}, off && off.off ? h('span', {}, 'Dial ', h('strong', {}, off.off), ' and press call (this turns off call forwarding).') : 'Ask your phone company for its "cancel call forwarding" code and dial it.'),
+      h('ol', {}, h('li', {}, off && off.off ? h('span', {}, 'Dial ', h('strong', {}, fillCode(off.off, rec.guardline_number)), ' and press call (this turns off call forwarding).') : 'Ask your phone company for its "cancel call forwarding" code and dial it.'),
         h('li', {}, 'Phone settings: Settings, Apps, Phone, Screen Unknown Callers, Off. (On Android, turn off blocking of numbers not in contacts.)')),
       h('p', {}, `If you cannot do this, call ${F} and say you want it off.`));
   const pg = page('Card for the fridge',
@@ -1197,7 +1202,7 @@ async function step5() {
     const carrier = sel.value; wiz.carrier = carrier;
     const code = codes[carrier];
     const codeBlock = !carrier ? null : code
-      ? h('div', { class: 'card' }, h('p', {}, 'Dial this on the phone to turn forwarding on: ', h('span', { class: 'code' }, String(code.on))), h('p', {}, 'Dial this to turn it off again: ', h('span', { class: 'code' }, String(code.off))),
+      ? h('div', { class: 'card' }, h('p', {}, 'Dial this on the phone to turn forwarding on: ', h('span', { class: 'code' }, fillCode(code.on, wiz.draft.guardline_number))), h('p', {}, 'Dial this to turn it off again: ', h('span', { class: 'code' }, fillCode(code.off, wiz.draft.guardline_number))),
         h('p', { class: 'small muted' }, 'Check this code on your carrier\'s page before relying on it. ', safeUrl(code.source) && h('a', { href: safeUrl(code.source), target: '_blank', rel: 'noopener' }, 'Carrier page')))
       : h('div', { class: 'card' }, h('p', {}, 'Ask the carrier how to forward calls that are not answered, or when the line is busy, to the GuardLine number ', h('span', { class: 'code' }, fmtPhone(wiz.draft.guardline_number)), '. Also ask for the code that turns it off.'));
     detail.replaceChildren(...[
@@ -1287,8 +1292,8 @@ async function step8() {
   const callBtn = h('button', { type: 'button', class: 'btn primary' }, `Call ${L} now`);
   const callMsg = h('p', { class: 'small', role: 'status' });
   callBtn.addEventListener('click', () => act(callBtn, async () => {
-    await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'consent' });
-    callMsg.textContent = `GuardLine is calling ${L}'s phone. Have ${L} answer with you beside them. They press 1 for yes or 2 for no.`; announce(callMsg.textContent);
+    const r = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'consent' });
+    callMsg.textContent = r && r.sample ? `Sample: no phone is called. In a few seconds ${L} "presses 1".` : `GuardLine is calling ${L}'s phone. Have ${L} answer with you beside them. They press 1 for yes or 2 for no.`; announce(callMsg.textContent);
   }));
   // 3. live status
   const statusEl = h('div', { 'aria-live': 'polite', id: 'step8-status' });
@@ -1353,6 +1358,7 @@ async function step8() {
       const k = `${rec.declined_at ? 'd' : rec.consent_at ? 'c' : 'n'}${rec.live_at ? 'L' : '-'}`;
       if (k !== lastKey) {
         lastKey = k;
+        if (rec.consent_at || rec.declined_at) callMsg.textContent = '';
         statusEl.replaceChildren(...[rec.declined_at ? declinedNotice(rec, () => poll(true))
           : h('p', { class: `notice ${rec.consent_at ? 'ok' : ''}` }, rec.consent_at ? `Said yes: ${consentLine(rec)}` : `Not answered yet: ${L} has not said yes or no yet.`),
           rec.live_at && h('p', { class: 'notice ok' }, `GuardLine is on. It is answering calls from numbers ${L} has not saved.`)].filter((x) => x));

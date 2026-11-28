@@ -32,5 +32,6 @@ describe('weekly summary', () => {
   });
   it('a quiet week is said to be good news', () => {
     expect(buildSummary({ label: 'Mom' }, { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 }).body).toMatch(/good news/);
+    expect(buildSummary({ label: 'Mom' }, { checked: 4, stopped: 1, caution: 1, put_through: 1, hung_up: 1, messages: 0 }).body).toBe('4 calls checked · 1 stopped · 1 with a caution · 1 put through · 1 hung up. Open to see.');
   });
 });
