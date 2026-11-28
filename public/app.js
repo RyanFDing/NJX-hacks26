@@ -1059,7 +1059,7 @@ async function viewCard(rid) {
   // The card helps during a call and says what the family sees (PSYCH-SETUP-WALK M7).
   const sees = rec.visibility === 'all'
     ? `${F} can see every call GuardLine answers, because you chose that.`
-    : `${F} sees only the calls GuardLine stopped or warned you about, and callers who hung up on it. Not your friends' calls.`;
+    : `${F} sees the details of calls GuardLine stopped or warned you about, and of callers who hung up on GuardLine. For all your other calls, ${F} sees only that they happened.`;
   const pg = page('Card for the fridge',
     h('div', { class: 'cta-row noprint' }, h('button', { class: 'btn primary', type: 'button', onclick: () => window.print() }, 'Print this card'), isAdmin() && h('a', { class: 'btn', href: `#/p/${encodeURIComponent(rid)}/setup/9` }, 'Back')),
     h('div', { class: 'noprint' }, h('label', { for: 'fam-phone' }, 'Your phone number (optional)'), h('p', { class: 'hint' }, 'Printed on the card. Kept only in this browser, never sent to GuardLine. You can also write it by hand.'), phoneIn),
@@ -1401,7 +1401,8 @@ async function step8() {
     h('li', {}, `"Hello ${rec.name}. This is GuardLine, a computer voice, calling with ${fam}'s help."`),
     h('li', {}, '"If a number you have not saved calls you, GuardLine answers first and asks who it is."'),
     h('li', {}, '"Your saved numbers ring as always."'),
-    h('li', {}, `"${fam} sees only the calls GuardLine stops or warns you about, and callers who hang up on GuardLine."`),
+    h('li', {}, `"${fam} sees a list of your calls, with the times."`),
+    h('li', {}, `"${fam} sees what was said only on calls GuardLine stops or warns you about, or where the caller hangs up."`),
     h('li', {}, `"${fam} will be told your answer."`),
     h('li', {}, '"Press 1 to try it. Press 2 for no. Press 3 to hear this again."')));
   // 2. call her

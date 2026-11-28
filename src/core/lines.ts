@@ -50,7 +50,8 @@ export const SETUP_CALL = {
       `Hello${name.trim() ? ` ${name.trim()}` : ''}. This is GuardLine, a computer voice, calling with ${who}'s help.`,
       'If a number you have not saved calls you, GuardLine answers first and asks who it is.',
       'Your saved numbers ring as always.',
-      `${who} sees only the calls GuardLine stops or warns you about, and callers who hang up on GuardLine.`,
+      `${who} sees a list of your calls, with the times.`,
+      `${who} sees what was said only on calls GuardLine stops or warns you about, or where the caller hangs up.`,
       `${who} will be told your answer.`,
       'Press 1 to try it. Press 2 for no. Press 3 to hear this again.',
     ];
@@ -66,14 +67,14 @@ export const SETUP_CALL = {
       `This is GuardLine. ${who} asks to see all your calls, not only the worrying ones.`,
       `From now on, for numbers you have not saved, ${who} would see who called and what was said. For your saved numbers, only which of them called.`,
       `Pressing 1 also shows ${who} which saved numbers called in the last few weeks, and any messages callers left.`,
-      `If you would rather ${who} only sees stopped calls, warnings, and callers who hung up on GuardLine, press 2.`,
+      `If you would rather keep it as it is, where ${who} sees what was said only on stopped calls, warnings and hang-ups, press 2.`,
       `If you are happy for ${who} to see every call, press 1.`,
-      `If you press nothing, ${who} only sees stopped calls, warnings, and callers who hung up on GuardLine. Press 3 to hear this again.`,
+      `If you press nothing, it stays as it is. Press 3 to hear this again.`,
     ];
   },
   visibilityAll: (family: string) => `Thank you. ${family.trim() || 'Your family'} will see every call GuardLine checks. You can change this whenever you like. Goodbye.`,
-  visibilityConcerns: (family: string) => `Thank you. ${family.trim() || 'Your family'} will only see calls that were stopped, came with a warning, or where the caller hung up on GuardLine. You can change this whenever you like. Goodbye.`,
-  visibilityNoKey: (family: string) => `No key was pressed, so ${family.trim() || 'your family'} will only see calls that were stopped, came with a warning, or where the caller hung up on GuardLine. Goodbye.`,
+  visibilityConcerns: (family: string) => `Thank you. It stays as it is: ${family.trim() || 'Your family'} sees what was said only on calls GuardLine stopped, warned you about, or where the caller hung up. You can change this any time. Goodbye.`,
+  visibilityNoKey: (_family: string) => `No key was pressed, so it stays as it is. Goodbye.`,
 };
 
 /** Words that must never be spoken to a caller (they accuse the caller). Checked by tests. */

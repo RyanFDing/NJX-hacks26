@@ -448,7 +448,7 @@ t = await look('step9'); ok(/GuardLine is not turned on yet/.test(t) && /yes on 
 r3.consent_at = iso(0); r3.live_at = iso(0);
 await go('#/p/r3/card'); await page.waitForSelector('.fridge');
 t = await look('card', { shot: true });
-ok(/a computer voice called GuardLine answers first/.test(t) && /GuardLine spoke to the caller first\./.test(t) && /Hang up and call Alex at/.test(t) && /Not your friends' calls\./.test(t) && /\*73/.test(t) && /Screen Unknown Callers/.test(t) && /If you want it off: tell Alex\./.test(t), 'fridge card text');
+ok(/a computer voice called GuardLine answers first/.test(t) && /GuardLine spoke to the caller first\./.test(t) && /Hang up and call Alex at/.test(t) && /For all your other calls, Alex sees only that they happened\./.test(t) && /\*73/.test(t) && /Screen Unknown Callers/.test(t) && /If you want it off: tell Alex\./.test(t), 'fridge card text');
 await page.fill('#fam-phone', '555 555 0166'); ok((await page.locator('.fridge').innerText()).includes('555 555 0166'), 'family phone printed on the card');
 // family session lands on its one person
 S.expectHttp = true;
