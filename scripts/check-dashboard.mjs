@@ -268,6 +268,7 @@ ok(t.includes('https://ntfy.sh/gl-k3x9q2m7') && t.includes('ntfy://ntfy.sh/gl-k3
 ok(/Stop only clear scams \(recommended\)/.test(t) && /Warn on more calls/.test(t) && /Never stop a call, only ask who's calling/.test(t) && await page.locator('input[name=preset][value=clear]').isChecked(), 'settings: three presets from the API, recommended is selected');
 await page.check('input[name=preset][value=warn_more]');
 await page.selectOption('#retention', '90'); await page.uncheck('#weekly-summary'); await page.click('button:has-text("Save settings")'); await page.waitForSelector('text=Saved.');
+await page.waitForFunction(() => /Save settings/.test(document.activeElement?.textContent || ''), null, { timeout: 2000 }).catch(() => {});
 const ae = await page.evaluate(() => document.activeElement && (document.activeElement.outerHTML || '').slice(0, 80)); ok(/Save settings/.test(ae || ''), 'focus stays on Save settings after saving (' + ae + ')');
 ok(S.people[0].retention_days === 90 && S.people[0].weekly_summary === false && S.people[0].preset === 'warn_more', 'settings patched (retention, weekly summary, preset)');
 ok(/A weekly summary push \(counts only\)/.test(t), 'weekly summary toggle');
