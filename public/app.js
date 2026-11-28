@@ -200,7 +200,7 @@ const callLabel = (c) => (c.decision_source === 'direct' ? 'Put through, not che
 const outcomeBadge = (o) => h('span', { class: `badge ${oclass(o)}` }, h('span', { class: 'oicon small-icon' }, icon(o)), ' ', outcomeLabel(o));
 const outcomeIcon = (o) => h('span', { class: `oicon ${oclass(o)}` }, icon(o));
 // Only say what the data supports: "sure" on a stop, "not sure" on a caution, and for a clean put-through only that no warning signs were found.
-const sureText = (c) => (c.outcome === 'blocked' ? (c.sure === true ? 'GuardLine was sure' : '')
+const sureText = (c) => (c.decision_source === 'direct' ? '' : c.outcome === 'blocked' ? (c.sure === true ? 'GuardLine was sure' : '')
   : c.outcome === 'held' ? (c.sure === false ? 'GuardLine was not sure' : '')
   : c.outcome === 'forwarded' && !(c.red_flags && c.red_flags.length) ? 'No warning signs found' : '');
 
@@ -466,13 +466,13 @@ async function viewPeople() {
 function summaryBlock(s, rec) {
   const w = s.week || {};
   const e = encodeURIComponent(rec.id);
-  if (!(w.checked || 0)) {
+  if (!(w.checked || 0) && !(w.not_checked || 0)) {
     return h('div', {},
       h('p', { class: 'summary' }, `GuardLine has not checked any calls this week. Last working check: ${s.last_call_at ? dayTime(s.last_call_at) : 'no call yet'}.`),
       isAdmin() ? h('p', {}, 'If you think calls are missing, ', h('a', { href: `#/p/${e}/setup/8` }, 'make a test call (setup step 8)'), '.') : h('p', {}, 'If you think calls are missing, ask the person who set up GuardLine to make a test call.'));
   }
   const last = s.last_call_at ? ` Last call: ${dayTime(s.last_call_at)}` : '';
-  return h('p', { class: 'summary' }, `This week: ${w.checked || 0} checked, ${w.stopped || 0} stopped, ${w.caution || 0} put through with a caution, ${w.put_through || 0} put through, ${w.hung_up || 0} hung up.${last}`);
+  return h('p', { class: 'summary' }, `This week: ${w.checked || 0} checked, ${w.stopped || 0} stopped, ${w.caution || 0} put through with a caution, ${w.put_through || 0} put through, ${w.hung_up || 0} hung up${w.not_checked ? `, ${w.not_checked} not checked` : ''}.${last}`);
 }
 
 function trustButton(rid, call, label = 'Always let this number through', withHint = true) {
@@ -829,7 +829,7 @@ async function viewSettings(rid) {
     ev.preventDefault();
     const sm = $('#save-msg'); if (sm) sm.textContent = '';
     await act(save, async () => {
-      const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, ...(admin ? { weekly_summary: weekly.checked } : {}), ...(admin ? { retention_days: Number(ret.value) } : {}), ...(pickedPreset(form) ? { preset: pickedPreset(form) } : {}) });
+      const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, ...(admin ? { weekly_summary: weekly.checked } : {}), ...(admin && !rec.time_zone ? { time_zone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })() } : {}), ...(admin ? { retention_days: Number(ret.value) } : {}), ...(pickedPreset(form) ? { preset: pickedPreset(form) } : {}) });
       recCache.set(rid, r); const m = $('#save-msg'); if (m) m.textContent = 'Saved.';
     });
   });
@@ -1503,9 +1503,12 @@ async function step8() {
         if (calls.length && !shown) {
           shown = true; wiz.testSeen[rid] = true;
           const c = calls[0];
-          testCallId = c.id;
-          landed.replaceChildren(h('div', { class: 'notice ok' }, h('p', {}, h('strong', {}, 'The test call arrived.')), h('p', {}, outcomeBadge(c.outcome), c.caller_number ? ` from ${fmtPhone(c.caller_number)}, ${dayTime(c.created_at)}` : ` ${dayTime(c.created_at)}`),
-            c.outcome === 'held' && h('p', {}, 'It was put through with a caution. That is fine for a test.'),
+          const direct = c.decision_source === 'direct';
+          // A call GuardLine did not check proves nothing about screening: not marked as the test (CODE-REVIEW-3 M3).
+          testCallId = direct ? null : c.id;
+          landed.replaceChildren(h('div', { class: `notice ${direct ? 'warn' : 'ok'}` }, h('p', {}, h('strong', {}, 'The test call arrived.')), h('p', {}, direct ? callLabel(c) : outcomeBadge(c.outcome), c.caller_number ? ` from ${fmtPhone(c.caller_number)}, ${dayTime(c.created_at)}` : ` ${dayTime(c.created_at)}`),
+            direct ? h('p', {}, 'GuardLine had a problem and did not check this call. Try the test again.')
+              : c.outcome === 'held' && h('p', {}, 'It was put through with a caution. That is fine for a test.'),
             h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))));
           q.hidden = false; announce('The test call arrived.');
         }

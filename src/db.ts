@@ -440,16 +440,19 @@ export function countCallsFrom(db: DB, recipientId: string, callerNumber: string
   return (db.prepare(sql).get(...args) as { n: number }).n;
 }
 
-export interface WeekSummary { checked: number; stopped: number; caution: number; put_through: number; hung_up: number; messages: number }
+export interface WeekSummary { checked: number; stopped: number; caution: number; put_through: number; hung_up: number; messages: number; not_checked: number }
 
 /** `allVisible`: she chose to let the family see every call; otherwise messages on calls put through stay private and are not counted. */
-export function getSummary(db: DB, recipientId: string, now = Date.now(), allVisible = false): { week: WeekSummary; last_call_at: string | null } {
-  const since = new Date(now - 7 * 86400e3).toISOString();
-  const rows = db.prepare("SELECT outcome, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL AND (? OR outcome IN ('blocked', 'held', 'hung_up'))) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome NOT IN ('whitelisted', 'missed') AND is_test = 0 GROUP BY outcome").all(allVisible ? 1 : 0, recipientId, since) as { outcome: string; n: number; vm: number }[];
-  const week: WeekSummary = { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 };
+/** `from`: count from this time instead of the last 7 days (the weekly push counts from its last send). */
+export function getSummary(db: DB, recipientId: string, now = Date.now(), allVisible = false, from?: string): { week: WeekSummary; last_call_at: string | null } {
+  const since = from ?? new Date(now - 7 * 86400e3).toISOString();
+  // A call that rang straight through without a check is counted on its own, not as checked (CODE-REVIEW-3 m2).
+  const rows = db.prepare("SELECT outcome, decision_source = 'direct' AS direct, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL AND (? OR outcome IN ('blocked', 'held', 'hung_up'))) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome NOT IN ('whitelisted', 'missed') AND is_test = 0 GROUP BY outcome, direct").all(allVisible ? 1 : 0, recipientId, since) as { outcome: string; direct: number | null; n: number; vm: number }[];
+  const week: WeekSummary = { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0, not_checked: 0 };
   for (const r of rows) {
-    week.checked += r.n;
     week.messages += r.vm || 0;
+    if (r.direct) { week.not_checked += r.n; continue; }
+    week.checked += r.n;
     if (r.outcome === 'blocked') week.stopped += r.n;
     else if (r.outcome === 'held') week.caution += r.n;
     else if (r.outcome === 'forwarded') week.put_through += r.n;

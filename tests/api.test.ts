@@ -298,6 +298,14 @@ describe('API behaviour', () => {
     expect((await request(app).get(`/api/recipients/${rid}/calls/CAtest`).set(auth)).body.is_test).toBe(true);
   });
 
+  it('only a recent call can be marked as the family\'s test; time zones are checked (code review 3 m4)', async () => {
+    const rid = addMargaret(deps.db).id;
+    logCall(deps.db, { id: 'CAold', recipient_id: rid, caller_number: '+15559990000', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.5, risk_reasoning: 'x', outcome: 'held', transcript: null, created_at: new Date(Date.now() - 3 * 3600e3).toISOString() });
+    expect((await request(app).post(`/api/recipients/${rid}/calls/CAold/test`).set(auth)).status).toBe(404);
+    expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ time_zone: 'America/Los_Angeles' })).body.time_zone).toBe('America/Los_Angeles');
+    expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ time_zone: 'Not/A_Zone' })).body.time_zone).toBe('America/Los_Angeles');
+  });
+
   it('validates settings', async () => {
     const rid = addMargaret(deps.db).id;
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ retention_days: 0 })).status).toBe(400);

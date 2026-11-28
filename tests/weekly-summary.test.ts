@@ -54,6 +54,20 @@ describe('weekly summary', () => {
     expect(await sendWeeklySummaries(db, send, start + 7 * DAY + 3600e3)).toBe(0); // 11:00 UTC: wait
     expect(await sendWeeklySummaries(db, send, start + 7 * DAY + 8 * 3600e3)).toBe(1); // 18:00 UTC
   });
+  it('counts every call since going live, even when the evening hold makes it more than 7 days (code review 3 M1)', async () => {
+    const db = makeDb();
+    const r = addMargaret(db);
+    const start = Date.UTC(2026, 0, 1, 10, 0);
+    updateRecipient(db, r.id, { live_at: new Date(start).toISOString(), time_zone: 'UTC' });
+    logCall(db, { id: 'CAgap', recipient_id: r.id, caller_number: '+15559990000', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.02, risk_reasoning: 'x', outcome: 'blocked', transcript: null, created_at: new Date(start + 2 * 3600e3).toISOString() });
+    const send = vi.fn(async () => true);
+    expect(await sendWeeklySummaries(db, send, start + 7 * DAY + 8 * 3600e3)).toBe(1);
+    const msg = (send.mock.calls[0] as any[])[1];
+    expect(msg.body).toMatch(/1 stopped/);
+  });
+  it('a call that rang through without a check is counted as not checked (code review 3 m2)', () => {
+    expect(buildSummary({ label: 'Mom' }, { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0, not_checked: 1 }).body).toBe('1 not checked. Open to see.');
+  });
   it('titles carry no name, so any label can be sent as a header', () => {
     expect(buildSummary({ label: '奶奶' }, { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 }).title).toBe('GuardLine: a quiet week');
   });

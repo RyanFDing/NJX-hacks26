@@ -13,7 +13,7 @@ export interface AlertMessage {
   tags: string;
 }
 
-export interface WeekCounts { checked: number; stopped: number; caution: number; put_through: number; hung_up: number; messages: number }
+export interface WeekCounts { checked: number; stopped: number; caution: number; put_through: number; hung_up: number; messages: number; not_checked?: number }
 
 /**
  * The weekly summary push (docs/next/WEEKLY-SUMMARY.md): proof that GuardLine is alive without a
@@ -21,11 +21,12 @@ export interface WeekCounts { checked: number; stopped: number; caution: number;
  */
 export function buildSummary(r: Pick<RecipientRow, 'label'>, w: WeekCounts): AlertMessage {
   const who = (r.label || 'them').trim();
-  if (w.checked === 0) {
+  if (w.checked === 0 && !w.not_checked) {
     return { title: 'GuardLine: a quiet week', body: `No calls from unknown numbers reached GuardLine for ${who} this week. That is good news. If it seems wrong, make a test call.`, priority: 'low', tags: 'calendar' };
   }
   const parts = [
-    `${w.checked} call${w.checked === 1 ? '' : 's'} checked`,
+    w.checked ? `${w.checked} call${w.checked === 1 ? '' : 's'} checked` : '',
+    w.not_checked ? `${w.not_checked} not checked` : '',
     w.stopped ? `${w.stopped} stopped` : '',
     w.caution ? `${w.caution} with a caution` : '',
     w.put_through ? `${w.put_through} put through` : '',
