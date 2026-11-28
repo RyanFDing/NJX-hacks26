@@ -18,7 +18,7 @@ Record on a phone-sized browser (390 × 844). Turn on "Read it aloud" in the cal
 | 8 | "When GuardLine isn't sure, it still rings her, but she hears a caution first. Only she hears it." | Tap "The Medicare benefits call". Amber result with "Careful. GuardLine is not sure about this caller…". |
 | 9 | "And a caller who mentions a hospital is never stopped." | Tap "The hospital". Amber "Put through with a caution". |
 | 10 | "It's built so that if anything breaks, the call rings through." | "How it works" page, "What happens when something breaks". |
-| 11 | "My estimate is about fifteen to twenty dollars a month for five unknown calls a day. The prices behind it come from search summaries, and I haven't checked them on the providers' pages yet. It's open source; try being the caller yourself." | Deck slide 10 (the cost table), then the URL. |
+| 11 | "My estimate is about fifteen to twenty-one dollars a month for five unknown calls a day. The prices behind it come from search summaries, and I haven't checked them on the providers' pages yet. It's open source; try being the caller yourself." | Deck slide 10 (the cost table), then the URL. |
 
 ## 3-minute stage demo
 
@@ -35,7 +35,7 @@ Before going on stage: open the demo on the presenting phone, choose "Be the cal
 | 1:50 | "Her daughter sees this. These are sample calls." | Laptop: dashboard on the sample database. Weekly line, a stopped call's transcript, "Always let this number through". |
 | 2:05 | "iPhones and Pixels screen calls for the phone's owner. GuardLine protects her: on a flip phone or a landline, with the warning in her ear and the family in the loop." | Deck slide 4, the comparison table. |
 | 2:20 | "If anything breaks, the server, the model, the phone line, her phone still rings. Each of those paths has an automated test; real-phone tests are next." | Deck slide 8. |
-| 2:35 | "Cents a call, paid by the family, about fifteen to twenty dollars a month at our estimate. We're looking for ten pilot families: if your parent has a flip phone or a landline and gets scam calls, try it at this address." | Deck slide 12, the URL and the ask. |
+| 2:35 | "Cents a call, paid by the family, about fifteen to twenty-one dollars a month at our estimate. We're looking for ten pilot families: if your parent has a flip phone or a landline and gets scam calls, try it at this address." | Deck slide 12, the URL and the ask. |
 
 Slides 7, 9, 10 and 11 are for questions.
 
@@ -57,5 +57,5 @@ Only if a real test call has worked beforehand: replace 0:45 to 1:10 with a call
 | The caller never hears "scam" | `NEVER_SAY` checks in `tests/core.test.ts` and `tests/call-flow.test.ts` |
 | If anything breaks, her phone rings | `tests/call-flow.test.ts` "fails open", `tests/bridge.test.ts`; real-phone tests pending |
 | Message for the family | `blockWithVoicemail`, `/voice/recording`, dashboard voice messages |
-| About $15 to $20 a month | `docs/COSTS.md` (estimate, list prices from search summaries, unverified) |
+| About $15 to $21 a month | `docs/COSTS.md` (estimate, list prices from search summaries, unverified) |
 | Median loss $3,000 for phone-initiated scams, 60+ | FTC Dec 2025 report as reported in press coverage (open the PDF before quoting as fact) |
