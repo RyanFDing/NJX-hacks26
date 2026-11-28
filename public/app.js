@@ -1081,7 +1081,7 @@ function step1() {
     h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, 'About $15 to $21 a month for 5 unknown calls a day'), '. This is an estimate. The prices have not yet been checked against the providers\' pages.')),
     h('p', {}, 'Check the real prices before you start: ', link('https://www.twilio.com/en-us/voice/pricing/us', 'Twilio call prices'), ', ', link('https://openai.com/api/pricing/', 'OpenAI prices'), ' and ', link('https://fly.io/docs/about/pricing/', 'Fly.io hosting prices'), '.'),
     h('p', {}, 'Twilio is the company that gives GuardLine a phone number and answers the calls. OpenAI provides the voice assistant that asks the questions. Fly.io is where GuardLine runs.'),
-    h('p', {}, 'Plan about an hour the first time. Have your parent with you for the conversation, the phone settings and the test call.')),
+    h('p', {}, 'Plan about an hour the first time (our estimate). Have your parent with you for the conversation, the phone settings and the test call.')),
     { next: nextBtn('Next', () => { location.hash = '#/setup/2'; }) });
 }
 
