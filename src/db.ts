@@ -392,8 +392,9 @@ export function getCallBySid(db: DB, id: string): CallRecord | null {
 }
 
 /** Mark the family's own setup test call (PSYCH-SETUP-WALK M4b). */
-export function markTestCall(db: DB, recipientId: string, callId: string): boolean {
-  return db.prepare('UPDATE calls SET is_test = 1 WHERE id = ? AND recipient_id = ?').run(callId, recipientId).changes > 0;
+export function markTestCall(db: DB, recipientId: string, callId: string, now = Date.now()): boolean {
+  // Only a recent call can be the family's test (QA pass 6 #2).
+  return db.prepare('UPDATE calls SET is_test = 1 WHERE id = ? AND recipient_id = ? AND created_at >= ?').run(callId, recipientId, new Date(now - 2 * 3600e3).toISOString()).changes > 0;
 }
 
 /** The ring to her for this call is over, answered or not (a flag for the saved-number loop guard). */

@@ -230,7 +230,8 @@ export function createApiRouter(deps: ApiDeps): Router {
     // Pausing, the preset and the weekly summary are the admin's: a family code holder could pause
     // but never resume (go-live is admin only), so they may not pause either (QA-PASS-3 #6).
     // Anything that changes screening or erases her record is the admin's (relay review 1100 M2).
-    if (!admin && (b.live !== undefined || b.preset !== undefined || b.weekly_summary !== undefined || b.retention_days !== undefined)) {
+    const adminOnly = ['live', 'preset', 'weekly_summary', 'retention_days', 'name', 'label', 'family_name', 'real_number', 'guardline_number', 'route', 'carrier', 'ntfy_server', 'ntfy_token', 'declined_at'];
+    if (!admin && adminOnly.some(k => b[k] !== undefined)) {
       return bad(res, 403, 'Only the person who set up GuardLine can pause it or change these settings. Ask them to do it.');
     }
     if (b.live === false) patch.live_at = null;

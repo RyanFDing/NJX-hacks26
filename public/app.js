@@ -195,6 +195,8 @@ function icon(o) {
 }
 const oclass = (o) => `o-${OUTCOME[o] ? o : 'other'}`;
 const outcomeLabel = (o) => (o === 'missed' ? `${lab(curRec)} did not pick up` : (OUTCOME[o] || 'Unknown'));
+// A call that rang straight through without a check is not a "caution" call (QA pass 6 #1).
+const callLabel = (c) => (c.decision_source === 'direct' ? 'Put through, not checked' : outcomeLabel(c.outcome));
 const outcomeBadge = (o) => h('span', { class: `badge ${oclass(o)}` }, h('span', { class: 'oicon small-icon' }, icon(o)), ' ', outcomeLabel(o));
 const outcomeIcon = (o) => h('span', { class: `oicon ${oclass(o)}` }, icon(o));
 // Only say what the data supports: "sure" on a stop, "not sure" on a caution, and for a clean put-through only that no warning signs were found.
@@ -526,7 +528,7 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
   const L = lab(curRec);
   const kept = c.details_kept !== false;
   const st = kept ? sureText(c) : '';
-  let t1 = outcomeLabel(c.outcome); const t2 = c.is_test ? [h('span', {}, 'Your test call')] : [];
+  let t1 = callLabel(c); const t2 = c.is_test ? [h('span', {}, 'Your test call')] : [];
   if (!kept) {
     const choice = curRec && curRec.consent_at ? ` (${L}'s choice)` : '';
     if (c.outcome === 'missed') { t1 = missedText(c, L); }
@@ -656,7 +658,7 @@ async function viewCall(rid, id) {
   page(!kept ? 'Call, details not kept' : callerShown(c) ? `Call from ${who}` : 'Call, caller not shown',
     h('a', { class: 'back', href: `#/p/${e}` }, '← All calls'),
     h('div', { class: `verdict ${oclass(c.outcome)}` }, outcomeIcon(c.outcome),
-      h('div', {}, h('h2', { class: 'vt' }, outcomeLabel(c.outcome), sureText(c) && h('span', { class: 'visually-hidden' }, '. '), sureText(c) && h('span', { class: 'small muted', style: 'font-weight:400;margin-left:8px' }, sureText(c))),
+      h('div', {}, h('h2', { class: 'vt' }, callLabel(c), sureText(c) && h('span', { class: 'visually-hidden' }, '. '), sureText(c) && h('span', { class: 'small muted', style: 'font-weight:400;margin-left:8px' }, sureText(c))),
         kept ? h('p', {}, why) : h('p', {}, c.outcome === 'missed' ? missedText(c, L) : `No details kept${rec && rec.consent_at ? ` (${L}'s choice)` : ''}.`),
         flags.length > 0 && h('ul', { class: 'chips', 'aria-label': 'Warning signs' }, flags.map((f) => h('li', {}, f))))),
     kept && h('div', { class: 'card' }, h('dl', { class: 'facts' },
@@ -667,7 +669,7 @@ async function viewCall(rid, id) {
       c.decision_source && SOURCE[c.decision_source] && dt('How it was decided', SOURCE[c.decision_source]),
       dt('Questions asked', c.questions_asked == null ? 'Not recorded' : String(c.questions_asked)))),
     c.has_voicemail && kept && h('div', { class: 'card' }, h('h2', { style: 'margin-top:4px' }, 'Voice message'), voicemailPlayer(rid, c)),
-    c.outcome === 'held' && rec && h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: telHref(rec.real_number) }, `Call ${L}`), h('span', { class: 'small', style: 'align-self:center' }, `Ask how ${L} is first.`)),
+    c.outcome === 'held' && rec && h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: telHref(rec.real_number) }, `Call ${L}`), h('span', { class: 'small', style: 'align-self:center' }, c.decision_source === 'direct' ? `Most calls are fine. Check on ${L} if you don't know the number.` : `Ask how ${L} is first.`)),
     kept && c.outcome !== 'whitelisted' && c.outcome !== 'missed' && h('div', { class: 'cta-row' }, trustButton(rid, c)),
     kept && h('h2', {}, 'What was said'),
     kept && (t && t.length ? h('div', { class: 'phone', role: 'list' }, t.map((m) => {
@@ -1383,7 +1385,8 @@ async function step8() {
   curRec = rec;
   const key = `gl-test-${rid}`;
   let since = wiz.stepStart[rid] || storeGet(key);
-  if (!since) { since = new Date().toISOString(); storeSet(key, since); }
+  // Coming back later: an old wait would show a real caller's call as the test (QA pass 6 #2).
+  if (!since || Date.now() - Date.parse(since) > 30 * 60_000) { since = new Date().toISOString(); storeSet(key, since); }
   wiz.stepStart[rid] = since;
   const target = rec.route === 'B' ? rec.guardline_number : rec.real_number;
 
