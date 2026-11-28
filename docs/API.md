@@ -34,6 +34,7 @@ interface Recipient {
   has_ntfy_token: boolean;   // the token itself is never returned
   consent_at: string | null; // set when she pressed 1 on her phone
   declined_at: string | null; // set when she pressed 2: GuardLine stops answering her calls until an admin resumes it
+  weekly_summary: boolean;    // one counts-only summary push a week (default on)
   live_at: string | null;     // screening is on. Null until she says yes on the setup call (or the admin goes live with the first-call fallback); calls to a number that is not live ring her directly and are not kept
   fallback_set: boolean;     // last setup check found a fallback URL on the number
   has_family_code: boolean;
