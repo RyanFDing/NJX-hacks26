@@ -163,7 +163,9 @@ Estimated per screened call: about $0.03 to $0.04 when stopped; about $0.09 to $
 
 - "GuardLine answers calls from numbers she has not saved and asks who is calling and why."
 - "If GuardLine is unsure, the call still rings through. She hears a short caution first, and the family gets an alert."
-- "If the GuardLine server is down, calls ring straight through" (once the fallback URL is set in setup step 4; the dashboard shows whether it is).
+- "If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is." (PRO-BAR B2: hedged until the real-call test passes.)
+- "Your parent says yes first." (True since the setup call: the number is not live until she presses 1.)
+- "Delete her call history from GuardLine any time." and "A caller who says it's an emergency is always put through, with a warning to her." (PRO-BAR M6.)
 - "Pushes do not contain names, numbers or what was said."
 - "GuardLine keeps its call records, transcripts and saved numbers on your own server. To screen a call, its audio passes through Twilio and the model provider, which keep their own logs under their own policies (Twilio keeps call logs in your account). Voice messages are stored in your Twilio account; retention and delete-all delete them there too, retrying until Twilio confirms. They do not delete Twilio's call logs." (security review M7)
 

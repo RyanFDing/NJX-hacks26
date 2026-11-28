@@ -6,7 +6,7 @@ Written 2026-11-28. Each answer is two sentences. Money figures are from `docs/C
 If she has an iPhone 11 or newer or a recent Pixel, the free built-in screening does the core job, and for many families that is the right answer. GuardLine is for the people those features miss: flip phones, landlines and other phones, families who want to see stopped calls and hear the voice messages, and a caution spoken to her when a call is doubtful.
 
 **2. What if a real emergency call gets blocked?**
-GuardLine is built never to block one: any caller who mentions an accident, hospital, police, ambulance, fire or a death is put through at once with a caution, and numbers the family saves under "Hospital and emergency" skip screening entirely. Blocking needs a near-certain score plus a named red flag, and even a blocked caller can leave a message that sends the family a high-priority alert, but none of this has been tested on a real call yet.
+GuardLine is built never to block one: a caller who says it's an emergency is always put through, with a warning to her, and numbers the family saves under "Hospital and emergency" skip screening entirely. Blocking needs a near-certain score plus a named red flag, and even a blocked caller can leave a message that sends the family a high-priority alert, but none of this has been tested on a real call yet.
 
 **3. What stops a scammer from just saying the right words?**
 Not much, and the spec says so: a skilled scam will usually be put through with a caution rather than stopped. What it gets in return is a spoken warning to her before the call joins ("if they ask for money, gift cards or bank details, hang up"), plus an alert to the family while the call may still be going on.
@@ -21,7 +21,7 @@ We do not know yet, and we do not claim it is legal everywhere: about 11 to 12 s
 She may not, and the research says adult children tend to want monitoring more than their parents do and underrate how much the parents understand. So the setup starts with a conversation with her, the default family view shows only stopped and cautioned calls, and GuardLine counts as confirmed only when she presses 1 on her own phone.
 
 **7. What happens when the server is down?**
-The Twilio number gets a fallback URL that dials her straight away, and if the voice model or our connection drops mid-call, Twilio runs the dial step that follows the stream, so the call rings through. Tests cover the fail-open code paths, but whether Twilio really behaves this way on a live call is still on the "Needs Ryan" list.
+If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is. If the voice model or our connection drops mid-call, Twilio runs the dial step that follows the stream, so the call rings through. Tests cover the fail-open code paths, but whether Twilio really behaves this way on a live call is still on the "Needs Ryan" list.
 
 **8. How do you know it works? What is the catch rate?**
 There is no real-world catch rate, false-block rate or time-to-connect, because no real calls have been screened by the finished product. The only measure is a scripted red-team set of 60 invented calls with no model (`docs/REDTEAM.md`): the keyword rules alone caution 37 of 40 scams and 1 of 17 ordinary calls, but those rules were tuned on the same scripts, so treat it as a check of the safety rules (no emergency or real call ever blocked), not a catch rate.

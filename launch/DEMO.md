@@ -31,7 +31,7 @@ Before going on stage: open the demo on the presenting phone, choose "Be the cal
 | 0:30 | "GuardLine is a receptionist in front of her phone. Her saved contacts ring straight through. Everyone else hears an automated assistant ask three questions. And she decides: she presses 1 to keep it, 2 to turn it off." | Deck slide 3. |
 | 0:45 | "Give me a scam line. Anyone." (Teammate reads the judge's line as the caller; presenter types it and reads GuardLine's questions aloud.) | Phone mirrored: "Type your own" with the real screener and the presenter's key. |
 | 1:10 | "That's the real screening model, live, on a line one of you just gave me. The model proposes; GuardLine's own rules decide." | The live result: whatever came back, "Stopped" or "Put through with a caution", with its warning signs. |
-| 1:30 | "If it isn't sure, it doesn't block. Before the call connects, only she hears: 'Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call Dana.' And a caller who mentions an accident or a hospital always gets through. A real nurse and a scammer sound the same, so we choose the nurse." | Deck slide 6. |
+| 1:30 | "If it isn't sure, it doesn't block. Before the call connects, only she hears: 'Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call Dana.' And a caller who says it's an emergency is always put through, with a warning to her. A real nurse and a scammer sound the same, so we choose the nurse." | Deck slide 6. |
 | 1:50 | "Her daughter sees this. These are sample calls." | Laptop: dashboard on the sample database. Weekly line, a stopped call's transcript, "Always let this number through". |
 | 2:05 | "iPhones and Pixels screen calls for the phone's owner. GuardLine protects her: on a flip phone or a landline, with the warning in her ear and the family in the loop." | Deck slide 4, the comparison table. |
 | 2:20 | "If anything breaks, the server, the model, the phone line, her phone still rings. Each of those paths has an automated test; real-phone tests are next." | Deck slide 8. |
@@ -49,7 +49,7 @@ Only if a real test call has worked beforehand: replace 0:45 to 1:10 with a call
 |---|---|
 | Says it is an automated assistant first | `src/core/lines.ts` `LINES.disclosure`, spoken by Twilio `<Say>` (`src/twiml.ts` `startScreening`) |
 | Three questions | `src/realtime.ts` `receptionistInstructions` |
-| She presses 1 to keep it, 2 to turn it off | `/voice/whisper` + `/voice/consent` (`src/twilio.ts`), `tests/twilio.test.ts` |
+| She says yes first: GuardLine calls her before the number goes live; 1 turns it on, 2 keeps it off | `/voice/setup-call` + `/voice/consent?via=setup`, `POST setup/call-her`, `POST go-live` (`src/twilio.ts`, `src/api.ts`), `tests/twilio.test.ts`, `tests/api.test.ts` |
 | Stopping needs a near-certain score and a named reason | `src/core/decision.ts` gates; `tests/core.test.ts` |
 | The live demo runs the real screener prompt | `site/app.js` `liveJudge` uses `buildScreeningPrompt` from `src/core/prompt.ts` |
 | She hears a caution when unsure | `WHISPER.held` via `<Number url>` (`src/call-flow.ts`, `/voice/whisper`) |

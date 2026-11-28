@@ -19,11 +19,11 @@ GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). Thi
 
 - **Works without an app.** Her carrier forwards calls she doesn't answer to the GuardLine number, and her smartphone silences numbers she hasn't saved, so strangers reach GuardLine first. Flip phones and landlines usually cannot silence unsaved numbers, so there GuardLine only gets the calls she lets ring out; for full coverage give her a new number that only GuardLine answers.
 - **Three polite questions.** "Who are you calling for?", "And what is your name?", "What is it about, in a few words?" At most one or two follow-ups. A real caller is put through in under a minute.
-- **The model proposes, code decides.** A screening model reads the conversation. Deterministic rules decide: a call is only stopped when the model is near-certain *and* names a reason. A caller who mentions an accident, a hospital or the police is never stopped.
+- **The model proposes, code decides.** A screening model reads the conversation. Deterministic rules decide: a call is only stopped when the model is near-certain *and* names a reason. A caller who says it's an emergency is always put through, with a warning to her.
 - **She gets the warning.** When GuardLine isn't sure, she hears before the call connects: "Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call {your name}."
 - **You see what was stopped.** A web dashboard shows stopped and cautioned calls with what was said and why, voice messages from stopped callers, and one tap to always let a number through. Push alerts (via the free ntfy app) contain no names, numbers or what was said.
-- **She is in charge.** She confirms GuardLine by pressing 1 on her own phone. By default you see only calls that were stopped or came with a caution, not her friends' calls.
-- **Fails open.** Screening model slow (8 s) or down, voice model drops, our server crashes mid-call, our server is down, Twilio refuses an instruction: in every case her phone rings. Each path has a test.
+- **She says yes first.** Before her number goes live, GuardLine calls her (with you beside her) and asks; she presses 1 to turn it on or 2 to keep it off. By default you see only calls that were stopped or came with a caution; calls that went through cleanly keep no details. Delete her call history from GuardLine any time.
+- **Built to fail open.** Screening model slow (8 s) or down, voice model drops, our server crashes mid-call, Twilio refuses an instruction: her phone rings; each path has an automated test. If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is. (The server-down path has not yet been tested on a real phone line.)
 
 ## Protect someone
 
@@ -64,7 +64,7 @@ Then open `https://<your-app>.fly.dev`, sign in with your `ADMIN_SECRET`, and fo
 5. How calls reach GuardLine: carrier forwarding code for her carrier, the phone setting that silences unsaved numbers, and saving the GuardLine number in her contacts as "GuardLine call".
 6. Numbers that always ring through: the pharmacy, the doctor's office, her closest people, and hospital/emergency numbers.
 7. Alerts: install ntfy and subscribe to her (random) topic; send a test.
-8. A test call to her real number from a phone she hasn't saved; she presses 1 to confirm.
+8. With her beside you: GuardLine calls her phone and asks; she presses 1, and her number goes live. Then a test call to her real number from a phone she hasn't saved.
 9. Done: a printable card for her fridge with how to turn it off.
 
 One install can protect several people (a family or a friend group). Give each family a **family code** (Settings) so they see only their own person.

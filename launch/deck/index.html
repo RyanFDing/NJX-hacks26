@@ -72,7 +72,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
   <p class="kicker">GuardLine</p>
   <h1>It answers the phone for your mom.</h1>
   <p class="muted">Strangers get three polite questions. Likely scams are stopped, or ring through with a spoken caution. Real callers get through.</p>
-  <p class="small muted">Won first place at NJX × 1435 Capital, April 2026. Since then: audited our own winning build, closed its open dashboard and forgeable webhooks, and made every failure ring her phone. Built by <span class="fill">[team names]</span>. This deck describes the finished product; it has not yet taken a real call.</p>
+  <p class="small muted">Won first place at NJX × 1435 Capital, April 2026. Since then: audited our own winning build, closed its open dashboard and forgeable webhooks, and made every failure ring her phone. This deck describes the finished product; it has not yet taken a real call.</p>
   <span class="n">1</span>
 </section>
 
@@ -107,7 +107,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
       <span class="badge stop">Stopped, message for family</span>
     </div>
   </div>
-  <p style="margin-top:18px"><strong>She decides.</strong> On the first screened call she hears who set it up, and presses 1 to keep it or 2 to turn it off.</p>
+  <p style="margin-top:18px"><strong>She says yes first.</strong> Before her number goes live, GuardLine calls her, with her daughter beside her: 1 turns it on, 2 keeps it off.</p>
   <p class="small muted">Saved numbers ring straight through. Smartphones: forwarding plus "silence unknown callers". Flip phones and landlines: a new GuardLine number, or forwarding for the calls she lets ring. Forwarding on real carriers is not yet tested.</p>
   <span class="n">3</span>
 </section>
@@ -159,7 +159,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     </div>
     <div>
       <ul class="tight">
-        <li>A caller who mentions an accident, a hospital or the police is <strong>never stopped</strong>: a real nurse and a scammer sound the same, so we choose the nurse.</li>
+        <li>A caller who says it's an emergency is <strong>always put through</strong>, with a warning to her: a real nurse and a scammer sound the same, so we choose the nurse.</li>
         <li>Blocking needs a near-certain score <em>and</em> a named reason.</li>
         <li>Innocent callers hear three polite questions. They never hear the word scam (tested).</li>
         <li>A careful scammer may still be put through, with the caution.</li>
@@ -189,7 +189,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     <tr><td>Screening model slow or down</td><td>Put through with a caution after 8 s</td></tr>
     <tr><td>Voice model drops</td><td>Put through with a caution</td></tr>
     <tr><td>Our server crashes mid-call</td><td>Twilio rings her (the &lt;Dial&gt; after the stream)</td></tr>
-    <tr><td>Our server is down</td><td>A Twilio-hosted fallback rings her directly</td></tr>
+    <tr><td>Our server is down</td><td>Calls ring straight to her once the backup is on; the dashboard shows whether it is</td></tr>
     <tr><td>Twilio rejects our instruction</td><td>Stream dropped, so Twilio rings her</td></tr>
   </table>
   <p class="small muted">Each path has an automated test. Two still need a real-phone test.</p>

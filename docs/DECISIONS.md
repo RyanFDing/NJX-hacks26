@@ -18,6 +18,9 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - **CI workflow** is written but not installed (rule 6): `docs/for-ryan/ci.yml` runs typecheck, tests, builds, the headless checks and a Docker build that proves the volume-permission fix. Copy it to `.github/workflows/ci.yml`.
 - **GitHub front page.** `main` still shows the hackathon README. When you are happy with `finish`, open a pull request from `finish` to `main` (not done here: the session must not open pull requests unasked).
 
+- **Ryan's PRO-BAR (docs/PRO-BAR.md) is being built in its Part 1 order.** One tension resolved: PRO-BAR's "first call from a real friend" row ("Put through: said Linda, from church → [Always let through]") needs the caller's name, but M3 says clean calls keep no details under the default. So the name and the button appear only when she chose "every call"; under the default the row says "Put through. No details kept (her choice)."
+- **Suggestion from PRO-BAR:** set GuardLine up by hand for 3 to 5 families first (today only technical helpers can finish setup).
+
 ## Could not be done as worded
 
 - **Rule 8 / step 9 / rule 14: current pricing and API pages could not be opened.** This cloud session's network allows only the npm registry and GitHub; openai.com, platform.openai.com, developers.openai.com, twilio.com, fly.io, render.com, ftc.gov and the carrier sites all fail DNS. All prices, API shapes and carrier codes came from web-search summaries that cite those pages. Every such figure is marked "from search summary, unverified" with the pricing-page link. Ryan should open the links and confirm before any number goes in front of a judge.
@@ -33,6 +36,6 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - Building the Docker image once (`docker build .`) and starting it on a fresh Fly volume: `docker-entrypoint.sh` uses `setpriv` (in Debian's util-linux) to drop from root to `node`; no Docker daemon was available here.
 - Running `npm run deploy:fly` once; flyctl flags marked `# check:` in `scripts/deploy-fly.sh` are from memory.
 - Testing `setup/auto-fallback` on a real Twilio account (does Twilio accept the Studio flow definition; does the flow ring her when the server is stopped).
-- Team names for deck slide 1 (marked `[team names]`), and whether the April build took a real call on stage (the deck no longer claims it).
+- Team names for deck slide 1 (the placeholder was removed until you supply them), and whether the April build took a real call on stage (the deck no longer claims it).
 - Confirming the unverified prices in `docs/COSTS.md` and carrier codes in the setup guide against the linked pages.
 - GitHub Pages must be enabled for the repo with source "GitHub Actions" (Settings → Pages) for `site.yml` to publish, and the custom domain `www.rding.dev` must already serve this repo's Pages.

@@ -8,7 +8,7 @@
 - The caller's audio is streamed to OpenAI for speech recognition and the voice assistant, and the transcript is sent to a model for screening. Audio is not stored by GuardLine. Transcripts are stored on the family's own server for a retention period they choose (default 30 days); with the default visibility, transcripts of calls put through cleanly are not stored at all.
 - A caller who is stopped may leave a 60-second voice message, stored in the family's Twilio account and deleted with retention or delete-all.
 - A family member (not the protected person) sets it up and sees stopped and cautioned calls, with transcripts.
-- The protected person confirms by pressing 1 during the first screened call she answers; until then the dashboard says she has not confirmed.
+- Before her number goes live, GuardLine places a setup call to the protected person (with the family member beside her) and she presses 1 to turn it on or 2 to keep it off; until she presses 1, calls ring her directly and nothing is kept. Only her key press on a call can let the family see every call.
 - Calls that mention an emergency, and calls where GuardLine is unsure or broken, are put through, never blocked.
 
 ## Background (unverified summaries, for orientation only)
