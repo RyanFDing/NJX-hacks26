@@ -1,0 +1,39 @@
+name: Demo site (GitHub Pages)
+
+# Publishes the static demo in site/ (free hosting). If package.json has a build:site script it runs first.
+on:
+  push:
+    branches: [finish, claude/finish]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the site if there is a build step
+        run: |
+          if node -e "process.exit(require('./package.json').scripts?.['build:site']?0:1)"; then npm ci && npm run build:site; fi
+          test -f site/index.html
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

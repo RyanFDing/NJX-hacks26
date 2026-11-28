@@ -18,7 +18,7 @@ You are a cloud session. You have this repo and nothing else: no chat history, n
 3. **Never wait for Ryan.** He is asleep, then on a plane. When a choice is his, take the recommended default, build it so it is easy to reverse, and add a line under "For Ryan to review" in `docs/DECISIONS.md`.
 4. **Instructions as worded.** Do what this file says, the way it says. If a step cannot be done as worded, write one line saying so in `docs/DECISIONS.md` first. Never quietly swap in a different approach. Concerns go in a short sidenote after the work. Pass this rule to every subagent.
 5. **Branches.** Work on branch `finish`. Never push to `main`. Small commits, push after each milestone. If a push to `finish` is refused (cloud sessions are sometimes limited to `claude/` branches), push to `claude/finish` instead, note it under Progress, and keep going.
-6. **Workflows.** If your token cannot push files under `.github/workflows/`, put the workflow in `docs/workflows/` instead and list "move this file" under "Needs Ryan".
+6. **Workflows.** `.github/workflows/site.yml` already publishes the `site/` folder to GitHub Pages on every push to `finish` or `claude/finish` (it runs `npm run build:site` first if that script exists, and needs `site/index.html`). Do not edit files under `.github/workflows/`; your token may not be allowed to. If one needs a change, write the exact change under "Needs Ryan" in `docs/DECISIONS.md`.
 7. **Secrets and personal data.** Never commit a key, a phone number, a real name of a call recipient or a real transcript. This repo is public. Sample data is fictional and says so.
 8. **Honesty.** Nothing on screen or in the pitch claims a call was screened, blocked or forwarded unless it was. Replays are labelled as recorded or sample runs. Money figures come from a provider's current pricing page, with the link, never from memory.
 9. **Safety of the person being protected comes before cleverness.** If GuardLine is down, slow or unsure, the call goes through to the person (fail open), with a warning alert when possible. Never block on uncertainty. Emergency and whitelisted numbers always pass.
@@ -38,7 +38,7 @@ You are a cloud session. You have this repo and nothing else: no chat history, n
 
 **G1. Be straight about money.** Every screened call costs real money (a phone number, per-minute telephony, model audio). It cannot be free for strangers on Ryan's bill. So the product has three parts: a free public demo anyone can open, a "protect one person in 15 minutes" self-setup that a non-engineer can follow with their own accounts, and one deployment able to protect several people so a family or a friend group shares one install.
 
-**G2. Free public demo on GitHub Pages** (`https://ryanfding.github.io/NJX-hacks26/`, static, no backend, no key): the dashboard in sample mode on clearly labelled fictional calls with full transcripts and decisions, and a "Be the caller" text simulator that plays scripted scam and legitimate scenarios through the real decision logic where that logic is deterministic. A visitor who pastes their own model key (kept in their browser only, never sent to us) gets the live screener in the simulator. Build the static site into `site/`.
+**G2. Free public demo on GitHub Pages** (`https://www.rding.dev/NJX-hacks26/`, static, no backend, no key): the dashboard in sample mode on clearly labelled fictional calls with full transcripts and decisions, and a "Be the caller" text simulator that plays scripted scam and legitimate scenarios through the real decision logic where that logic is deterministic. A visitor who pastes their own model key (kept in their browser only, never sent to us) gets the live screener in the simulator. Build the static site into `site/`.
 
 **G3. Real deployment that stays up.** Twilio needs an always-on server with WebSockets, and a host that sleeps will miss calls. Research the current free tiers (check each provider's pricing page today) and pick the cheapest host that does not cold-start on an incoming call; ship a `Dockerfile` and that host's config file. Whatever you pick, add a Twilio fallback so a dead or slow server forwards the call straight to the person (rule 9). Document the true monthly cost.
 
@@ -83,7 +83,6 @@ You are a cloud session. You have this repo and nothing else: no chat history, n
 
 ## Needs Ryan (keep current in `docs/DECISIONS.md`)
 
-- Turning on GitHub Pages for the repo if the demo is not live.
 - A Twilio account, number and a model key for a real test call.
 - Creating the hosting account and deploying.
 - A real phone test with a real person.
