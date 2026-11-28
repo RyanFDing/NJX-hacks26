@@ -740,7 +740,7 @@ function contactsPanel(rid, { onChange, guidance = true, label = 'your parent' }
   wrap.append(
     guidance && h('p', { class: 'lead' }, `Start with the pharmacy, the doctor's office and ${label}'s 3 closest people.`),
     guidance && h('p', {}, `Take them from ${label}'s own phone's contacts. ${label}'s phone rings these people straight away because they are in its contacts, so add them there too. GuardLine also keeps this list so they are never asked questions.`),
-    lists, isAdmin() ? form : h('p', { class: 'small muted' }, 'Only the person who set up GuardLine can add or remove saved numbers, because they skip screening.'));
+    lists, isAdmin() ? form : h('p', { class: 'small muted' }, 'Saved numbers skip screening, so only the person who set up GuardLine can add or remove them. Ask them if a number is missing.'));
   return { el: wrap, refresh, get contacts() { return contacts; } };
 }
 
@@ -783,7 +783,7 @@ function factsPanel(rid) {
   const el = h('div', {},
     h('p', { class: 'lead' }, 'Optional. One fact only close family would know and a stranger could not find online, like the name of their first dog.'),
     h('p', {}, 'Not the names of children, grandchildren or a late husband or wife. GuardLine only asks callers who say they are close family.'),
-    list, isAdmin() ? form : h('p', { class: 'small muted' }, 'Only the person who set up GuardLine can change this.'));
+    list, isAdmin() ? form : h('p', { class: 'small muted' }, 'Only the person who set up GuardLine can change the secret question. Ask them if it needs changing.'));
   return { el, refresh };
 }
 async function viewFacts(rid) {
@@ -927,7 +927,7 @@ async function viewSettings(rid) {
   const delMsg = h('p', { role: 'status', class: 'notice ok', hidden: true });
   delBtn.addEventListener('click', async () => {
     const ok = await confirmDialog({ title: `Delete everything GuardLine has kept about ${L}?`, confirmLabel: 'Delete everything', danger: true,
-      body: ['This permanently deletes, for ' + rec.name + ': every call and transcript, every voice message (also from your Twilio account), every saved number and every fact.', `After this, the pharmacy and doctor will be asked questions again until you add them back. ${L}'s settings stay. This cannot be undone.`, `Copies stay in the server's automatic daily backups for up to 14 days, and in any backup file you downloaded. Twilio keeps its own call log (numbers and times).`] });
+      body: ['This permanently deletes, for ' + rec.name + ': every call and transcript, every voice message (also from your Twilio account), every saved number and every fact.', `After this, the pharmacy and doctor will be asked questions again until you add them back. ${L}'s settings stay. This cannot be undone.`, `Automatic backups keep a copy for up to 14 days, then drop it. Any backup file you downloaded keeps its copy until you delete that file. Twilio also keeps its own log of call numbers and times.`] });
     if (!ok) return;
     await act(delBtn, async () => {
       const r = await api('POST', `/recipients/${e}/delete-data`);
@@ -1144,7 +1144,7 @@ function step3() {
   const f = (id, label, hint, extra = {}) => [h('label', { for: id }, label), hint && h('p', { class: 'hint', id: `${id}-hint` }, hint), h('input', { type: 'text', id, autocomplete: 'off', required: true, value: d[extra.key], 'aria-describedby': hint ? `${id}-hint` : null, ...extra.attrs })];
   const form = h('form', { novalidate: true, class: 'card' },
     f('w-name', 'Their first name', 'As callers would say it, for example Margaret.', { key: 'name' }),
-    f('w-label', 'What you call them', 'A word like Mom or Dad. It appears in alerts, so not their name.', { key: 'label' }),
+    f('w-label', 'What you call them', 'A word like Mom or Dad, not their name. Alerts show this word.', { key: 'label' }),
     f('w-real', 'Their real phone number', 'The number their phone already has.', { key: 'real_number', attrs: { type: 'tel', inputmode: 'tel' } }),
     f('w-fam', 'Your first name', 'GuardLine tells them to call you if a call seems wrong.', { key: 'family_name', attrs: { autocomplete: 'given-name' } }),
     f('w-famph', 'Your phone number (optional)', 'Printed on the fridge card. Kept only in this browser, never sent to GuardLine.', { key: 'family_phone', attrs: { type: 'tel', inputmode: 'tel', autocomplete: 'tel', required: false } }));
