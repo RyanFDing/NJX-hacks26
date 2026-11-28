@@ -28,7 +28,7 @@ const OUTCOME = {
   forwarded: 'Put through',
   whitelisted: 'Saved number',
   hung_up: 'Hung up before a decision',
-  missed: 'Not answered',
+  missed: 'did not pick up',
 };
 const SOURCE = {
   trusted: 'The number is on the saved list.',
@@ -40,7 +40,7 @@ const SOURCE = {
   max_rounds: 'GuardLine asked its most questions and still was not sure.',
   callback: 'This number hung up on GuardLine earlier, so it was put through.',
   caller: 'The caller ended the call.',
-  loop: 'This call came back from the phone\'s own forwarding, so it was not screened.',
+  loop: 'GuardLine had already put this call through. The phone\'s carrier handed it back because it was not picked up.',
 };
 
 const safeUrl = (u, fallback = '') => (typeof u === 'string' && /^https:\/\//.test(u) ? u : fallback);
@@ -59,6 +59,10 @@ function dayTime(iso) {
   return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+let curRec = null; // the person whose calls are on screen (for labels in call rows)
+const digitsOf = (x) => String(x || '').replace(/\D/g, '').slice(-10);
+const callerShown = (c) => !(c.decision_source === 'loop' && (c.caller_number === 'unknown' || (curRec && digitsOf(c.caller_number) === digitsOf(curRec.guardline_number))));
+const callerText = (c) => (callerShown(c) ? fmtPhone(c.caller_number) : 'Caller not shown');
 const lab = (rec) => (rec && rec.label) || 'your parent';
 const telHref = (n) => 'tel:' + String(n || '').replace(/[^\d+]/g, '');
 const fullDate = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString([], { month: 'long', day: 'numeric' }); };
@@ -161,7 +165,7 @@ function copyButton(getText, label = 'Copy') {
 function copyBox(text, label) {
   return h('div', { class: 'copybox' }, h('pre', { tabindex: '0', role: 'group', 'aria-label': label || 'Text to copy' }, text), h('div', {}, copyButton(() => text)));
 }
-const outcomeBadge = (o) => h('span', { class: `badge o-${OUTCOME[o] ? o : 'other'}` }, OUTCOME[o] || 'Unknown');
+const outcomeBadge = (o) => h('span', { class: `badge o-${OUTCOME[o] ? o : 'other'}` }, o === 'missed' ? `${lab(curRec)} did not pick up` : (OUTCOME[o] || 'Unknown'));
 // Only say what the data supports: "sure" on a stop, "not sure" on a caution, and for a clean put-through only that no warning signs were found.
 const sureText = (c) => (c.outcome === 'blocked' ? (c.sure === true ? 'GuardLine was sure' : '')
   : c.outcome === 'held' ? (c.sure === false ? 'GuardLine was not sure' : '')
@@ -317,7 +321,7 @@ function viewLogin() {
 function consentLine(rec) {
   if (rec.consent_at) return `${lab(rec)} said yes on the phone on ${fullDate(rec.consent_at)}.`;
   if (rec.declined_at) return '';
-  return `${lab(rec)} has not answered yet.`;
+  return `${lab(rec)} has not said yes or no yet.`;
 }
 function declinedNotice(rec, onDone) {
   const L = lab(rec);
@@ -339,11 +343,19 @@ const notFinishedText = (rec) => `Not finished: if GuardLine stops working, call
 
 // ---------- service status (is screening working?) ----------
 const getServiceStatus = () => api('GET', '/service-status').catch((e) => (e.status === 401 ? null : null));
-function drawServiceNotice(box, st, settingsRid) {
+function drawServiceNotice(box, st, rid, rec) {
   const down = st && st.ok === false;
-  const msg = 'Screening is not working right now. Calls still ring through, with a caution. Ask whoever set up GuardLine to check the OpenAI account\'s credit and key.';
-  box.replaceChildren(...(down ? [h('div', { class: 'notice stop' }, h('p', {}, h('strong', {}, msg)),
-    isAdmin() && settingsRid && h('p', {}, h('a', { href: `#/p/${encodeURIComponent(settingsRid)}/settings` }, 'Open the server check (in Settings)')))] : []).filter((x) => x));
+  const L = rec ? lab(rec) : 'the people you protect';
+  let kids = [];
+  if (down) {
+    if (isAdmin()) {
+      kids = [h('p', {}, h('strong', {}, `Screening has stopped working. Calls to ${L} still ring through, with a caution, but GuardLine is not checking them. Most often the OpenAI account has run out of credit: add credit at platform.openai.com. Then make a test call (setup step 8). This message goes away after the next call is checked.`)),
+        rid && h('p', {}, h('a', { href: `#/p/${encodeURIComponent(rid)}/setup/8` }, 'Make a test call (setup step 8)'))];
+    } else {
+      kids = [h('p', {}, h('strong', {}, `Screening has stopped working. Calls to ${L} still ring through, with a caution. Tell ${(rec && rec.family_name) || 'the person who set up GuardLine'} (the person who set up GuardLine).`))];
+    }
+  }
+  box.replaceChildren(...(down ? [h('div', { class: 'notice stop' }, ...kids.filter((x) => x))] : []));
 }
 
 // ---------- people ----------
@@ -370,9 +382,9 @@ async function viewPeople() {
     kids.push(h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: '#/setup/1' }, 'Add another person')));
   }
   const svc = h('div', { role: 'status' });
-  drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id);
+  drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id, people.length === 1 ? people[0] : null);
   page('People you protect', svc, ...kids);
-  const t = setInterval(async () => { if (!document.hidden) drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id); }, 15000);
+  const t = setInterval(async () => { if (!document.hidden) drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id, people.length === 1 ? people[0] : null); }, 15000);
   return () => clearInterval(t);
 }
 
@@ -382,7 +394,7 @@ function summaryBlock(s, rec) {
   const e = encodeURIComponent(rec.id);
   if (!(w.checked || 0)) {
     return h('div', {},
-      h('p', { class: 'summary' }, `GuardLine has not answered any calls this week. Last working check: ${s.last_call_at ? dayTime(s.last_call_at) : 'no call yet'}.`),
+      h('p', { class: 'summary' }, `GuardLine has not checked any calls this week. Last working check: ${s.last_call_at ? dayTime(s.last_call_at) : 'no call yet'}.`),
       isAdmin() ? h('p', {}, 'If you think calls are missing, ', h('a', { href: `#/p/${e}/setup/8` }, 'make a test call (setup step 8)'), '.') : h('p', {}, 'If you think calls are missing, ask the person who set up GuardLine to make a test call.'));
   }
   const last = s.last_call_at ? ` Last call: ${dayTime(s.last_call_at)}` : '';
@@ -390,7 +402,7 @@ function summaryBlock(s, rec) {
 }
 
 function trustButton(rid, call, label = 'Always let this number through') {
-  const b = h('button', { type: 'button', class: 'btn small', 'aria-label': `Always let ${fmtPhone(call.caller_number)} through` }, label);
+  const b = h('button', { type: 'button', class: 'btn small', 'aria-label': `Always let ${callerText(call)} through` }, label);
   const msg = h('span', { class: 'small', role: 'status', tabindex: '-1' });
   const hint = h('p', { class: 'hint', style: 'margin:0' }, 'Callers can fake a number, so use this only for someone you know.');
   b.addEventListener('click', () => act(b, async () => {
@@ -406,7 +418,7 @@ function voicemailPlayer(rid, call) {
   const holder = h('div', {});
   const url = `/api/recipients/${encodeURIComponent(rid)}/calls/${encodeURIComponent(call.id)}/voicemail`;
   const secs = call.voicemail_seconds ? ` (${call.voicemail_seconds} seconds)` : '';
-  const btn = h('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', 'aria-label': `Play voice message from ${fmtPhone(call.caller_number)}${secs}` }, `Play voice message${secs}`);
+  const btn = h('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', 'aria-label': `Play voice message from ${callerText(call)}${secs}` }, `Play voice message${secs}`);
   btn.addEventListener('click', () => {
     if (holder.firstChild) { holder.firstChild.play(); return; }
     const a = h('audio', { controls: true, preload: 'none', 'aria-label': 'Voice message', src: url });
@@ -429,11 +441,11 @@ function voicemailPlayer(rid, call) {
 
 function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
   const href = `#/p/${encodeURIComponent(rid)}/calls/${encodeURIComponent(c.id)}`;
-  const who = c.caller_name ? `${c.caller_name}, ${fmtPhone(c.caller_number)}` : fmtPhone(c.caller_number);
+  const who = c.caller_name && callerShown(c) ? `${c.caller_name}, ${callerText(c)}` : callerText(c);
   const st = sureText(c);
   const head = [h('div', { class: 'row' }, outcomeBadge(c.outcome), st && h('span', { class: 'small muted' }, st), h('span', { class: 'when grow', style: 'text-align:right' }, dayTime(c.created_at))),
     h('div', { class: 'who' }, who), c.stated_purpose && h('div', { class: 'what' }, `Said it was about: ${c.stated_purpose}`),
-    c.outcome === 'missed' && h('div', { class: 'what' }, 'The call was not answered. The caller was offered a voice message.')];
+    c.outcome === 'missed' && h('div', { class: 'what' }, `GuardLine had already put this call through. ${lab(curRec)} did not pick up, so the caller was offered a voice message.`)];
   if (!withTrust && !withPlayer) return h('li', {}, h('a', { class: 'item', href }, ...head));
   return h('li', { class: 'item' }, ...head, withPlayer && c.has_voicemail && voicemailPlayer(rid, c),
     h('div', { class: 'row' }, withTrust && c.outcome !== 'missed' && trustButton(rid, c), h('a', { href }, 'See details')));
@@ -447,18 +459,19 @@ async function viewHome(rid) {
   };
   let data = await load();
   const svc = h('div', { role: 'status' });
-  drawServiceNotice(svc, await getServiceStatus(), rid);
+  drawServiceNotice(svc, await getServiceStatus(), rid, data.rec);
   const body = h('div', {});
   const stamp = h('p', { class: 'small muted' });
   const draw = () => {
     const { rec, summary, calls } = data;
+    curRec = rec;
     const L = lab(rec);
     const vms = calls.filter((c) => c.has_voicemail);
     const hung = calls.filter((c) => c.outcome === 'hung_up');
     const recent = calls.filter((c) => c.outcome === 'held' && Date.now() - new Date(c.created_at).getTime() < 86400000).slice(0, 3);
     const issues = [];
     if (!rec.fallback_set) issues.push(h('div', { class: 'notice stop' }, h('p', {}, h('strong', {}, notFinishedText(rec)), ' (setup step 4).'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/4` }, 'Open setup step 4'))));
-    if (!rec.consent_at && !rec.declined_at) issues.push(h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `${L} has not answered yet`), '. GuardLine asks on the first call it puts through cleanly: press 1 for yes, 2 for no.'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to the test call'))));
+    if (!rec.consent_at && !rec.declined_at) issues.push(h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `${L} has not said yes or no yet`), '. GuardLine asks on the first call it puts through cleanly: press 1 for yes, 2 for no.'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to the test call'))));
     body.replaceChildren(...[
       rec.declined_at && declinedNotice(rec, () => render()),
       recent.length && h('section', { class: 'notice warn', 'aria-labelledby': 'caution-h' },
@@ -499,7 +512,7 @@ async function viewHome(rid) {
   const timer = setInterval(async () => {
     if (document.hidden) return;
     try {
-      drawServiceNotice(svc, await getServiceStatus(), rid);
+      drawServiceNotice(svc, await getServiceStatus(), rid, data.rec);
       const next = await load();
       const before = data.calls.length;
       data = next;
@@ -516,20 +529,21 @@ async function viewCall(rid, id) {
   const e = encodeURIComponent(rid);
   const c = await api('GET', `/recipients/${e}/calls/${encodeURIComponent(id)}`);
   const rec = await getRec(rid).catch(() => null);
+  curRec = rec;
   const dt = (t, ...d) => [h('dt', {}, t), h('dd', {}, ...d)];
   const flags = Array.isArray(c.red_flags) ? c.red_flags : [];
   const t = Array.isArray(c.transcript) ? c.transcript : null;
-  const who = c.caller_name || fmtPhone(c.caller_number);
-  page(`Call from ${who}`,
+  const who = c.caller_name || callerText(c);
+  page(callerShown(c) ? `Call from ${who}` : 'Call, caller not shown',
     h('a', { class: 'back', href: `#/p/${e}` }, '← All calls'),
     h('div', { class: 'card' }, h('dl', { class: 'facts' },
       dt('Outcome', outcomeBadge(c.outcome), ' ', sureText(c) && h('span', { class: 'small muted' }, sureText(c))),
       dt('When', dayTime(c.created_at)),
-      dt('Caller number', fmtPhone(c.caller_number)),
-      c.caller_name && dt('Caller said they are', c.caller_name),
+      dt('Caller number', callerText(c)),
+      c.caller_name && callerShown(c) && dt('Caller said they are', c.caller_name),
       c.stated_purpose && dt('Said it was about', c.stated_purpose),
       c.decision_source && SOURCE[c.decision_source] && dt('How it was decided', SOURCE[c.decision_source]),
-      dt('Why', c.outcome === 'missed' ? 'The call was not answered, so GuardLine did not screen it. The caller was offered a voice message.' : (c.risk_reasoning || 'GuardLine did not write a reason for this call.')),
+      dt('Why', c.outcome === 'missed' ? `${lab(rec)} did not pick up a call GuardLine had put through. The caller was offered a voice message. GuardLine did not check this call a second time.` : (c.risk_reasoning || 'GuardLine did not write a reason for this call.')),
       dt('Warning signs', flags.length ? h('ul', { style: 'margin:0;padding-left:1.1em' }, flags.map((f) => h('li', {}, f))) : 'None noted'),
       dt('Questions asked', c.questions_asked == null ? 'Not recorded' : String(c.questions_asked)))),
     c.has_voicemail && h('div', { class: 'card' }, h('h2', { style: 'margin-top:4px' }, 'Voice message'), voicemailPlayer(rid, c)),
@@ -723,6 +737,27 @@ async function viewSettings(rid) {
 
   const kids = [rec.declined_at && declinedNotice(rec, () => render()), h('p', { class: 'muted' }, consentLine(rec)), form, ntfySec, dataSec];
   if (admin) {
+    const dlMsg = h('p', { class: 'small', role: 'status' });
+    const dl = h('button', { type: 'button', class: 'btn' }, 'Download a copy of all GuardLine data');
+    dl.addEventListener('click', async () => {
+      dlMsg.textContent = ''; dl.disabled = true;
+      try {
+        const res = await fetch('/api/backup', { credentials: 'same-origin' });
+        if (!res.ok) {
+          let msg = res.status === 401 ? 'Your session ended. Please sign in again.' : 'The copy could not be made. Please try again in a minute.';
+          try { const d = await res.json(); if (d && typeof d.error === 'string') msg = d.error; } catch { /* keep the plain sentence */ }
+          dlMsg.textContent = msg; return;
+        }
+        const cd = res.headers.get('content-disposition') || '';
+        const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+        const name = (m && m[1] ? decodeURIComponent(m[1]).replace(/[\\/]/g, '_') : '') || 'guardline-backup.db';
+        const url = URL.createObjectURL(await res.blob());
+        const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        dlMsg.textContent = `Saved as ${name}.`;
+      } catch { dlMsg.textContent = 'Could not reach GuardLine. Check your internet connection and try again.'; }
+      finally { dl.disabled = false; dl.focus(); }
+    });
     const MARK = { ok: ['OK', 'o-forwarded'], warn: ['Needs attention', 'o-held'], fail: ['Not working', 'o-blocked'] };
     const out = h('div', { 'aria-live': 'polite' });
     const run = h('button', { type: 'button', class: 'btn' }, 'Check everything');
@@ -731,17 +766,17 @@ async function viewSettings(rid) {
       const checks = (r && Array.isArray(r.checks)) ? r.checks : [];
       const bad = checks.filter((c) => c.level !== 'ok').length;
       out.replaceChildren(
-        h('p', { class: 'summary' }, bad ? `${plural(bad, 'check needs', 'checks need')} attention.` : 'Everything checked is working.'),
+        h('p', { class: 'summary' }, bad ? `${plural(bad, 'check needs', 'checks need')} attention.` : 'Everything we can check looks right. We cannot see your OpenAI or Twilio balance, so look at those two too.'),
         h('ul', { class: 'list' }, checks.map((c) => { const m = MARK[c.level] || MARK.warn; return h('li', { class: 'item' },
           h('div', { class: 'row' }, h('span', { class: `badge ${m[1]}` }, m[0]), h('strong', {}, c.name)),
           c.detail && h('div', { class: 'what' }, c.detail),
           c.fix && h('div', {}, h('strong', {}, 'What to do: '), c.fix)); })));
-      announce(bad ? `${bad} checks need attention` : 'Everything checked is working');
+      announce(bad ? `${plural(bad, 'check needs', 'checks need')} attention` : 'Everything we can check looks right');
     }));
     kids.push(h('section', { class: 'card', 'aria-labelledby': 'srv-h' }, h('h2', { id: 'srv-h', style: 'margin-top:4px' }, 'Server check'),
-      h('p', {}, 'Checks the address, the database, Twilio, the model provider and ntfy. It changes nothing.'), h('div', { class: 'cta-row' }, run), out,
-      h('h3', {}, 'Backup'), h('p', {}, 'A copy of every person\'s calls and settings. Keep it somewhere private.'),
-      h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: '/api/backup', download: true }, 'Download a backup'))));
+      h('p', {}, 'Checks that GuardLine can reach its address, its saved history, your Twilio phone account, the OpenAI account that listens to callers, and the alert service. It changes nothing.'), h('div', { class: 'cta-row' }, run), out,
+      h('h3', {}, 'A copy of your data'), h('p', {}, 'A copy of every person\'s calls and settings. Keep it somewhere private.'),
+      h('div', { class: 'cta-row' }, dl), dlMsg));
   }
   if (admin) {
     const codeOut = h('div', { role: 'status' });
@@ -930,11 +965,11 @@ function statusPanel(st, { manual = false, onAuto, onManual } = {}) {
     h('ol', { class: 'steps' },
       h('li', {}, 'In Twilio, open Develop, then TwiML Bins, then Create.'),
       h('li', {}, 'Name it GuardLine fallback.'),
-      h('li', {}, 'Paste this:', copyBox(st.fallback_twiml || '', 'Backup text to paste')),
+      h('li', {}, 'Paste this:', copyBox(st.fallback_twiml || '', 'Safety line text to paste')),
       h('li', {}, 'Save.'),
       h('li', {}, 'Open the phone number, find "If the primary handler fails" (Primary handler fails), choose the bin, and Save.')),
     h('p', {}, 'Then press "Check again".'));
-  if (st.fallback_set) items.push(h('div', { class: 'notice ok' }, h('p', {}, `The backup is set. If GuardLine ever stops working, calls ring straight through to ${L}.`)));
+  if (st.fallback_set) items.push(h('div', { class: 'notice ok' }, h('p', {}, `The safety line is set. If GuardLine ever stops working, calls ring straight through to ${L}.`)));
   else {
     const auto = h('button', { type: 'button', class: 'btn primary', id: 'auto-fallback' }, `Make sure calls reach ${L} if GuardLine stops working`);
     auto.addEventListener('click', () => onAuto && onAuto(auto));
@@ -963,7 +998,7 @@ async function step4() {
   };
   const autoFallback = async (btn) => {
     clearError(); btn.disabled = true;
-    try { showSt(await api('POST', `/recipients/${encodeURIComponent(wiz.rid)}/setup/auto-fallback`)); announce('Backup set up'); }
+    try { showSt(await api('POST', `/recipients/${encodeURIComponent(wiz.rid)}/setup/auto-fallback`)); announce('Safety line set up'); }
     catch (e) { if (e.status !== 401) { showError(e.message); manual = true; showSt(st); } }
   };
   const content = h('div', {},
@@ -1087,6 +1122,7 @@ async function step8() {
   const rid = wiz.rid, e = encodeURIComponent(rid);
   const rec = await getRec(rid, true);
   const L = lab(rec);
+  curRec = rec;
   const key = `gl-test-${rid}`;
   let since = wiz.stepStart[rid] || storeGet(key);
   if (!since) { since = new Date().toISOString(); storeSet(key, since); }
@@ -1122,7 +1158,7 @@ async function step8() {
   const restart = h('button', { type: 'button', class: 'btn small' }, 'Start the wait again');
   restart.addEventListener('click', () => { since = new Date().toISOString(); wiz.stepStart[rid] = since; storeSet(key, since); shown = false; landed.replaceChildren(waiting()); q.hidden = true; });
   const skip = h('button', { type: 'button', class: 'btn' }, 'Skip the test for now');
-  skip.addEventListener('click', async () => { if (await confirmDialog({ title: 'Skip the test call?', body: `Until a test call works, you will not know whether calls reach GuardLine. The dashboard will keep saying "${L} has not answered yet".`, confirmLabel: 'Skip for now' })) location.hash = wizHref(9); });
+  skip.addEventListener('click', async () => { if (await confirmDialog({ title: 'Skip the test call?', body: `Until a test call works, you will not know whether calls reach GuardLine. The dashboard will keep saying "${L} has not said yes or no yet".`, confirmLabel: 'Skip for now' })) location.hash = wizHref(9); });
   wizFrame(8, h('div', {},
     h('p', { class: 'lead' }, `Tell ${L} what they will hear: "The phone will ring and a voice will say who it is. It might say Careful. That is only the test. It is me calling."`),
     h('p', {}, h('strong', {}, `Make it a normal, friendly call.`), ` When GuardLine asks, say your real name and "I am testing GuardLine for ${L}." A normal call is put through cleanly, and then ${L} is asked the question: press 1 for yes, press 2 for no. If ${L}'s phone rings, they should answer.`),
@@ -1164,7 +1200,7 @@ async function step9() {
   const off = await pauseCodes(rec);
   const testDone = !!(wiz.testSeen[rid] || rec.consent_at || rec.declined_at);
   const missing = [];
-  if (!rec.fallback_set) missing.push(['Backup if GuardLine stops: not set', wizHref(4)]);
+  if (!rec.fallback_set) missing.push(['Safety line if GuardLine stops: not set', wizHref(4)]);
   if (!testDone) missing.push(['Test call: not done', wizHref(8)]);
   if (!rec.consent_at && !rec.declined_at) missing.push([`${L}'s answer on the phone: not heard yet`, wizHref(8)]);
   const finished = !missing.length && !rec.declined_at;
