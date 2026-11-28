@@ -14,6 +14,7 @@
   --note-bg: #f1efe9;
   --banner-bg: #fff1d6; --banner-fg: #5c3a00;
   --radius: 12px;
+  --field: #767676;
   font-size: 112.5%;
 }
 @media (prefers-color-scheme: dark) {
@@ -21,14 +22,14 @@
     --bg: #15171b; --surface: #1e2127; --text: #eef0f3; --muted: #b5bcc6; --line: #353a43;
     --brand: #6ea4ff; --brand-text: #0b1220; --focus: #ffb44d;
     --ok-bg: #17351e; --ok-fg: #9be0aa; --warn-bg: #3a2c0e; --warn-fg: #ffd58a; --stop-bg: #41191a; --stop-fg: #ffb0a6;
-    --caller-bg: #232c3b; --note-bg: #24262b; --banner-bg: #3a2c0e; --banner-fg: #ffe2ad;
+    --caller-bg: #232c3b; --note-bg: #24262b; --banner-bg: #3a2c0e; --banner-fg: #ffe2ad; --field: #8b95a3;
   }
 }
 :root[data-theme="dark"] {
   --bg: #15171b; --surface: #1e2127; --text: #eef0f3; --muted: #b5bcc6; --line: #353a43;
   --brand: #6ea4ff; --brand-text: #0b1220; --focus: #ffb44d;
   --ok-bg: #17351e; --ok-fg: #9be0aa; --warn-bg: #3a2c0e; --warn-fg: #ffd58a; --stop-bg: #41191a; --stop-fg: #ffb0a6;
-  --caller-bg: #232c3b; --note-bg: #24262b; --banner-bg: #3a2c0e; --banner-fg: #ffe2ad;
+  --caller-bg: #232c3b; --note-bg: #24262b; --banner-bg: #3a2c0e; --banner-fg: #ffe2ad; --field: #8b95a3;
 }
 
 * { box-sizing: border-box; }
@@ -113,7 +114,8 @@ dl.facts dd { margin: 0; }
 .bubble .speaker { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
 .bubble.caller { align-self: flex-end; background: var(--caller-bg); }
 
-input[type=text], input[type=password], input[type=url], input[type=tel], select, textarea { width: 100%; min-height: 48px; font: inherit; padding: 10px 12px; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+input[type=text], input[type=password], input[type=url], input[type=tel], select, textarea { width: 100%; min-height: 48px; font: inherit; padding: 10px 12px; border: 2px solid var(--field); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+input[aria-invalid=true] { border-color: var(--stop-fg); }
 label { display: block; font-weight: 600; margin: 12px 0 4px; }
 .hint { color: var(--muted); font-size: 0.9rem; margin: 2px 0 4px; font-weight: 400; }
 fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 16px 12px; margin: 14px 0; min-width: 0; }
@@ -149,7 +151,7 @@ dialog.dlg .cta-row { justify-content: flex-end; }
 /* Fridge card */
 .fridge { background: #fff; color: #000; border: 4px solid #000; border-radius: 8px; padding: 28px; margin: 16px 0; font-size: 1.35rem; line-height: 1.5; }
 .fridge h2 { font-size: 2rem; margin-top: 0; }
-.fridge .blank { display: inline-block; min-width: 9em; border-bottom: 2px solid #000; }
+.fridge .blank { display: inline-block; width: 9em; max-width: 100%; border-bottom: 2px solid #000; }
 
 @media (max-width: 420px) { h1 { font-size: 1.5rem; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
@@ -159,3 +161,8 @@ dialog.dlg .cta-row { justify-content: flex-end; }
   main { max-width: none; padding: 0; }
   .fridge { border-width: 3px; margin: 0; }
 }
+
+/* Reflow and target size */
+.item > *, .row > *, .choice > span, .notice > * { min-width: 0; }
+main a { overflow-wrap: anywhere; }
+main p > a:only-child, main li > a:only-child:not(.item), .row > a:not(.btn) { display: inline-flex; align-items: center; min-height: 44px; }
