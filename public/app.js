@@ -305,7 +305,9 @@ async function render() {
   const hash = location.hash || '#/';
   try {
     if (!session && hash !== '#/login') {
-      try { session = await api('GET', '/me'); } catch (e) { if (e.status !== 401) report(e); session = null; }
+      // Server down or erroring: show the error page with Try again, not the sign-in form, so nobody
+      // thinks their password is wrong (relay review 1500, UI #2).
+      try { session = await api('GET', '/me'); } catch (e) { if (e.status !== 401) throw e; session = null; }
       if (gen !== renderGen) return;
     }
     if (!session) {
@@ -606,7 +608,7 @@ async function viewHome(rid) {
       summaryBlock(summary, rec),
       !rec.declined_at && h('p', { class: 'small muted' }, rec.visibility === 'all'
         ? `${L} chose: you see every screened call.`
-        : `${L} chose: you see the details of stopped calls and calls put through with a caution. Other calls are listed without details.`),
+        : `${rec.consent_at ? `${L} chose` : 'By default'}: you see the details of stopped calls and calls put through with a caution. Other calls are listed without details.`),
       h('h2', {}, 'All calls'),
       calls.length ? callLog(rid, calls, trustClean) : h('p', { class: 'muted' }, 'No calls yet.')].filter((x) => x));
   };
