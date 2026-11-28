@@ -16,7 +16,7 @@ for (const s of DEMO_SCENARIOS) {
   const f = result.final;
   logCall(db, {
     id: `CAsample${s.id.replace(/\W/g, '')}`, recipient_id: r.id, caller_number: s.callerNumber,
-    caller_name: null, // the reply is a sentence ("It's me, your grandson."); on a real call the screener extracts the name stated_relationship: null, stated_purpose: result.transcript[5]?.text ?? null,
+    caller_name: null, stated_relationship: null, stated_purpose: result.transcript[5]?.text ?? null, // caller_name null: the reply is a sentence ("It's me, your grandson."); a real call's screener extracts the name
     knew_recipient_name: result.knewName, confidence_score: f.decision.confidence, risk_reasoning: `Sample: ${f.decision.reasoning}`,
     red_flags: f.decision.red_flags, outcome: f.outcome!, decision_source: f.source, questions_asked: result.questionsAsked,
     screening_ms: result.estimatedSeconds * 1000, caller_spoke: true, transcript: JSON.stringify(result.transcript),
