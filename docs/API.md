@@ -107,6 +107,9 @@ interface Fact { id: string; fact: string; created_at: string; }
 | GET | `/api/recipients/:rid/setup/status` | `{ twilio_account: 'full' \| 'trial' \| 'unknown', number_found: boolean, voice_url_ok: boolean, fallback_set: boolean, fallback_twiml: string, voice_url: string, contacts: number, consent_at, last_call_at }` |
 | POST | `/api/recipients/:rid/setup/connect-number` | Points the Twilio number's voice URL at this server (needs the number to be in the server's Twilio account). `200 status` as above, or `400 { error }` with a plain reason. |
 | POST | `/api/recipients/:rid/setup/auto-fallback` | admin. Creates a Twilio-hosted Studio flow that rings her and sets it as the number's fallback URL, so calls still reach her if this server is down. `200 status`, or `502 { error }` saying to use the manual TwiML Bin steps. |
+| GET | `/api/doctor` | admin. `{ checks: { name, level: 'ok' \| 'warn' \| 'fail', detail, fix? }[] }`: plain-language checks of the address, database, Twilio, the model provider and ntfy. Read-only. |
+| GET | `/api/service-status` | any session. `{ ok, consecutive_failures, last_failure_at, last_success_at }`: `ok` is false after 3 screening failures in a row (the family also gets one push). |
+| GET | `/api/backup` | admin. Downloads a copy of the whole database (`application/vnd.sqlite3`, attachment). |
 | GET | `/api/forwarding-codes` | `{ verizon: {...}, att: {...}, tmobile: {...} }` with `on`, `off`, `source` (link) and `verified: false` |
 
 ## Voice webhooks (Twilio only)

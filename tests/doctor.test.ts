@@ -1,0 +1,38 @@
+import { describe, it, expect } from 'vitest';
+import { runDoctor } from '../src/doctor.js';
+import { makeDeps, makeConfig, addMargaret } from './helpers.js';
+
+const modelsOk = (ids: string[]) => (async (url: string) => url.endsWith('/models')
+  ? new Response(JSON.stringify({ data: ids.map(id => ({ id })) }), { status: 200 })
+  : new Response('ok', { status: 200 })) as unknown as typeof fetch;
+
+describe('doctor', () => {
+  it('passes a healthy install', async () => {
+    const deps = makeDeps();
+    addMargaret(deps.db);
+    deps.control.findNumber.mockResolvedValue({ sid: 'PN1', voiceUrl: 'https://guardline.test/voice/incoming', voiceFallbackUrl: 'https://webhooks.twilio.com/x' });
+    const c = deps.config;
+    const checks = await runDoctor({ ...deps, fetchImpl: modelsOk([c.screenerModel, c.realtimeModel, c.transcribeModel]), env: {} });
+    expect(checks.filter(x => x.level !== 'ok')).toEqual([]);
+  });
+
+  it('explains a trial account, a disconnected number, a bad key and a database off the volume', async () => {
+    const deps = makeDeps(undefined, makeConfig({ DB_PATH: 'guardline.db' }));
+    addMargaret(deps.db);
+    deps.control.accountType.mockResolvedValue('trial');
+    deps.control.findNumber.mockResolvedValue({ sid: 'PN1', voiceUrl: 'https://old.example/voice', voiceFallbackUrl: null });
+    const checks = await runDoctor({ ...deps, fetchImpl: (async () => new Response('', { status: 401 })) as any, env: { FLY_APP_NAME: 'guardline-test' } });
+    const byName = (n: string) => checks.filter(x => x.name.startsWith(n));
+    expect(byName('Twilio account')[0].level).toBe('fail');
+    expect(byName('GuardLine number')[0].fix).toMatch(/Connect this number/);
+    expect(byName('Model provider')[0].detail).toMatch(/key was not accepted/);
+    expect(byName('Database')[0].fix).toMatch(/\/data/);
+    expect(byName('Public address')[0].level).toBe('warn');
+  });
+
+  it('names models the key cannot use', async () => {
+    const deps = makeDeps();
+    const checks = await runDoctor({ ...deps, fetchImpl: modelsOk(['some-other-model']), env: {} });
+    expect(checks.find(x => x.name === 'Model provider')!.detail).toMatch(/not available/);
+  });
+});

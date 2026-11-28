@@ -7,6 +7,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { serviceStatus } from './service-health.js';
+import { runDoctor } from './doctor.js';
 import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import type { CallControl } from './call-control.js';
@@ -102,6 +103,11 @@ export function createApiRouter(deps: ApiDeps): Router {
   });
 
   router.get('/forwarding-codes', (_req, res) => res.json(FORWARDING_CODES));
+
+  // "Is everything set up right?" (Settings > Server check). Admin only: it names settings.
+  router.get('/doctor', requireAdmin, async (_req, res) => {
+    res.json({ checks: await runDoctor({ db, config, control }) });
+  });
 
   // Whether screening has been failing (shown as a banner on the dashboard).
   router.get('/service-status', (_req, res) => res.json(serviceStatus()));
