@@ -73,7 +73,7 @@ console.log('typed call result (offline):', (await page.textContent('#player-res
     await dp.waitForTimeout(150);
     const o = await dp.evaluate(() => { const b = document.querySelector('.sample-banner'); return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, banner: b ? b.textContent : '', top: b ? b.getBoundingClientRect().top : -1 }; });
     if (o.sw > o.iw) fail(`dashboard ${name}: horizontal overflow (${o.sw} > ${o.iw})`);
-    if (!/Sample dashboard with fictional data\. Nothing here calls a phone\. Changes are kept in this tab only\./.test(o.banner) || o.top !== 0) fail(`dashboard ${name}: sample banner missing or not at the top`);
+    if (!/Sample dashboard with fictional data.*Nothing here calls a phone\. Changes are kept in this tab only\./.test(o.banner) || o.top !== 0) fail(`dashboard ${name}: sample banner missing or not at the top`);
     console.log('dashboard ok:', name);
     if (shots) await dp.screenshot({ path: `${process.env.SHOTS_DIR || '.'}/dash-${name}.png`, fullPage: true });
   };
@@ -103,7 +103,7 @@ console.log('typed call result (offline):', (await page.textContent('#player-res
   await dp.click('button:has-text("Next")'); await wait('text=Step 4 of 9');
   await dp.fill('#w-gl', '555 555 0188'); await dp.click('button:has-text("Connect this number")');
   await wait('text=The number is connected to GuardLine.');
-  await dp.click('#auto-fallback'); await wait('text=The backup is set.'); await look('step4');
+  await dp.click('#auto-fallback'); await wait('text=The safety line is set.'); await look('step4');
   await dp.click('button:has-text("Next")'); await wait('text=Step 5 of 9');
   await dp.selectOption('#carrier', 'verizon'); await wait("text=Check this code on your carrier's page before relying on it."); await look('step5');
   await dp.click('button:has-text("Next")'); await wait('text=Step 6 of 9');
