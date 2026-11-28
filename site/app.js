@@ -463,7 +463,7 @@ async function screenRound() {
   } catch (err) {
     const known = /^(no API key|your key|the model provider)/.test(err.message);
     const why = err.name === 'AbortError' ? 'it took too long' : /fetch|network/i.test(err.message) ? 'the provider could not be reached' : known ? err.message : 'its reply was not in a form GuardLine could use';
-    gated = failOpen('error', `The screener did not answer (${why}), so the call is put through with a caution. GuardLine is built to do this on a real call too.${own.mode === 'live' && !known && err.name !== 'AbortError' ? ' If you pasted a key, check that it is right.' : ''}`, own.round);
+    gated = failOpen('error', `The screener did not answer (${why}), so the call is put through with a caution. GuardLine is built to do this on a real call too.${/fetch|network/i.test(err.message) ? ' Check your internet connection and try again.' : ''}`, own.round);
     decision = gated.decision;
   }
   // The visitor left this call while it was being judged: write nothing into the new page.

@@ -344,7 +344,7 @@ async function render() {
     if (gen !== renderGen) return;
     report(e);
     if (e.status !== 401) {
-      page('Something went wrong', h('p', {}, 'GuardLine could not load this page.'), h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => render() }, 'Try again')));
+      page('Something went wrong', h('p', {}, !session && (e.status === 0 || e.status >= 500) ? 'GuardLine could not reach its server. Your sign-in has not been checked yet. Wait a minute, then try again.' : 'GuardLine could not load this page.'), h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => render() }, 'Try again')));
     }
   }
 }
@@ -608,7 +608,7 @@ async function viewHome(rid) {
       summaryBlock(summary, rec),
       !rec.declined_at && h('p', { class: 'small muted' }, rec.visibility === 'all'
         ? `${L} chose: you see every screened call.`
-        : `${rec.consent_at ? `${L} chose` : 'By default'}: you see the details of stopped calls and calls put through with a caution. Other calls are listed without details.`),
+        : `${rec.consent_at ? `${L} chose` : `Until ${L} chooses`}: you see the details of stopped calls and calls put through with a caution. Other calls are listed without details.`),
       h('h2', {}, 'All calls'),
       calls.length ? callLog(rid, calls, trustClean) : h('p', { class: 'muted' }, 'No calls yet.')].filter((x) => x));
   };

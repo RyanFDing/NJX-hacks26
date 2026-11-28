@@ -27,7 +27,9 @@ GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). Thi
 
 ## Protect someone
 
-**Time:** about an hour the first time (our estimate): 30 to 45 minutes to make three accounts and deploy, then 15 minutes of setup screens with her beside you. **Cost:** about $15 to $21 a month for 5 unknown calls a day (estimate; see [Costs](#costs)).
+**Time:** about an hour the first time if the deploy works first time (our estimate): 30 to 45 minutes to make three accounts and deploy, then 15 minutes of setup screens with her beside you. **Cost:** about $15 to $21 a month for 5 unknown calls a day (estimate; see [Costs](#costs)).
+
+**Not tested yet:** the deploy script has never been run against a real Fly.io account, so the hour above may not hold, and a step may fail. If it stops with an error, nothing is lost: copy the message and ask someone technical, or see `docs/DEPLOY.md`. Do not enter payment details anywhere the guide did not ask for them.
 
 You need:
 
@@ -35,8 +37,6 @@ You need:
 2. An **OpenAI** API key (platform.openai.com → API keys) with a little credit.
 3. A **Fly.io** account (needs a card) to run the server. Install `flyctl` and sign in once with `fly auth login`.
 4. On your computer: git and Node 22 or newer (nodejs.org). macOS or Linux; on Windows use WSL.
-
-Not yet run end to end: the deploy script and Docker image have not been tested against a real Fly.io account, so expect to fix a flag or two (see `docs/DEPLOY.md`).
 
 Deploy with one command (it asks for the Twilio and OpenAI keys, creates everything on Fly.io, and prints the admin password; run it again later to update):
 
