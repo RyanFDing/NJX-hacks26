@@ -8,7 +8,7 @@
   <img src="docs/img/demo-home.png" alt="The demo's first screen on a phone: a sample-data banner, 'A phone line that answers strangers for your mom or dad', and a button 'Hear a scam call get stopped'." width="220">
   <img src="docs/img/demo-scam-stopped.png" alt="A sample grandson-in-jail scam call as chat bubbles, ending in a red 'Stopped' result with its warning signs." width="220">
   <img src="docs/img/dashboard-home.png" alt="The family dashboard on sample calls: this week's counts and a list of stopped and cautioned calls." width="220">
-  <img src="docs/img/dashboard-setup.png" alt="Setup step 8, Ask Dad and turn it on: what to say to your parent before GuardLine calls them to ask." width="220">
+  <img src="docs/img/dashboard-setup.png" alt="Setup step 8, Ask Dad and turn it on: a short heads-up to say before GuardLine rings Dad's phone to ask." width="220">
 </p>
 
 <sub>All screenshots use fictional sample data.</sub>
