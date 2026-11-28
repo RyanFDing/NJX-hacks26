@@ -41,7 +41,7 @@ const SOURCE = {
   callback: 'This number hung up on GuardLine earlier, so it was put through.',
   caller: 'The caller ended the call.',
   loop: 'GuardLine had already put this call through. The phone\'s carrier handed it back because it was not picked up.',
-  direct: 'GuardLine could not finish, so the call rang straight through without a check or a warning.',
+  direct: 'GuardLine could not finish, so this call rang through unchecked.',
 };
 
 const safeUrl = (u, fallback = '') => (typeof u === 'string' && /^https:\/\//.test(u) ? u : fallback);
@@ -588,10 +588,10 @@ async function viewHome(rid) {
         ? h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is paused.`), ` Calls from numbers ${L} has not saved ring ${L}'s phone with no checking.`), isAdmin() ? h('p', {}, h('a', { href: `#/p/${e}/settings` }, 'Turn it back on in Settings')) : h('p', { class: 'small' }, 'Ask the person who set up GuardLine to turn it back on.'))
         : h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is not answering ${L}'s calls yet.`), ' Finish setup step 8.'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8')))),
       recent.length && h('section', { class: 'notice warn', 'aria-labelledby': 'caution-h' },
-        h('h2', { id: 'caution-h', style: 'margin-top:0' }, 'A call came through with a caution'),
+        h('h2', { id: 'caution-h', style: 'margin-top:0' }, recent.every((c) => c.decision_source === 'direct') ? 'A call was not checked' : 'A call came through with a caution'),
         recent.map((c) => h('div', {},
-          h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : 'Unknown number'}, ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `It rang straight through without a check or a warning to ${L}.` : `${L} heard a warning on the call.`}`),
-          h('p', { class: 'small' }, `If you call, ask how ${L} is first.`),
+          h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : 'Unknown number'}, ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `GuardLine had a problem, so it rang ${L} without a check.` : `${L} heard a warning on the call.`}`),
+          h('p', { class: 'small' }, c.decision_source === 'direct' ? `Most calls are fine. Check on ${L} if you don't know the number.` : `If you call, ask how ${L} is first.`),
           h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`)),
           h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said')),
           trustButton(rid, c, undefined, false)))),
