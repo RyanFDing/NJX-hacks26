@@ -74,8 +74,10 @@ describe('media-stream bridge', () => {
     await expect.poll(() => deps.control.updateCall.mock.calls.length, { timeout: 4000 }).toBe(1);
     expect(deps.control.updateCall.mock.calls[0][0]).toBe('CA7');
     expect(deps.control.updateCall.mock.calls[0][1]).toContain('<Dial');
-    const session = rt.received.find(m => m.type === 'session.update');
-    expect(session.session.audio.input.format.type).toBe('audio/pcmu');
+    const updates = rt.received.filter(m => m.type === 'session.update');
+    expect(updates[0].session.audio.input.format.type).toBe('audio/pcmu');
+    // Once screening starts the assistant stops replying on its own.
+    expect(updates.at(-1).session.audio.input.turn_detection.create_response).toBe(false);
     expect(getCallById(deps.db, r.id, 'CA7')!.outcome).toBe('forwarded');
   });
 

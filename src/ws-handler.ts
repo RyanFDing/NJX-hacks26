@@ -11,7 +11,7 @@ import type { AlertKind } from './alerts.js';
 import { CallFlow } from './call-flow.js';
 import { takePendingStream } from './pending.js';
 import { getRecipient } from './db.js';
-import { normalizeEvent, realtimeHeaders, realtimeUrl, receptionistInstructions, sessionUpdate } from './realtime.js';
+import { normalizeEvent, realtimeHeaders, realtimeUrl, receptionistInstructions, sessionUpdate, stopAutoResponses } from './realtime.js';
 
 export interface BridgeDeps {
   db: Database.Database;
@@ -94,6 +94,9 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
           db: deps.db, config: deps.config, recipient, control: deps.control,
           screen: deps.screen, alert: deps.alert, say,
           dropStream: () => twilioWs.close(),
+          onScreeningStarted: () => {
+            if (openaiWs?.readyState === WebSocket.OPEN) openaiWs.send(JSON.stringify(stopAutoResponses(deps.config)));
+          },
         }, p.callSid, p.callerNumber);
         flow = current;
         active.add(current);

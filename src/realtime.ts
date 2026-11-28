@@ -53,6 +53,16 @@ export function sessionUpdate(config: Config, instructions: string): object {
   };
 }
 
+/**
+ * After the opening questions the assistant must only speak lines we send. Turning off automatic
+ * responses stops it from improvising replies to the caller while screening runs.
+ */
+export function stopAutoResponses(config: Config): object {
+  const turnDetection = { type: 'server_vad', threshold: 0.5, silence_duration_ms: 800, create_response: false, interrupt_response: false };
+  if (config.realtimeApi === 'beta') return { type: 'session.update', session: { turn_detection: turnDetection } };
+  return { type: 'session.update', session: { type: 'realtime', audio: { input: { turn_detection: turnDetection } } } };
+}
+
 export type RealtimeEvent =
   | { kind: 'audio'; delta: string }
   | { kind: 'assistant_said'; text: string }

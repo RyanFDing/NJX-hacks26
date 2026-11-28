@@ -27,6 +27,8 @@ export interface FlowDeps {
   say: (text: string) => void;
   /** Drop the media stream so Twilio runs the fail-open <Dial> after <Connect>. */
   dropStream: () => void;
+  /** Called once when screening starts: the assistant should stop replying on its own. */
+  onScreeningStarted?: () => void;
   now?: () => number;
 }
 
@@ -97,6 +99,7 @@ export class CallFlow {
     this.state = 'screening';
     this.round++;
     const round = this.round;
+    if (round === 1) this.deps.onScreeningStarted?.();
     this.clearStillChecking();
     this.stillChecking = setTimeout(() => {
       if (this.state === 'screening' && this.round === round) this.deps.say(LINES.stillChecking);
