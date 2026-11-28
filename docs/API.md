@@ -35,7 +35,8 @@ interface Recipient {
   consent_at: string | null; // set when she pressed 1 on her phone
   declined_at: string | null; // set when she pressed 2: GuardLine stops answering her calls until an admin resumes it
   preset: 'clear' | 'warn_more' | 'never_stop'; // how strict: 'clear' = Stop only clear scams (recommended); see GET /api/presets
-  weekly_summary: boolean;    // one counts-only summary push a week (default on)
+  weekly_summary: boolean;    // one counts-only summary push a week (default on), sent between 5 and 9 PM in time_zone when known
+  time_zone: string | null;  // IANA name from the setup browser; admin may PATCH it
   live_at: string | null;     // screening is on. Null until she says yes on the setup call (or the admin goes live with the first-call fallback); calls to a number that is not live are dialled to her from the GuardLine number with no questions, and are not kept. A new `real_number` resets `live_at` and `consent_at`
   fallback_set: boolean;     // last setup check found a fallback URL on the number
   has_family_code: boolean;

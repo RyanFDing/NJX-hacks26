@@ -269,7 +269,9 @@ ok(/Stop only clear scams \(recommended\)/.test(t) && /Warn on more calls/.test(
 await page.check('input[name=preset][value=warn_more]');
 await page.selectOption('#retention', '90'); await page.uncheck('#weekly-summary');
 // Keyboard: focus Save and press Enter (a mouse click does not always focus a button, and never does in Safari).
-await page.focus('button:has-text("Save settings")'); await page.keyboard.press('Enter'); await page.waitForSelector('text=Saved.');
+await page.focus('button:has-text("Save settings")'); await page.keyboard.press('Enter');
+// Wait for this save to finish ("text=Saved." would also match the "Saved numbers" link).
+await page.waitForFunction(() => document.querySelector('#save-msg')?.textContent === 'Saved.' && ![...document.querySelectorAll('button')].find((b) => /Save settings/.test(b.textContent))?.disabled);
 await page.waitForFunction(() => /Save settings/.test(document.activeElement?.textContent || ''), null, { timeout: 2000 }).catch(() => {});
 const ae = await page.evaluate(() => document.activeElement && (document.activeElement.outerHTML || '').slice(0, 80)); ok(/Save settings/.test(ae || ''), 'focus stays on Save settings after saving (' + ae + ')');
 ok(S.people[0].retention_days === 90 && S.people[0].weekly_summary === false && S.people[0].preset === 'warn_more', 'settings patched (retention, weekly summary, preset)');

@@ -50,6 +50,12 @@ function str(v: unknown, max: number): string | null {
  * came from a saved number keep no details: they are listed as "Put through. No details kept (her
  * choice)." with no number, name, reason or transcript (PRO-BAR M3).
  */
+/** An IANA time zone name the runtime knows, or null. */
+export function validTimeZone(v: unknown): string | null {
+  if (typeof v !== 'string' || !v || v.length > 64) return null;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: v }); return v; } catch { return null; }
+}
+
 export function detailsKept(r: RecipientRow, c: CallRecord): boolean {
   // Kept nothing at the time (her default then): nothing to show even if she widens it later.
   if (c.caller_number === '') return false;
@@ -175,7 +181,9 @@ export function createApiRouter(deps: ApiDeps): Router {
     const route = b.route === 'B' ? 'B' : 'A';
     const carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;
     try {
-      const r = createRecipient(db, { name, label, family_name, real_number, guardline_number, route, carrier });
+      let r = createRecipient(db, { name, label, family_name, real_number, guardline_number, route, carrier });
+      const tz = validTimeZone(b.time_zone);
+      if (tz) r = updateRecipient(db, r.id, { time_zone: tz }) ?? r;
       res.status(201).json(toPublicRecipient(r));
     } catch (err) {
       if (String(err).includes('UNIQUE')) return bad(res, 409, 'That GuardLine number is already protecting someone.');
@@ -207,6 +215,7 @@ export function createApiRouter(deps: ApiDeps): Router {
         if (v !== req.recipient!.real_number) { patch.live_at = null; patch.consent_at = null; patch.visibility = 'concerns'; patch.visibility_declined_at = null; patch.reached_at = null; } }
       if (b.guardline_number !== undefined) { const v = normalizeNumber(b.guardline_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.guardline_number = v; }
       if (b.route !== undefined) patch.route = b.route === 'B' ? 'B' : 'A';
+      if (b.time_zone !== undefined) { const tz = validTimeZone(b.time_zone); if (tz) patch.time_zone = tz; }
       if (b.carrier !== undefined) patch.carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;
       if (b.ntfy_server !== undefined) {
         try { const u = new URL(String(b.ntfy_server)); if (u.protocol !== 'https:') throw new Error(); patch.ntfy_server = u.toString().replace(/\/+$/, ''); }
@@ -230,7 +239,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     // Pausing, the preset and the weekly summary are the admin's: a family code holder could pause
     // but never resume (go-live is admin only), so they may not pause either (QA-PASS-3 #6).
     // Anything that changes screening or erases her record is the admin's (relay review 1100 M2).
-    const adminOnly = ['live', 'preset', 'weekly_summary', 'retention_days', 'name', 'label', 'family_name', 'real_number', 'guardline_number', 'route', 'carrier', 'ntfy_server', 'ntfy_token', 'declined_at'];
+    const adminOnly = ['live', 'preset', 'weekly_summary', 'retention_days', 'name', 'label', 'family_name', 'real_number', 'guardline_number', 'route', 'carrier', 'ntfy_server', 'ntfy_token', 'declined_at', 'time_zone'];
     if (!admin && adminOnly.some(k => b[k] !== undefined)) {
       return bad(res, 403, 'Only the person who set up GuardLine can pause it or change these settings. Ask them to do it.');
     }

@@ -45,6 +45,15 @@ describe('weekly summary', () => {
     expect(await sendWeeklySummaries(db, ok, back + 3600e3)).toBe(0);
     expect(await sendWeeklySummaries(db, ok, back + 7 * DAY + 1)).toBe(1);
   });
+  it('is sent in the family\'s evening when their time zone is known', async () => {
+    const db = makeDb();
+    const r = addMargaret(db);
+    const start = Date.UTC(2026, 0, 1, 10, 0);
+    updateRecipient(db, r.id, { live_at: new Date(start).toISOString(), time_zone: 'UTC' });
+    const send = vi.fn(async () => true);
+    expect(await sendWeeklySummaries(db, send, start + 7 * DAY + 3600e3)).toBe(0); // 11:00 UTC: wait
+    expect(await sendWeeklySummaries(db, send, start + 7 * DAY + 8 * 3600e3)).toBe(1); // 18:00 UTC
+  });
   it('titles carry no name, so any label can be sent as a header', () => {
     expect(buildSummary({ label: '奶奶' }, { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 }).title).toBe('GuardLine: a quiet week');
   });

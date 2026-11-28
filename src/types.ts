@@ -72,6 +72,8 @@ export interface RecipientRow {
   visibility_declined_at: string | null;
   /** When the first call reached GuardLine for her (kept when history is deleted). */
   reached_at: string | null;
+  /** The family's time zone (from their browser), for the evening weekly summary. */
+  time_zone: string | null;
   fallback_set: number;
   fallback_flow_sid: string | null;
   family_code_hash: string | null;
@@ -103,6 +105,8 @@ export interface Recipient {
   visibility_declined_at: string | null;
   /** When the first call reached GuardLine for her (kept when history is deleted). */
   reached_at: string | null;
+  /** The family's time zone (from their browser), for the evening weekly summary. */
+  time_zone: string | null;
   fallback_set: boolean;
   has_family_code: boolean;
   created_at: string;

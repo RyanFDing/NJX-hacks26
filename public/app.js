@@ -1169,6 +1169,7 @@ function step3() {
 async function saveRecipient(extra) {
   const { family_phone, ...fields } = wiz.draft;
   const body = { ...fields, ...extra, route: wiz.route };
+  try { body.time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* the summary is sent at any hour */ }
   if (wiz.carrier) body.carrier = wiz.carrier;
   if (!wiz.rid) {
     const r = await api('POST', '/recipients', body);
