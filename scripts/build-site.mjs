@@ -17,7 +17,7 @@ for (const f of ['app.js', 'style.css']) cpSync(`public/${f}`, `site/dashboard/$
 for (const f of ['mock-api.js', 'sample-banner.css']) cpSync(`site/dashboard-src/${f}`, `site/dashboard/${f}`);
 let html = readFileSync('public/index.html', 'utf8')
   .replace(/(href|src)="\/(?!\/)/g, '$1="'); // absolute -> relative, the site lives under a sub-path
-const banner = '<div class="sample-banner" role="note">Sample dashboard with fictional data: this is how a family sees the calls GuardLine screened for a parent. Nothing here calls a phone. Changes are kept in this tab only.</div>';
+const banner = '<div class="sample-banner" role="note"><strong>Sample dashboard &middot; fictional data.</strong> This is how a family sees the calls GuardLine screened for a parent. Nothing here calls a phone. Changes stay in this tab.</div>';
 const before = html;
 html = html
   .replace('</head>', '  <link rel="stylesheet" href="sample-banner.css">\n</head>')

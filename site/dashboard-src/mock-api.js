@@ -10,12 +10,12 @@
   var rec = function (o) {
     return Object.assign({ id: 'r1', name: 'Margaret', label: 'Mom', family_name: 'Dana', real_number: '+15555550101', guardline_number: '+15555550142', route: 'A', carrier: 'verizon',
       visibility: 'concerns', alert_forwarded: false, retention_days: 30, ntfy_server: 'https://ntfy.sh', ntfy_topic: 'gl-sample7k2m', has_ntfy_token: false,
-      consent_at: null, declined_at: null, fallback_set: false, has_family_code: false, created_at: iso(9000) }, o);
+      consent_at: null, declined_at: null, live_at: null, weekly_summary: true, fallback_set: false, has_family_code: false, created_at: iso(9000) }, o);
   };
   var call = function (id, outcome, min, o) {
     return Object.assign({ id: id, recipient_id: 'r1', caller_number: '+15555550' + (200 + Number(id.slice(1))), caller_name: null, stated_purpose: null, outcome: outcome,
       decision_source: 'screener', sure: true, risk_reasoning: null, red_flags: [], questions_asked: 2, screening_ms: 21000, transcript: null, has_voicemail: false,
-      voicemail_seconds: null, voicemail_text: null, created_at: iso(min) }, o || {});
+      voicemail_seconds: null, voicemail_text: null, details_kept: true, created_at: iso(min) }, o || {});
   };
   var transcript = [
     { role: 'receptionist', text: 'Who are you calling for?', timestamp: iso(60) },
@@ -24,9 +24,10 @@
     { role: 'caller', text: 'Please do not tell anyone. Buy gift cards.', timestamp: iso(59) }];
   var S = {
     people: [
-      rec({}),
-      rec({ id: 'r2', name: 'Walter', label: 'Dad', consent_at: iso(500), fallback_set: true, guardline_number: '+15555550143', has_family_code: true }),
-      rec({ id: 'r4', name: 'Harold', label: 'Grandpa', declined_at: iso(100), fallback_set: true, guardline_number: '+15555550144' })],
+      // Margaret: set up and live, with the defaults (the family sees stopped and cautioned calls only).
+      rec({ consent_at: iso(20000), live_at: iso(20000), fallback_set: true, has_family_code: true }),
+      // Walter: still in setup, so the setup flow can be tried.
+      rec({ id: 'r2', name: 'Walter', label: 'Dad', guardline_number: '+15555550143', real_number: '+15555550102', family_name: 'Dana' })],
     calls: [
       call('c1', 'blocked', 60, { caller_name: 'Sam', stated_purpose: 'bail money', risk_reasoning: 'Asked for gift cards and secrecy.', red_flags: ['gift cards', 'secrecy'], transcript: transcript, has_voicemail: true, voicemail_seconds: 12 }),
       call('c2', 'held', 300, { sure: false, risk_reasoning: 'Could not tell who the caller was.', red_flags: ['urgency'], decision_source: 'timeout' }),
@@ -45,6 +46,11 @@
     att: { on: '*004*GuardLine number#', off: '##004#', source: 'https://www.att.com/support/article/wireless/KM1008820/', verified: false },
     tmobile: { on: '**004*GuardLine number#', off: '##004#', source: 'https://www.t-mobile.com/support/plans-features/call-forwarding', verified: false } };
 
+  // With visibility 'concerns' the server lists clean calls without details (docs/API.md).
+  function view(r, c) {
+    if (r.visibility === 'all' || (c.outcome !== 'forwarded' && c.outcome !== 'whitelisted') || c.has_voicemail) return c;
+    return Object.assign({}, c, { caller_number: null, caller_name: null, stated_purpose: null, risk_reasoning: null, red_flags: [], transcript: null, sure: null, details_kept: false });
+  }
   function reply(status, body) { return new Response(JSON.stringify(body), { status: status, headers: { 'Content-Type': 'application/json' } }); }
   function status(r) {
     return { twilio_account: 'full', number_found: true, voice_url_ok: true, fallback_set: !!r.fallback_set,
@@ -52,6 +58,7 @@
       contacts: (S.contacts[r.id] || []).length, consent_at: r.consent_at, last_call_at: null };
   }
 
+  S.loggedIn = true; // the sample opens already signed in
   function handle(path, m, u, body) {
     if (path === '/login') { S.loggedIn = true; return reply(200, { role: 'admin' }); }
     if (path === '/logout') { S.loggedIn = false; return reply(200, { ok: true }); }
@@ -82,6 +89,9 @@
     var mine = function () { return S.calls.filter(function (c) { return c.recipient_id === rid; }); };
     if (!rest) {
       if (m === 'PATCH') {
+        if (body.visibility === 'all') return reply(403, { error: 'Only they can choose that, by pressing 1 on a phone call from GuardLine.' });
+        if (body.live === false) { r2.live_at = null; delete body.live; }
+        if (body.declined_at === null) r2.declined_at = null;
         Object.keys(body).forEach(function (k) { if (k === 'ntfy_token') r2.has_ntfy_token = !!body[k]; else if (k === 'real_number' || k === 'guardline_number') r2[k] = e164(body[k]); else r2[k] = body[k]; });
         return reply(200, r2);
       }
@@ -100,6 +110,7 @@
       if (since) {
         // Step 8 test call: a fake call appears about 4 seconds after the step opened.
         var key = rid + '|' + since, t0 = S.testSeen[key];
+        if (!r2.live_at) return reply(200, []);
         if (!t0) { S.testSeen[key] = Date.now(); return reply(200, []); }
         if (Date.now() - t0 < 4000) return reply(200, []);
         var id = 'ct' + rid;
@@ -107,7 +118,7 @@
         if (!existing) { existing = call('c9', 'held', 0, { id: id, recipient_id: rid, caller_number: '+15555550999', caller_name: 'Dana (test call)', stated_purpose: 'a test call', sure: false }); existing.id = id; S.calls.unshift(existing); }
         return reply(200, [existing]);
       }
-      return reply(200, mine().filter(function (c) { return r2.visibility === 'all' || ['forwarded', 'whitelisted'].indexOf(c.outcome) < 0 || c.has_voicemail; }));
+      return reply(200, mine().map(function (c) { return view(r2, c); }));
     }
     var cm = /^calls\/([^/]+)(\/voicemail|\/trust)?$/.exec(rest);
     if (cm) {
@@ -118,7 +129,7 @@
         (S.contacts[rid] = S.contacts[rid] || []).push(c0); return reply(201, c0);
       }
       var c = mine().filter(function (x) { return x.id === cm[1]; })[0];
-      return c ? reply(200, c) : reply(404, { error: 'No such call.' });
+      return c ? reply(200, view(r2, c)) : reply(404, { error: 'No such call.' });
     }
     var list = function (store) { return (store[rid] = store[rid] || []); };
     if (rest === 'contacts') {
@@ -139,6 +150,20 @@
     if (rest === 'alerts/test') return reply(200, { ok: true });
     if (rest === 'delete-data') { var n = mine().length; S.calls = S.calls.filter(function (c) { return c.recipient_id !== rid; }); S.contacts[rid] = []; S.facts[rid] = []; return reply(200, { deleted: { calls: n, contacts: 0, facts: 0, recordings: 0 }, recordings_pending: 0 }); }
     if (rest === 'family-code') { if (m === 'DELETE') { r2.has_family_code = false; return reply(200, { ok: true }); } r2.has_family_code = true; return reply(200, { code: 'SAMPLE-7KQ2-9XTR' }); }
+    if (rest === 'setup/call-her') {
+      // Sample: pretend she picks up and presses 1 about 3 seconds later.
+      var purpose = body.purpose;
+      setTimeout(function () {
+        if (purpose === 'visibility') r2.visibility = 'all';
+        else { r2.consent_at = iso(0); r2.live_at = iso(0); r2.declined_at = null; }
+      }, 3000);
+      return reply(200, { ok: true, purpose: purpose });
+    }
+    if (rest === 'go-live') {
+      if (r2.declined_at) return reply(409, { error: 'They said no on the phone. Ask them again before turning GuardLine on.' });
+      if (!r2.consent_at && !body.without_consent) return reply(409, { error: 'GuardLine needs their yes first. Ask them on the phone (setup step 8).' });
+      r2.live_at = iso(0); return reply(200, r2);
+    }
     if (rest === 'setup/auto-fallback') { r2.fallback_set = true; return reply(200, status(r2)); }
     if (rest === 'setup/status' || rest === 'setup/connect-number') return reply(200, status(r2));
     return reply(404, { error: 'Not found.' });
