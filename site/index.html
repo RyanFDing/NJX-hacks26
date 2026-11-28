@@ -78,7 +78,8 @@
       </fieldset>
       <div id="key-fields" class="key-fields" hidden>
         <label for="api-key">Your OpenAI API key</label>
-        <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-...">
+        <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-..." aria-describedby="api-key-error">
+        <p id="api-key-error" class="field-error" hidden>Paste your OpenAI key first, or choose "Just the keyword rules".</p>
         <p class="small muted">Kept in this tab's memory only and sent only to the address below. Closing the tab forgets it. Each call costs you a fraction of a cent.</p>
         <details>
           <summary>Model settings</summary>
@@ -98,13 +99,14 @@
       <h1 id="player-title">Calling Margaret</h1>
       <p class="small muted" id="player-label"></p>
       <label class="speak-toggle"><input type="checkbox" id="speak"> Read it aloud (your browser's built-in voices, not GuardLine's)</label>
+      <button class="btn skip-play" type="button" id="skip-play" hidden>Show the whole call now</button>
       <div class="phone" aria-live="polite" id="player-log"></div>
       <form id="reply-form" class="reply" hidden>
         <label for="reply-input" class="visually-hidden">Your reply as the caller</label>
         <input id="reply-input" type="text" autocomplete="off" placeholder="Type what you would say">
         <button class="btn primary" type="submit">Say it</button>
       </form>
-      <div id="player-result"></div>
+      <div id="player-result" role="status"></div>
     </section>
 
     <!-- HOW IT WORKS -->

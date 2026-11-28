@@ -14,6 +14,7 @@
   --note-bg: #f1efe9;
   --banner-bg: #fff1d6; --banner-fg: #5c3a00;
   --radius: 12px;
+  --field: #767676;
   font-size: 112.5%;
 }
 @media (prefers-color-scheme: dark) {
@@ -21,14 +22,14 @@
     --bg: #15171b; --surface: #1e2127; --text: #eef0f3; --muted: #b5bcc6; --line: #353a43;
     --brand: #6ea4ff; --brand-text: #0b1220; --focus: #ffb44d;
     --ok-bg: #17351e; --ok-fg: #9be0aa; --warn-bg: #3a2c0e; --warn-fg: #ffd58a; --stop-bg: #41191a; --stop-fg: #ffb0a6;
-    --caller-bg: #232c3b; --note-bg: #24262b; --banner-bg: #3a2c0e; --banner-fg: #ffe2ad;
+    --caller-bg: #232c3b; --note-bg: #24262b; --banner-bg: #3a2c0e; --banner-fg: #ffe2ad; --field: #8b95a3;
   }
 }
 :root[data-theme="dark"] {
   --bg: #15171b; --surface: #1e2127; --text: #eef0f3; --muted: #b5bcc6; --line: #353a43;
   --brand: #6ea4ff; --brand-text: #0b1220; --focus: #ffb44d;
   --ok-bg: #17351e; --ok-fg: #9be0aa; --warn-bg: #3a2c0e; --warn-fg: #ffd58a; --stop-bg: #41191a; --stop-fg: #ffb0a6;
-  --caller-bg: #232c3b; --note-bg: #24262b; --banner-bg: #3a2c0e; --banner-fg: #ffe2ad;
+  --caller-bg: #232c3b; --note-bg: #24262b; --banner-bg: #3a2c0e; --banner-fg: #ffe2ad; --field: #8b95a3;
 }
 
 * { box-sizing: border-box; }
@@ -96,7 +97,7 @@ h2 { font-size: 1.25rem; margin: 1.6em 0 0.5em; }
 
 .reply { display: flex; gap: 8px; margin: 12px 0; }
 .reply input { flex: 1; min-width: 0; }
-input[type=text], input[type=password], input[type=url] { width: 100%; min-height: 48px; font: inherit; padding: 10px 12px; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+input[type=text], input[type=password], input[type=url] { width: 100%; min-height: 48px; font: inherit; padding: 10px 12px; border: 2px solid var(--field); border-radius: var(--radius); background: var(--surface); color: var(--text); }
 input[aria-invalid=true] { border-color: var(--stop-fg); }
 label { display: block; font-weight: 600; margin: 10px 0 4px; }
 fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 16px 12px; margin: 12px 0; }
@@ -119,3 +120,7 @@ details summary { cursor: pointer; margin: 8px 0; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 .speak-toggle { display: flex; gap: 10px; align-items: center; font-weight: 500; }
 .speak-toggle input { width: 22px; height: 22px; }
+[hidden] { display: none !important; }
+.field-error { color: var(--stop-fg); font-weight: 600; margin: 6px 0 0; }
+#view-how a, .foot a, .back { display: inline-flex; align-items: center; min-height: 44px; }
+.skip-play { margin: 8px 0; }

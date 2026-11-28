@@ -142,7 +142,8 @@ function showResult(final, extra = '') {
     ${final.gate ? `<p class="small muted">Rule applied: ${esc(final.gate)}.</p>` : ''}
     ${extra}
     <p><a class="btn" href="#try">Try another</a></p></div>`;
-  $('#player-result').querySelector('.result')?.setAttribute('tabindex', '-1');
+  const card = $('#player-result').querySelector('.result');
+  if (card) { card.setAttribute('tabindex', '-1'); card.focus(); }
 }
 
 async function playScenario(id) {
@@ -155,14 +156,19 @@ async function playScenario(id) {
   $('#player-result').innerHTML = '';
   $('#reply-form').hidden = true;
   const r = await simulateCall(s, scriptedJudge(s));
+  let skip = false;
+  const skipBtn = $('#skip-play');
+  skipBtn.hidden = false;
+  skipBtn.onclick = () => { skip = true; synth?.cancel(); };
+  const wait = (ms) => (skip || reduceMotion ? Promise.resolve() : sleep(ms));
   addBubble('receptionist', LINES.disclosure);
-  await speak('receptionist', LINES.disclosure);
+  if (!skip) await speak('receptionist', LINES.disclosure);
   let roundIdx = 0;
   for (const e of r.transcript) {
-    await sleep(reduceMotion ? 0 : (e.role === 'caller' ? 900 : 700));
+    await wait(e.role === 'caller' ? 900 : 700);
     if (token !== playToken) return;
     addBubble(e.role, e.text);
-    await speak(e.role, e.text);
+    if (!skip) await speak(e.role, e.text);
     if (token !== playToken) return;
     if (e.role === 'receptionist' && e.text === LINES.waiting || (e.role === 'caller' && roundIdx > 0 && roundIdx < r.rounds.length && isAfterFollowup(r, e))) {
       const round = r.rounds[roundIdx++];
@@ -170,6 +176,7 @@ async function playScenario(id) {
     }
   }
   if (token !== playToken) return;
+  skipBtn.hidden = true;
   showResult(r.final, `<p class="small muted">${r.questionsAsked} questions · about ${r.estimatedSeconds} s (estimate)</p>`);
 }
 
@@ -229,8 +236,11 @@ function startOwn() {
   if (mode === 'live' && !$('#api-key').value.trim()) {
     $('#api-key').focus();
     $('#api-key').setAttribute('aria-invalid', 'true');
+    $('#api-key-error').hidden = false;
     return;
   }
+  $('#api-key').removeAttribute('aria-invalid');
+  $('#api-key-error').hidden = true;
   own = { mode, transcript: [], step: 0, followups: 0, round: 0, busy: false };
   location.hash = '#own';
 }
@@ -313,7 +323,10 @@ async function screenRound() {
 }
 
 /* ── Routing ── */
+const TITLES = { home: 'GuardLine demo', calls: 'Sample calls - GuardLine demo', call: 'Sample call - GuardLine demo', try: 'Be the caller - GuardLine demo', player: 'Calling Margaret - GuardLine demo', how: 'How it works - GuardLine demo' };
 function show(view) {
+  document.title = TITLES[view] || 'GuardLine demo';
+  if (view !== 'player') $('#skip-play').hidden = true;
   document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== `view-${view}`; });
   document.querySelectorAll('[data-nav]').forEach(a => {
     const active = a.dataset.nav === view || (view === 'call' && a.dataset.nav === 'calls') || ((view === 'player') && a.dataset.nav === 'try');
