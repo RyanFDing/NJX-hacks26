@@ -45,19 +45,33 @@ function str(v: unknown, max: number): string | null {
 
 /**
  * With "concerns only" visibility (the parent's choice), calls that were put through cleanly or
- * came from a saved number are not shown at all, only counted in the summary (psych M10).
+ * came from a saved number keep no details: they are listed as "Put through. No details kept (her
+ * choice)." with no number, name, reason or transcript (PRO-BAR M3).
  */
-export function visibleTo(r: RecipientRow, c: CallRecord): boolean {
-  if (r.visibility === 'all') return true;
-  if (c.voicemail_sid) return true;
+export function detailsKept(r: RecipientRow, c: CallRecord): boolean {
+  if (r.visibility === 'all' || c.voicemail_sid) return true;
   return c.outcome === 'blocked' || c.outcome === 'held' || c.outcome === 'hung_up' || c.outcome === 'missed';
 }
 
-/** The call as the dashboard sees it: no raw score, transcript parsed. */
-export function publicCall(c: CallRecord) {
+/** Kept for callers that only need yes/no. Every call is listed now; details may be withheld. */
+export function visibleTo(r: RecipientRow, c: CallRecord): boolean {
+  return detailsKept(r, c);
+}
+
+/** The call as the dashboard sees it: no raw score, transcript parsed, details withheld by her choice. */
+export function publicCall(c: CallRecord, r?: RecipientRow) {
+  if (r && !detailsKept(r, c)) {
+    return {
+      id: c.id, recipient_id: c.recipient_id ?? null, caller_number: null, caller_name: null, stated_purpose: null,
+      outcome: c.outcome, decision_source: c.decision_source ?? null, sure: null, risk_reasoning: null, red_flags: [],
+      questions_asked: null, screening_ms: null, transcript: null, has_voicemail: false, voicemail_seconds: null,
+      voicemail_text: null, details_kept: false, created_at: c.created_at,
+    };
+  }
   let transcript = null;
   try { transcript = c.transcript ? JSON.parse(c.transcript) : null; } catch { transcript = null; }
   return {
+    details_kept: true,
     id: c.id,
     recipient_id: c.recipient_id ?? null,
     caller_number: c.caller_number,
@@ -275,13 +289,13 @@ export function createApiRouter(deps: ApiDeps): Router {
     const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
     const since = typeof req.query.since === 'string' && !Number.isNaN(Date.parse(req.query.since)) ? new Date(req.query.since).toISOString() : undefined;
     const r = req.recipient!;
-    res.json(getCallHistory(db, r.id, { limit: Number.isFinite(limit) ? limit : 50, since }).filter(c => visibleTo(r, c)).map(publicCall));
+    res.json(getCallHistory(db, r.id, { limit: Number.isFinite(limit) ? limit : 50, since }).map(c => publicCall(c, r)));
   });
 
   router.get('/recipients/:rid/calls/:id', (req, res) => {
     const c = getCallById(db, req.recipient!.id, String(req.params.id));
-    if (!c || !visibleTo(req.recipient!, c)) return bad(res, 404, 'Call not found.');
-    res.json(publicCall(c));
+    if (!c) return bad(res, 404, 'Call not found.');
+    res.json(publicCall(c, req.recipient!));
   });
 
   router.get('/recipients/:rid/calls/:id/voicemail', async (req, res) => {
@@ -300,7 +314,8 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   router.post('/recipients/:rid/calls/:id/trust', (req, res) => {
     const c = getCallById(db, req.recipient!.id, String(req.params.id));
-    if (!c || !visibleTo(req.recipient!, c)) return bad(res, 404, 'Call not found.');
+    if (!c) return bad(res, 404, 'Call not found.');
+    if (!visibleTo(req.recipient!, c)) return bad(res, 400, 'No details were kept for this call, by her choice, so its number cannot be saved from here.');
     const n = normalizeNumber(c.caller_number);
     if (!n) return bad(res, 400, 'This caller has no usable number to save.');
     if (n === req.recipient!.guardline_number || n === req.recipient!.real_number) return bad(res, 400, 'That is one of her own numbers, so it cannot be saved here.');

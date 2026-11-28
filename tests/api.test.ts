@@ -193,17 +193,24 @@ describe('API behaviour', () => {
     expect(getContacts(deps.db, rid)[0]).toMatchObject({ phone_number: '+15559990001', name: 'Clinic' });
   });
 
-  it('with "concerns only", clean and saved-number calls are hidden, only counted', async () => {
+  it('with "concerns only", clean and saved-number calls are listed with no details kept (PRO-BAR M3)', async () => {
     const rid = addMargaret(deps.db).id;
-    const mk = (id: string, outcome: any) => logCall(deps.db, { id, recipient_id: rid, caller_number: '+15559990001', caller_name: 'Ruth', stated_relationship: null, stated_purpose: 'ride', knew_recipient_name: true, confidence_score: 0.9, risk_reasoning: 'r', outcome, transcript: null, created_at: new Date().toISOString() });
+    const mk = (id: string, outcome: any) => logCall(deps.db, { id, recipient_id: rid, caller_number: '+15559990001', caller_name: 'Ruth', stated_relationship: null, stated_purpose: 'ride', knew_recipient_name: true, confidence_score: 0.9, risk_reasoning: 'r', outcome, transcript: JSON.stringify([{ role: 'caller', text: 'secret', timestamp: 't' }]), created_at: new Date().toISOString() });
     mk('CAok', 'forwarded'); mk('CAsaved', 'whitelisted'); mk('CAstop', 'blocked'); mk('CAwarn', 'held');
     const list = await request(app).get(`/api/recipients/${rid}/calls`).set(auth);
-    expect(list.body.map((c: any) => c.id).sort()).toEqual(['CAstop', 'CAwarn']);
-    expect((await request(app).get(`/api/recipients/${rid}/calls/CAok`).set(auth)).status).toBe(404);
+    expect(list.body).toHaveLength(4);
+    const ok = list.body.find((c: any) => c.id === 'CAok');
+    expect(ok).toMatchObject({ details_kept: false, caller_number: null, caller_name: null, transcript: null, risk_reasoning: null });
+    expect(JSON.stringify(ok)).not.toMatch(/Ruth|secret|9990001/);
+    expect(list.body.find((c: any) => c.id === 'CAstop').details_kept).toBe(true);
+    const detail = await request(app).get(`/api/recipients/${rid}/calls/CAok`).set(auth);
+    expect(detail.body.transcript).toBeNull();
+    expect((await request(app).post(`/api/recipients/${rid}/calls/CAok/trust`).set(auth)).status).toBe(400);
     const sum = await request(app).get(`/api/recipients/${rid}/summary`).set(auth);
     expect(sum.body.week.put_through).toBe(1);
     updateRecipient(deps.db, rid, { visibility: 'all' });
-    expect((await request(app).get(`/api/recipients/${rid}/calls`).set(auth)).body).toHaveLength(4);
+    const all = await request(app).get(`/api/recipients/${rid}/calls`).set(auth);
+    expect(all.body.find((c: any) => c.id === 'CAok').caller_name).toBe('Ruth');
   });
 
   it('refuses numbers that would loop: GuardLine number equal to a real number, here or for another person', async () => {
