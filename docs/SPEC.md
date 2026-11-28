@@ -58,7 +58,7 @@ The model returns `{action, next_question?, confidence, reasoning, red_flags, ve
 4. `approve` with confidence < 0.65 → ask a follow-up instead. A named office or pharmacy with "personal" or "private" as the reason and no red flags is not a reason for a follow-up (m4, in the prompt).
 5. `reject` with confidence > 0.15 → `held`. Blocking needs a near-certain score...
 6. ...and at least one named red flag from the model or the deterministic rules. Otherwise → `held`.
-7. A high-severity rule hit (gift cards, crypto, remote access, secrecy, codes, account numbers) never rings through as plain `forwarded`; it becomes `held`.
+7. An approval that comes with any red flag (named by the model or found by the keyword rules: gift cards, bail, the IRS, secrecy...) never rings through as plain `forwarded`; it becomes `held`.
 8. At most 3 follow-up questions; at the cap → `held` (`max_rounds`).
 9. Screener error, unusable answer or 8 s timeout → `held` (`error` / `timeout`).
 10. Whole-call deadline: 75 s after the stream starts with no decision → `held` (`timeout`).

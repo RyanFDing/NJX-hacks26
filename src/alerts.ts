@@ -1,71 +1,74 @@
-import type { CallRecord } from './types.js';
+// Push alerts through ntfy. Texts never contain a name, a number, a transcript or the
+// screener's reasoning, because a ntfy.sh topic can be read by anyone who knows its name
+// (docs/SPEC.md "Alerts"). Wording was reviewed by the psychologist (PSYCH-SPEC-AUDIT M5).
 
-export interface AlertConfig {
-  ntfyTopic: string;
-  recipientName: string;
+import type { RecipientRow, Outcome } from './types.js';
+
+export type AlertKind = Outcome | 'voicemail' | 'test';
+
+export interface AlertMessage {
+  title: string;
+  body: string;
+  priority: 'high' | 'low' | 'default';
+  tags: string;
 }
 
-export async function sendAlert(record: CallRecord, alertConfig: AlertConfig): Promise<void> {
-  if (!['blocked', 'held', 'forwarded'].includes(record.outcome)) {
-    return;
+/** The push for an event, or null when this event does not push for this person. */
+export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'alert_forwarded'>): AlertMessage | null {
+  const who = (r.label || 'them').trim();
+  switch (kind) {
+    case 'held':
+      return { title: 'GuardLine: call with a caution', body: `GuardLine put a call through to ${who} with a caution. It may be happening now. Open to see.`, priority: 'high', tags: 'warning' };
+    case 'voicemail':
+      return { title: 'GuardLine: message left', body: `GuardLine stopped a call to ${who} and the caller left a message. Open to listen.`, priority: 'high', tags: 'speech_balloon' };
+    case 'blocked':
+      return { title: 'GuardLine: call stopped', body: `GuardLine stopped a call to ${who}. Open to see.`, priority: 'low', tags: 'shield' };
+    case 'hung_up':
+      return { title: 'GuardLine: caller hung up', body: 'A caller hung up on GuardLine before it could decide. Open to see.', priority: 'low', tags: 'telephone_receiver' };
+    case 'forwarded':
+      return r.alert_forwarded ? { title: 'GuardLine: call put through', body: `GuardLine put a call through to ${who}.`, priority: 'default', tags: 'telephone' } : null;
+    case 'test':
+      return { title: 'GuardLine: test', body: 'This is a test from GuardLine. Real alerts look like this.', priority: 'high', tags: 'warning' };
+    case 'whitelisted':
+    default:
+      return null;
   }
+}
 
-  const confidence = record.confidence_score != null
-    ? `${Math.round(record.confidence_score * 100)}%`
-    : 'N/A';
+export interface AlertTarget {
+  ntfy_server: string;
+  ntfy_topic: string;
+  ntfy_token: string | null;
+}
 
-  let title: string;
-  let body: string;
-  let priority: string;
-  let tags: string;
-
-  if (record.outcome === 'blocked') {
-    title = `GuardLine: Scam BLOCKED for ${alertConfig.recipientName}`;
-    body = [
-      `From: ${record.caller_number}`,
-      record.caller_name ? `Caller: ${record.caller_name}` : null,
-      `Trust score: ${confidence}`,
-      `Reason: ${record.risk_reasoning || 'No details available.'}`,
-    ].filter(Boolean).join('\n');
-    priority = 'urgent';
-    tags = 'rotating_light';
-  } else if (record.outcome === 'held') {
-    title = `GuardLine: Suspicious Call Connecting to ${alertConfig.recipientName}`;
-    body = [
-      `From: ${record.caller_number}`,
-      record.caller_name ? `Caller: ${record.caller_name}` : null,
-      `Trust score: ${confidence} — flagged as uncertain, connecting anyway.`,
-      `Reason: ${record.risk_reasoning || 'No details available.'}`,
-    ].filter(Boolean).join('\n');
-    priority = 'high';
-    tags = 'warning';
-  } else {
-    // forwarded — low-priority heads-up that a cleared call is coming through
-    title = `GuardLine: Call Cleared for ${alertConfig.recipientName}`;
-    body = [
-      `From: ${record.caller_number}`,
-      record.caller_name ? `Caller: ${record.caller_name}` : null,
-      `Trust score: ${confidence}`,
-    ].filter(Boolean).join('\n');
-    priority = 'default';
-    tags = 'white_check_mark';
-  }
-
+/**
+ * Send a push. Never throws: an alert failure must not affect the call. Returns whether ntfy accepted it.
+ * `clickUrl` should be the dashboard link (no personal data in it).
+ */
+export async function sendAlert(target: AlertTarget, msg: AlertMessage, clickUrl?: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  const headers: Record<string, string> = {
+    Title: msg.title,
+    Priority: msg.priority,
+    Tags: msg.tags,
+    'Content-Type': 'text/plain',
+  };
+  if (clickUrl) headers.Click = clickUrl;
+  if (target.ntfy_token) headers.Authorization = `Bearer ${target.ntfy_token}`;
   try {
-    const response = await fetch(`https://ntfy.sh/${encodeURIComponent(alertConfig.ntfyTopic)}`, {
+    const base = (target.ntfy_server || 'https://ntfy.sh').replace(/\/+$/, '');
+    const response = await fetchImpl(`${base}/${encodeURIComponent(target.ntfy_topic)}`, {
       method: 'POST',
-      headers: {
-        'Title': title,
-        'Priority': priority,
-        'Tags': tags,
-        'Content-Type': 'text/plain',
-      },
-      body,
+      headers,
+      body: msg.body,
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {
-      console.error(`ntfy alert failed: ${response.status} ${await response.text()}`);
+      console.error(`ntfy alert failed: ${response.status}`);
+      return false;
     }
+    return true;
   } catch (err) {
-    console.error('Failed to send ntfy alert:', err);
+    console.error('Failed to send ntfy alert:', err instanceof Error ? err.message : err);
+    return false;
   }
 }

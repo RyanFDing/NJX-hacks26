@@ -1,73 +1,33 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
+import { loadConfig } from '../src/config.js';
+
+const base = { ADMIN_SECRET: 'a-long-enough-secret', PUBLIC_BASE_URL: 'https://x.test/', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 't', OPENAI_API_KEY: 'k' };
 
 describe('config', () => {
-  const originalEnv = process.env;
-
-  beforeEach(() => {
-    vi.resetModules();
-    process.env = { ...originalEnv };
-    process.env.TWILIO_ACCOUNT_SID = 'AC_test_sid';
-    process.env.TWILIO_AUTH_TOKEN = 'test_auth_token';
-    process.env.TWILIO_PHONE_NUMBER = '+15551234567';
-    process.env.RECIPIENT_PHONE_NUMBER = '+15559876543';
-    process.env.OPENAI_API_KEY = 'sk-test-openai';
-    process.env.NTFY_TOPIC = 'guardline-test';
-    process.env.RECIPIENT_NAME = 'Margaret';
+  it('loads the required settings and defaults', () => {
+    const c = loadConfig(base);
+    expect(c.publicBaseUrl).toBe('https://x.test');
+    expect(c.realtimeModel).toBeTruthy();
+    expect(c.screenerModel).toBeTruthy();
+    expect(c.openaiBaseUrl).toBe('https://api.openai.com/v1');
+    expect(c.realtimeApi).toBe('ga');
+    expect(c.port).toBe(3000);
   });
-
-  afterEach(() => {
-    process.env = originalEnv;
+  for (const k of Object.keys(base)) {
+    it(`fails without ${k}`, () => {
+      expect(() => loadConfig({ ...base, [k]: '' })).toThrow(k);
+    });
+  }
+  it('refuses a short admin secret', () => {
+    expect(() => loadConfig({ ...base, ADMIN_SECRET: 'short' })).toThrow(/12 characters/);
   });
-
-  it('loads all required env vars when present', async () => {
-    const { loadConfig } = await import('../src/config.js');
-    const config = loadConfig();
-    expect(config.twilioAccountSid).toBe('AC_test_sid');
-    expect(config.twilioAuthToken).toBe('test_auth_token');
-    expect(config.twilioPhoneNumber).toBe('+15551234567');
-    expect(config.recipientPhoneNumber).toBe('+15559876543');
-    expect(config.openaiApiKey).toBe('sk-test-openai');
-    expect(config.ntfyTopic).toBe('guardline-test');
-    expect(config.recipientName).toBe('Margaret');
+  it('takes model names and the API base from the environment (G8)', () => {
+    const c = loadConfig({ ...base, SCREENER_MODEL: 'm1', REALTIME_MODEL: 'm2', OPENAI_BASE_URL: 'https://other.test/v1/', REALTIME_API: 'beta' });
+    expect([c.screenerModel, c.realtimeModel, c.openaiBaseUrl, c.realtimeApi]).toEqual(['m1', 'm2', 'https://other.test/v1', 'beta']);
   });
-
-  it('defaults PORT to 3000', async () => {
-    delete process.env.PORT;
-    const { loadConfig } = await import('../src/config.js');
-    const config = loadConfig();
-    expect(config.port).toBe(3000);
-  });
-
-  it('uses PORT from env when set', async () => {
-    process.env.PORT = '4000';
-    const { loadConfig } = await import('../src/config.js');
-    const config = loadConfig();
-    expect(config.port).toBe(4000);
-  });
-
-  it('throws when a required env var is missing', async () => {
-    delete process.env.TWILIO_ACCOUNT_SID;
-    const { loadConfig } = await import('../src/config.js');
-    expect(() => loadConfig()).toThrow('TWILIO_ACCOUNT_SID');
-  });
-
-  it('throws when RECIPIENT_NAME is missing', async () => {
-    delete process.env.RECIPIENT_NAME;
-    const { loadConfig } = await import('../src/config.js');
-    expect(() => loadConfig()).toThrow('RECIPIENT_NAME');
-  });
-
-  it('parses WHITELIST_NUMBERS as comma-separated list', async () => {
-    process.env.WHITELIST_NUMBERS = '+15551111111,+15552222222,+15553333333';
-    const { loadConfig } = await import('../src/config.js');
-    const config = loadConfig();
-    expect(config.whitelistNumbers).toEqual(['+15551111111', '+15552222222', '+15553333333']);
-  });
-
-  it('returns empty array when WHITELIST_NUMBERS is not set', async () => {
-    delete process.env.WHITELIST_NUMBERS;
-    const { loadConfig } = await import('../src/config.js');
-    const config = loadConfig();
-    expect(config.whitelistNumbers).toEqual([]);
+  it('reads the legacy single-person settings for migration', () => {
+    const c = loadConfig({ ...base, TWILIO_PHONE_NUMBER: '+15550002222', RECIPIENT_PHONE_NUMBER: '+15550001111', WHITELIST_NUMBERS: '+15550003333, +15550004444' });
+    expect(c.legacy.twilioPhoneNumber).toBe('+15550002222');
+    expect(c.legacy.whitelistNumbers).toEqual(['+15550003333', '+15550004444']);
   });
 });

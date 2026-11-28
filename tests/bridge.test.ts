@@ -1,0 +1,106 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { WebSocketServer, WebSocket } from 'ws';
+import type { AddressInfo } from 'net';
+import type { Server } from 'http';
+import { createServer_ } from '../src/index.js';
+import { registerPendingStream } from '../src/pending.js';
+import { getCallById } from '../src/db.js';
+import { LINES } from '../src/core/lines.js';
+import { makeDeps, makeConfig, makeDb, addMargaret } from './helpers.js';
+
+const cleanups: (() => void)[] = [];
+afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
+
+/** A stand-in for the OpenAI Realtime server that plays a scripted conversation. */
+function fakeRealtime(script: (ws: WebSocket, received: any[]) => void) {
+  const wss = new WebSocketServer({ port: 0 });
+  const received: any[] = [];
+  wss.on('connection', (ws) => {
+    ws.on('message', (d) => received.push(JSON.parse(d.toString())));
+    script(ws, received);
+  });
+  cleanups.push(() => wss.close());
+  return { url: `ws://127.0.0.1:${(wss.address() as AddressInfo).port}`, received };
+}
+
+async function start(realtimeUrl: string) {
+  const db = makeDb();
+  const deps = makeDeps(db, makeConfig({ OPENAI_REALTIME_URL: realtimeUrl }));
+  const r = addMargaret(db);
+  const server: Server = createServer_(deps);
+  await new Promise<void>(res => server.listen(0, '127.0.0.1', res));
+  cleanups.push(() => server.close());
+  const port = (server.address() as AddressInfo).port;
+  return { deps, r, wsUrl: `ws://127.0.0.1:${port}/media-stream` };
+}
+
+function twilioClient(url: string) {
+  const ws = new WebSocket(url);
+  cleanups.push(() => ws.close());
+  const closed = new Promise<void>(res => ws.on('close', () => res()));
+  const opened = new Promise<void>(res => ws.on('open', () => res()));
+  return { ws, closed, opened };
+}
+
+const say = (ws: WebSocket, text: string) => ws.send(JSON.stringify({ type: 'response.output_audio_transcript.done', transcript: text }));
+const hear = (ws: WebSocket, text: string) => ws.send(JSON.stringify({ type: 'conversation.item.input_audio_transcription.completed', transcript: text }));
+
+describe('media-stream bridge', () => {
+  it('closes a stream that has no valid token (no stranger can start a session)', async () => {
+    const rt = fakeRealtime(() => {});
+    const { wsUrl } = await start(rt.url);
+    const c = twilioClient(wsUrl);
+    await c.opened;
+    c.ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZ1', callSid: 'CA1', customParameters: { token: 'made-up' } } }));
+    await c.closed;
+    expect(rt.received).toEqual([]);
+  });
+
+  it('runs a whole call: GA session, the three questions, screening, then Twilio is told to put it through', async () => {
+    const rt = fakeRealtime((ws) => {
+      setTimeout(() => {
+        say(ws, LINES.askWho); hear(ws, 'Margaret, please.');
+        say(ws, LINES.askName); hear(ws, 'Priya from Oak Street Pharmacy.');
+        say(ws, LINES.askReason); hear(ws, 'Her prescription is ready.');
+        say(ws, LINES.waiting);
+      }, 50);
+    });
+    const { deps, r, wsUrl } = await start(rt.url);
+    deps.screen.mockResolvedValue({ action: 'approve', confidence: 0.93, reasoning: 'Pharmacy.', red_flags: [], iteration: 1 });
+    const token = registerPendingStream({ callSid: 'CA7', recipientId: r.id, callerNumber: '+15559990000' });
+    const c = twilioClient(wsUrl);
+    await c.opened;
+    c.ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZ7', callSid: 'CA7', customParameters: { token } } }));
+    await expect.poll(() => deps.control.updateCall.mock.calls.length, { timeout: 4000 }).toBe(1);
+    expect(deps.control.updateCall.mock.calls[0][0]).toBe('CA7');
+    expect(deps.control.updateCall.mock.calls[0][1]).toContain('<Dial');
+    const session = rt.received.find(m => m.type === 'session.update');
+    expect(session.session.audio.input.format.type).toBe('audio/pcmu');
+    expect(getCallById(deps.db, r.id, 'CA7')!.outcome).toBe('forwarded');
+  });
+
+  it('when the Realtime server drops, the call is put through with a caution', async () => {
+    const rt = fakeRealtime((ws) => setTimeout(() => ws.terminate(), 50));
+    const { deps, r, wsUrl } = await start(rt.url);
+    const token = registerPendingStream({ callSid: 'CA8', recipientId: r.id, callerNumber: '+15559990000' });
+    const c = twilioClient(wsUrl);
+    await c.opened;
+    c.ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZ8', callSid: 'CA8', customParameters: { token } } }));
+    await expect.poll(() => deps.control.updateCall.mock.calls.length, { timeout: 4000 }).toBe(1);
+    expect(deps.control.updateCall.mock.calls[0][1]).toContain('kind=held');
+    expect(getCallById(deps.db, r.id, 'CA8')).toMatchObject({ outcome: 'held', decision_source: 'error' });
+  });
+
+  it('the caller hanging up mid-call is logged as hung_up', async () => {
+    const rt = fakeRealtime((ws) => setTimeout(() => { say(ws, LINES.askWho); hear(ws, 'Uh, hello?'); }, 30));
+    const { deps, r, wsUrl } = await start(rt.url);
+    const token = registerPendingStream({ callSid: 'CA9', recipientId: r.id, callerNumber: '+15559990000' });
+    const c = twilioClient(wsUrl);
+    await c.opened;
+    c.ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZ9', callSid: 'CA9', customParameters: { token } } }));
+    await new Promise(res => setTimeout(res, 300));
+    c.ws.send(JSON.stringify({ event: 'stop' }));
+    await expect.poll(() => getCallById(deps.db, r.id, 'CA9')?.outcome, { timeout: 3000 }).toBe('hung_up');
+    expect(deps.control.updateCall).not.toHaveBeenCalled();
+  });
+});

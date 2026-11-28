@@ -6,45 +6,74 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 export interface Config {
+  /** Password for the dashboard and API. */
+  adminSecret: string;
+  /** Public https URL of this server, used to check Twilio signatures and build webhook URLs. */
+  publicBaseUrl: string;
   twilioAccountSid: string;
   twilioAuthToken: string;
-  twilioPhoneNumber: string;
-  recipientPhoneNumber: string;
   openaiApiKey: string;
-  ntfyTopic: string;
-  recipientName: string;
-  whitelistNumbers: string[];
+  /** Base URL for the chat-completions screener (any OpenAI-compatible provider). */
+  openaiBaseUrl: string;
+  realtimeUrl: string;
+  realtimeModel: string;
+  realtimeVoice: string;
+  transcribeModel: string;
+  screenerModel: string;
+  /** 'ga' (current) or 'beta' (the pre-May-2026 Realtime interface). */
+  realtimeApi: 'ga' | 'beta';
+  dbPath: string;
   port: number;
+  trustProxy: boolean;
+  /** Legacy single-person settings from the hackathon .env, imported once (see db.migrateLegacyEnv). */
+  legacy: {
+    twilioPhoneNumber?: string;
+    recipientPhoneNumber?: string;
+    recipientName?: string;
+    ntfyTopic?: string;
+    whitelistNumbers: string[];
+  };
 }
 
-const REQUIRED_VARS = [
-  'TWILIO_ACCOUNT_SID',
-  'TWILIO_AUTH_TOKEN',
-  'TWILIO_PHONE_NUMBER',
-  'RECIPIENT_PHONE_NUMBER',
-  'OPENAI_API_KEY',
-  'NTFY_TOPIC',
-  'RECIPIENT_NAME',
-] as const;
+const REQUIRED_VARS = ['ADMIN_SECRET', 'PUBLIC_BASE_URL', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'OPENAI_API_KEY'] as const;
 
-export function loadConfig(): Config {
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   for (const varName of REQUIRED_VARS) {
-    if (!process.env[varName]) {
-      throw new Error(`Missing required environment variable: ${varName}`);
-    }
+    if (!env[varName]) throw new Error(`Missing required environment variable: ${varName}`);
   }
-
-  const whitelistRaw = process.env.WHITELIST_NUMBERS?.trim();
+  if (env.ADMIN_SECRET!.length < 12) {
+    throw new Error('ADMIN_SECRET must be at least 12 characters');
+  }
+  let base: URL;
+  try {
+    base = new URL(env.PUBLIC_BASE_URL!);
+  } catch {
+    throw new Error('PUBLIC_BASE_URL must be a full URL like https://guardline.example.com');
+  }
+  const whitelistRaw = env.WHITELIST_NUMBERS?.trim();
 
   return {
-    twilioAccountSid: process.env.TWILIO_ACCOUNT_SID!,
-    twilioAuthToken: process.env.TWILIO_AUTH_TOKEN!,
-    twilioPhoneNumber: process.env.TWILIO_PHONE_NUMBER!,
-    recipientPhoneNumber: process.env.RECIPIENT_PHONE_NUMBER!,
-    openaiApiKey: process.env.OPENAI_API_KEY!,
-    ntfyTopic: process.env.NTFY_TOPIC!,
-    recipientName: process.env.RECIPIENT_NAME!,
-    whitelistNumbers: whitelistRaw ? whitelistRaw.split(',').map(n => n.trim()) : [],
-    port: parseInt(process.env.PORT || '3000', 10),
+    adminSecret: env.ADMIN_SECRET!,
+    publicBaseUrl: base.toString().replace(/\/+$/, ''),
+    twilioAccountSid: env.TWILIO_ACCOUNT_SID!,
+    twilioAuthToken: env.TWILIO_AUTH_TOKEN!,
+    openaiApiKey: env.OPENAI_API_KEY!,
+    openaiBaseUrl: (env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
+    realtimeUrl: env.OPENAI_REALTIME_URL || 'wss://api.openai.com/v1/realtime',
+    realtimeModel: env.REALTIME_MODEL || 'gpt-realtime-2.1-mini',
+    realtimeVoice: env.REALTIME_VOICE || 'marin',
+    transcribeModel: env.TRANSCRIBE_MODEL || 'gpt-4o-mini-transcribe',
+    screenerModel: env.SCREENER_MODEL || 'gpt-4o-mini',
+    realtimeApi: env.REALTIME_API === 'beta' ? 'beta' : 'ga',
+    dbPath: env.DB_PATH || 'guardline.db',
+    port: parseInt(env.PORT || '3000', 10),
+    trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
+    legacy: {
+      twilioPhoneNumber: env.TWILIO_PHONE_NUMBER || undefined,
+      recipientPhoneNumber: env.RECIPIENT_PHONE_NUMBER || undefined,
+      recipientName: env.RECIPIENT_NAME || undefined,
+      ntfyTopic: env.NTFY_TOPIC || undefined,
+      whitelistNumbers: whitelistRaw ? whitelistRaw.split(',').map(n => n.trim()).filter(Boolean) : [],
+    },
   };
 }

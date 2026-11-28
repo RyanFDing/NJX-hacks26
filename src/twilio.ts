@@ -1,46 +1,155 @@
-import type { Request, Response } from 'express';
+// Twilio voice webhooks. Every route here sits behind the signature check in index.ts.
+
+import { Router, type Request, type Response } from 'express';
 import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
-import { checkWhitelist, logCall } from './db.js';
-import { forwardCall, startScreening } from './twiml.js';
-import crypto from 'crypto';
+import type { RecipientRow } from './types.js';
+import type { AlertKind } from './alerts.js';
+import { findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
+import { blockWithVoicemail, consentThanks, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
+import { registerPendingStream } from './pending.js';
+import { normalizeNumber, maskNumber } from './phone.js';
+import { LINES } from './core/lines.js';
 
-export function handleIncomingCall(req: Request, res: Response, db: Database.Database, config: Config): void {
-  const callerNumber = req.body.From || '';
-  const callSid = req.body.CallSid || crypto.randomUUID();
+export interface VoiceDeps {
+  db: Database.Database;
+  config: Config;
+  alert: (kind: AlertKind, recipient: RecipientRow) => void;
+}
 
-  const whitelisted = checkWhitelist(db, callerNumber);
+const DAY = 86400e3;
 
-  if (whitelisted) {
+function xml(res: Response, body: string): void {
+  res.type('text/xml').send(body);
+}
+
+export function wsUrl(config: Config): string {
+  return `${config.publicBaseUrl.replace(/^http/, 'ws')}/media-stream`;
+}
+
+export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps): void {
+  const { db, config } = deps;
+  const base = config.publicBaseUrl;
+  const callSid = String(req.body.CallSid || '');
+  const rawFrom = String(req.body.From || '');
+  const from = normalizeNumber(rawFrom) ?? (rawFrom || 'unknown');
+  const r = getRecipientByGuardlineNumber(db, String(req.body.To || ''));
+
+  if (!r) {
+    console.warn(`Incoming call to a number with no protected person (${maskNumber(String(req.body.To || ''))})`);
+    xml(res, sayAndHangup('This number is not set up yet. Goodbye.'));
+    return;
+  }
+  const rid = encodeURIComponent(r.id);
+  const log = (outcome: 'whitelisted' | 'held' | 'forwarded', source: 'trusted' | 'emergency' | 'callback' | 'loop', reasoning: string) =>
     logCall(db, {
-      id: callSid,
-      caller_number: callerNumber,
-      caller_name: whitelisted.name,
-      stated_relationship: whitelisted.relationship,
-      stated_purpose: null,
-      knew_recipient_name: null,
-      confidence_score: 1.0,
-      risk_reasoning: 'Whitelisted contact',
-      outcome: 'whitelisted',
-      transcript: null,
-      created_at: new Date().toISOString(),
+      id: callSid, recipient_id: r.id, caller_number: from, caller_name: null, stated_relationship: null, stated_purpose: null,
+      knew_recipient_name: null, confidence_score: null, risk_reasoning: reasoning, red_flags: [], outcome, decision_source: source,
+      questions_asked: 0, screening_ms: 0, caller_spoke: null, transcript: null, created_at: new Date().toISOString(),
     });
 
-    res.type('text/xml');
-    res.send(forwardCall(config.recipientPhoneNumber));
+  // Loop guard: a call she did not answer, forwarded back by her carrier. Take a message instead.
+  if (from === r.guardline_number) {
+    log('forwarded', 'loop', 'She did not answer a call GuardLine put through; the caller was offered a voice message.');
+    xml(res, blockWithVoicemail({
+      line: LINES.notAvailable,
+      actionUrl: `${base}/voice/voicemail?rid=${rid}`,
+      recordingCallbackUrl: `${base}/voice/recording?rid=${rid}`,
+    }));
     return;
   }
 
-  // Unknown caller — start screening
-  const host = req.headers.host || 'localhost';
-  const protocol = host.includes('ngrok') || host.includes('localhost') ? 'wss' : 'wss';
-  const wsUrl = `${protocol}://${host}/media-stream`;
+  // Saved and emergency numbers ring straight through, with their own caller ID, never transcribed.
+  const contact = findContact(db, r.id, from);
+  if (contact) {
+    log('whitelisted', contact.kind === 'emergency' ? 'emergency' : 'trusted', contact.kind === 'emergency' ? 'Hospital and emergency number' : 'Saved number');
+    xml(res, forwardCall({ to: r.real_number, timeoutSeconds: 25, actionUrl: `${base}/voice/after-dial?rid=${rid}` }));
+    return;
+  }
 
-  res.type('text/xml');
-  res.send(startScreening(wsUrl, callerNumber));
+  // Callback rule (spec rule 11): someone who spoke, then hung up, gets through with a caution once a week.
+  const last = lastCallFrom(db, r.id, from, DAY);
+  if (last?.outcome === 'hung_up' && last.caller_spoke && countCallsFrom(db, r.id, from, { source: 'callback' }, 7 * DAY) === 0) {
+    log('held', 'callback', 'This caller hung up on GuardLine earlier today after speaking, so this call was put through with a caution.');
+    deps.alert('held', r);
+    xml(res, forwardCall({
+      to: r.real_number, callerId: r.guardline_number, timeoutSeconds: 18,
+      whisperUrl: `${base}/voice/whisper?rid=${rid}&kind=held`, actionUrl: `${base}/voice/after-dial?rid=${rid}`,
+    }, LINES.unsure));
+    return;
+  }
+
+  // Everyone else: disclosure, then the assistant. If the stream drops, Twilio dials her (fail open).
+  const token = registerPendingStream({ callSid, recipientId: r.id, callerNumber: from });
+  xml(res, startScreening({
+    wsUrl: wsUrl(config),
+    token,
+    fallbackDial: { to: r.real_number, callerId: r.guardline_number, timeoutSeconds: 18 },
+  }));
 }
 
-export function handleCallStatus(req: Request, res: Response): void {
-  // Status callback — log if needed in later phases
-  res.status(200).end();
+export function createVoiceRouter(deps: VoiceDeps): Router {
+  const { db, config } = deps;
+  const router = Router();
+  const recipientFrom = (req: Request) => getRecipient(db, String(req.query.rid || ''));
+
+  router.post('/incoming', (req, res) => handleIncomingCall(req, res, deps));
+
+  // Played only to her before the call joins.
+  router.post('/whisper', (req, res) => {
+    const r = recipientFrom(req);
+    if (!r) return xml(res, empty());
+    const kind = req.query.kind === 'held' ? 'held' : 'forwarded';
+    const consentUrl = r.consent_at ? undefined : `${config.publicBaseUrl}/voice/consent?rid=${encodeURIComponent(r.id)}`;
+    xml(res, whisper({ kind, familyName: r.family_name, consentUrl }));
+  });
+
+  router.post('/consent', (req, res) => {
+    const r = recipientFrom(req);
+    if (r && String(req.body.Digits || '') === '1' && !r.consent_at) {
+      updateRecipient(db, r.id, { consent_at: new Date().toISOString() });
+      console.log(`Consent recorded on her phone for recipient ${r.id}`);
+    }
+    xml(res, consentThanks());
+  });
+
+  // After ringing her: if she did not answer, take a message for the family.
+  router.post('/after-dial', (req, res) => {
+    const r = recipientFrom(req);
+    const status = String(req.body.DialCallStatus || '');
+    if (!r || status === 'completed' || status === 'answered') return xml(res, hangup());
+    const rid = encodeURIComponent(r.id);
+    xml(res, blockWithVoicemail({
+      line: LINES.notAvailable,
+      actionUrl: `${config.publicBaseUrl}/voice/voicemail?rid=${rid}`,
+      recordingCallbackUrl: `${config.publicBaseUrl}/voice/recording?rid=${rid}`,
+    }));
+  });
+
+  // <Record> finished (or the caller hung up during it).
+  router.post('/voicemail', (_req, res) => {
+    xml(res, sayAndHangup(LINES.voicemailThanks));
+  });
+
+  // Twilio says a recording is ready: attach it to the call and send the loud push.
+  router.post('/recording', (req, res) => {
+    const r = recipientFrom(req);
+    const callSid = String(req.body.CallSid || '');
+    const recSid = String(req.body.RecordingSid || '');
+    const seconds = parseInt(String(req.body.RecordingDuration || ''), 10);
+    if (r && callSid && /^RE[0-9a-f]{32}$/i.test(recSid) && String(req.body.RecordingStatus || 'completed') === 'completed') {
+      const call = getCallBySid(db, callSid);
+      if (call && call.recipient_id === r.id && Number.isFinite(seconds) && seconds >= 1) {
+        setVoicemail(db, callSid, recSid, seconds);
+        deps.alert('voicemail', r);
+      }
+    }
+    res.status(204).end();
+  });
+
+  router.post('/status', (_req, res) => {
+    res.status(204).end();
+  });
+
+  return router;
 }

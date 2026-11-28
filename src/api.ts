@@ -1,132 +1,317 @@
-import { Router } from 'express';
+// Dashboard API (docs/API.md). Every route below /recipients/:rid checks that the session may
+// see that person; a family session asking for anyone else gets 404, as if they did not exist.
+
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import crypto from 'crypto';
 import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
-import { getCallHistory, getCallById, getCallStats, getWhitelist, addToWhitelist, removeFromWhitelist, getSecurityContext, addSecurityFact, removeSecurityFact } from './db.js';
-import { sendAlert } from './alerts.js';
+import type { CallControl } from './call-control.js';
+import type { CallRecord, RecipientRow } from './types.js';
+import {
+  addContact, addSecurityFact, createRecipient, deleteRecipient, deleteRecipientData, getCallById, getCallHistory, getContacts,
+  getRecipient, getSecurityContext, getSummary, hashCode, listRecipients, newId, removeContact, removeSecurityFact,
+  toPublicRecipient, updateRecipient, type RecipientUpdate,
+} from './db.js';
+import { buildAlert, sendAlert } from './alerts.js';
+import { canAccess, cookieHeader, login, makeSessionToken, rateLimit, requireAdmin, requireSession } from './auth.js';
+import { normalizeNumber } from './phone.js';
+import { fallbackTwiml } from './twiml.js';
+import { FORWARDING_CODES } from './forwarding-codes.js';
 
-export function createApiRouter(db: Database.Database, config?: Config): Router {
+export interface ApiDeps {
+  db: Database.Database;
+  config: Config;
+  control: CallControl;
+}
+
+declare module 'express-serve-static-core' {
+  interface Request {
+    recipient?: RecipientRow;
+  }
+}
+
+const bad = (res: Response, status: number, error: string) => res.status(status).json({ error });
+
+function str(v: unknown, max: number): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return t && t.length <= max ? t : null;
+}
+
+/** The call as the dashboard sees it: no raw score, transcript parsed. */
+export function publicCall(c: CallRecord) {
+  let transcript = null;
+  try { transcript = c.transcript ? JSON.parse(c.transcript) : null; } catch { transcript = null; }
+  return {
+    id: c.id,
+    recipient_id: c.recipient_id ?? null,
+    caller_number: c.caller_number,
+    caller_name: c.caller_name,
+    stated_purpose: c.stated_purpose,
+    outcome: c.outcome,
+    decision_source: c.decision_source ?? null,
+    sure: c.confidence_score == null ? null : c.confidence_score >= 0.85 || c.confidence_score <= 0.15,
+    risk_reasoning: c.risk_reasoning,
+    red_flags: c.red_flags ?? [],
+    questions_asked: c.questions_asked ?? null,
+    screening_ms: c.screening_ms ?? null,
+    transcript: Array.isArray(transcript) ? transcript : null,
+    has_voicemail: !!c.voicemail_sid,
+    voicemail_seconds: c.voicemail_seconds ?? null,
+    created_at: c.created_at,
+  };
+}
+
+export function createApiRouter(deps: ApiDeps): Router {
+  const { db, config, control } = deps;
   const router = Router();
+  const loginLimit = rateLimit({ windowMs: 15 * 60_000, max: 10, message: 'Too many tries. Wait 15 minutes.' });
 
-  router.get('/calls', (req, res) => {
-    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
-    const calls = getCallHistory(db, limit);
-    res.json(calls);
+  // ── Sessions ──
+  router.post('/login', loginLimit, (req, res) => {
+    const s = login(req.body?.secret, db, config);
+    if (!s) return bad(res, 401, 'That password or family code is not right.');
+    res.setHeader('Set-Cookie', cookieHeader(makeSessionToken(s, config), config));
+    res.json(s);
+  });
+  router.post('/logout', (_req, res) => {
+    res.setHeader('Set-Cookie', cookieHeader('', config, 0));
+    res.json({ ok: true });
   });
 
-  router.get('/calls/:id', (req, res) => {
-    const call = getCallById(db, req.params.id);
-    if (!call) {
-      res.status(404).json({ error: 'Call not found' });
-      return;
+  router.use(requireSession);
+  router.get('/me', (req, res) => {
+    res.json({ role: req.session!.role, recipientId: req.session!.recipientId });
+  });
+
+  router.get('/forwarding-codes', (_req, res) => res.json(FORWARDING_CODES));
+
+  // ── Recipients ──
+  router.get('/recipients', (req, res) => {
+    const all = listRecipients(db).filter(r => canAccess(req.session, r.id));
+    res.json(all.map(toPublicRecipient));
+  });
+
+  router.post('/recipients', requireAdmin, (req, res) => {
+    const b = req.body ?? {};
+    const name = str(b.name, 60);
+    const label = str(b.label, 30) ?? 'Mom';
+    const family_name = str(b.family_name, 60) ?? '';
+    const real_number = normalizeNumber(b.real_number);
+    const guardline_number = normalizeNumber(b.guardline_number);
+    if (!name) return bad(res, 400, 'Please enter her first name.');
+    if (!real_number) return bad(res, 400, 'Please enter her real phone number, like 555 123 4567.');
+    if (!guardline_number) return bad(res, 400, 'Please enter the GuardLine (Twilio) number, like 555 123 4567.');
+    if (real_number === guardline_number) return bad(res, 400, 'Her real number and the GuardLine number must be different.');
+    const route = b.route === 'B' ? 'B' : 'A';
+    const carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;
+    try {
+      const r = createRecipient(db, { name, label, family_name, real_number, guardline_number, route, carrier });
+      res.status(201).json(toPublicRecipient(r));
+    } catch (err) {
+      if (String(err).includes('UNIQUE')) return bad(res, 409, 'That GuardLine number is already protecting someone.');
+      throw err;
     }
-    res.json(call);
   });
 
-  router.get('/stats', (_req, res) => {
-    const stats = getCallStats(db);
-    res.json(stats);
+  // Load and check access for every /recipients/:rid route.
+  router.use('/recipients/:rid', (req: Request, res: Response, next: NextFunction) => {
+    const r = getRecipient(db, String(req.params.rid));
+    if (!r || !canAccess(req.session, r.id)) return bad(res, 404, 'Not found.');
+    req.recipient = r;
+    next();
   });
 
-  router.get('/whitelist', (_req, res) => {
-    const entries = getWhitelist(db);
-    res.json(entries);
-  });
+  router.get('/recipients/:rid', (req, res) => res.json(toPublicRecipient(req.recipient!)));
 
-  router.post('/whitelist', (req, res) => {
-    const { phone_number, name, relationship } = req.body;
-
-    if (!phone_number) {
-      res.status(400).json({ error: 'phone_number is required' });
-      return;
+  router.patch('/recipients/:rid', (req, res) => {
+    const b = req.body ?? {};
+    const admin = req.session!.role === 'admin';
+    const patch: RecipientUpdate = {};
+    if (admin) {
+      if (b.name !== undefined) { const v = str(b.name, 60); if (!v) return bad(res, 400, 'Please enter her first name.'); patch.name = v; }
+      if (b.label !== undefined) { const v = str(b.label, 30); if (!v) return bad(res, 400, 'Please enter a word like Mom or Dad.'); patch.label = v; }
+      if (b.family_name !== undefined) patch.family_name = str(b.family_name, 60) ?? '';
+      if (b.real_number !== undefined) { const v = normalizeNumber(b.real_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.real_number = v; }
+      if (b.guardline_number !== undefined) { const v = normalizeNumber(b.guardline_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.guardline_number = v; }
+      if (b.route !== undefined) patch.route = b.route === 'B' ? 'B' : 'A';
+      if (b.carrier !== undefined) patch.carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;
+      if (b.ntfy_server !== undefined) {
+        try { const u = new URL(String(b.ntfy_server)); if (u.protocol !== 'https:') throw new Error(); patch.ntfy_server = u.toString().replace(/\/+$/, ''); }
+        catch { return bad(res, 400, 'The alert server must be an https address.'); }
+      }
+      if (b.ntfy_token !== undefined) patch.ntfy_token = typeof b.ntfy_token === 'string' && b.ntfy_token.trim() ? b.ntfy_token.trim().slice(0, 200) : null;
     }
-    if (!name) {
-      res.status(400).json({ error: 'name is required' });
-      return;
-    }
-
-    const entry = {
-      id: crypto.randomUUID(),
-      phone_number,
-      name,
-      relationship: relationship || null,
-    };
-
-    addToWhitelist(db, entry);
-    res.status(201).json(entry);
-  });
-
-  router.delete('/whitelist/:id', (req, res) => {
-    const deleted = removeFromWhitelist(db, req.params.id);
-    if (!deleted) {
-      res.status(404).json({ error: 'Whitelist entry not found' });
-      return;
-    }
-    res.json({ success: true });
-  });
-
-  router.get('/security-context', (_req, res) => {
-    res.json(getSecurityContext(db));
-  });
-
-  router.post('/security-context', (req, res) => {
-    const { fact } = req.body;
-    if (!fact || !fact.trim()) {
-      res.status(400).json({ error: 'fact is required' });
-      return;
-    }
-    const entry = {
-      id: crypto.randomUUID(),
-      fact: fact.trim(),
-      created_at: new Date().toISOString(),
-    };
-    addSecurityFact(db, entry);
-    res.status(201).json(entry);
-  });
-
-  router.delete('/security-context/:id', (req, res) => {
-    const deleted = removeSecurityFact(db, req.params.id);
-    if (!deleted) {
-      res.status(404).json({ error: 'Security fact not found' });
-      return;
-    }
-    res.json({ success: true });
-  });
-
-  router.get('/alerts/config', (_req, res) => {
-    if (!config) {
-      res.status(503).json({ error: 'Config not available' });
-      return;
-    }
-    res.json({ topic: config.ntfyTopic, recipientName: config.recipientName });
-  });
-
-  router.post('/alerts/test', async (_req, res) => {
-    if (!config) {
-      res.status(503).json({ error: 'Config not available' });
-      return;
+    if (b.visibility !== undefined) patch.visibility = b.visibility === 'all' ? 'all' : 'concerns';
+    if (b.alert_forwarded !== undefined) patch.alert_forwarded = b.alert_forwarded ? 1 : 0;
+    if (b.retention_days !== undefined) {
+      const d = Number(b.retention_days);
+      if (!Number.isInteger(d) || d < 1 || d > 365) return bad(res, 400, 'Keep history for 1 to 365 days.');
+      patch.retention_days = d;
     }
     try {
-      await sendAlert(
-        {
-          id: 'test',
-          caller_number: '+15550000000',
-          caller_name: 'Test Alert',
-          outcome: 'blocked',
-          confidence_score: 0.05,
-          risk_reasoning: 'This is a test alert from GuardLine.',
-          stated_relationship: null,
-          stated_purpose: null,
-          knew_recipient_name: null,
-          transcript: null,
-          created_at: new Date().toISOString(),
-        },
-        { ntfyTopic: config.ntfyTopic, recipientName: config.recipientName },
-      );
-      res.json({ ok: true });
+      res.json(toPublicRecipient(updateRecipient(db, req.recipient!.id, patch)!));
     } catch (err) {
-      res.status(500).json({ error: String(err) });
+      if (String(err).includes('UNIQUE')) return bad(res, 409, 'That GuardLine number is already protecting someone.');
+      throw err;
     }
+  });
+
+  const deleteRecordings = async (sids: string[]) => {
+    let n = 0;
+    for (const sid of sids) {
+      try { await control.deleteRecording(sid); n++; } catch (err) { console.error(`Could not delete recording ${sid}:`, err instanceof Error ? err.message : err); }
+    }
+    return n;
+  };
+
+  router.delete('/recipients/:rid', requireAdmin, async (req, res) => {
+    const { recordingSids } = deleteRecipient(db, req.recipient!.id);
+    const recordings = await deleteRecordings(recordingSids);
+    res.json({ ok: true, recordings });
+  });
+
+  router.post('/recipients/:rid/delete-data', async (req, res) => {
+    const { calls, contacts, facts, recordingSids } = deleteRecipientData(db, req.recipient!.id);
+    const recordings = await deleteRecordings(recordingSids);
+    res.json({ deleted: { calls, contacts, facts, recordings } });
+  });
+
+  router.post('/recipients/:rid/family-code', requireAdmin, (req, res) => {
+    // Four groups of four letters and digits: easy to read out, about 80 bits.
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = crypto.randomBytes(16);
+    const raw = Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
+    const code = raw.match(/.{4}/g)!.join('-');
+    updateRecipient(db, req.recipient!.id, { family_code_hash: hashCode(code) });
+    res.json({ code });
+  });
+  router.delete('/recipients/:rid/family-code', requireAdmin, (req, res) => {
+    updateRecipient(db, req.recipient!.id, { family_code_hash: null });
+    res.json({ ok: true });
+  });
+
+  // ── Calls ──
+  router.get('/recipients/:rid/calls', (req, res) => {
+    const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
+    const since = typeof req.query.since === 'string' && !Number.isNaN(Date.parse(req.query.since)) ? new Date(req.query.since).toISOString() : undefined;
+    res.json(getCallHistory(db, req.recipient!.id, { limit: Number.isFinite(limit) ? limit : 50, since }).map(publicCall));
+  });
+
+  router.get('/recipients/:rid/calls/:id', (req, res) => {
+    const c = getCallById(db, req.recipient!.id, String(req.params.id));
+    if (!c) return bad(res, 404, 'Call not found.');
+    res.json(publicCall(c));
+  });
+
+  router.get('/recipients/:rid/calls/:id/voicemail', async (req, res) => {
+    const c = getCallById(db, req.recipient!.id, String(req.params.id));
+    if (!c?.voicemail_sid) return bad(res, 404, 'No message for this call.');
+    try {
+      const upstream = await control.fetchRecordingMp3(c.voicemail_sid);
+      if (!upstream.ok || !upstream.body) return bad(res, 502, 'Twilio did not return the message. Try again in a minute.');
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(Buffer.from(await upstream.arrayBuffer()));
+    } catch {
+      bad(res, 502, 'Could not reach Twilio to fetch the message.');
+    }
+  });
+
+  router.post('/recipients/:rid/calls/:id/trust', (req, res) => {
+    const c = getCallById(db, req.recipient!.id, String(req.params.id));
+    if (!c) return bad(res, 404, 'Call not found.');
+    const n = normalizeNumber(c.caller_number);
+    if (!n) return bad(res, 400, 'This caller has no usable number to save.');
+    const contact = { id: newId(), phone_number: n, name: str(req.body?.name, 60) ?? c.caller_name?.slice(0, 60) ?? 'Saved from a call', relationship: null, kind: 'trusted' as const };
+    if (!addContact(db, req.recipient!.id, contact)) return bad(res, 409, 'That number is already saved.');
+    res.status(201).json(contact);
+  });
+
+  router.get('/recipients/:rid/summary', (req, res) => res.json(getSummary(db, req.recipient!.id)));
+
+  // ── Saved numbers ──
+  router.get('/recipients/:rid/contacts', (req, res) => res.json(getContacts(db, req.recipient!.id)));
+  router.post('/recipients/:rid/contacts', (req, res) => {
+    const b = req.body ?? {};
+    const phone_number = normalizeNumber(b.phone_number);
+    const name = str(b.name, 60);
+    if (!phone_number) return bad(res, 400, 'Please enter a phone number, like 555 123 4567.');
+    if (!name) return bad(res, 400, 'Please enter a name.');
+    const contact = { id: newId(), phone_number, name, relationship: str(b.relationship, 60), kind: b.kind === 'emergency' ? 'emergency' as const : 'trusted' as const };
+    if (!addContact(db, req.recipient!.id, contact)) return bad(res, 409, 'That number is already saved.');
+    res.status(201).json(contact);
+  });
+  router.delete('/recipients/:rid/contacts/:id', (req, res) => {
+    if (!removeContact(db, req.recipient!.id, String(req.params.id))) return bad(res, 404, 'Not found.');
+    res.json({ ok: true });
+  });
+
+  // ── Facts ──
+  router.get('/recipients/:rid/facts', (req, res) => res.json(getSecurityContext(db, req.recipient!.id)));
+  router.post('/recipients/:rid/facts', (req, res) => {
+    const fact = str(req.body?.fact, 200);
+    if (!fact) return bad(res, 400, 'Please write the fact in 200 characters or fewer.');
+    const entry = { id: newId(), fact, created_at: new Date().toISOString() };
+    addSecurityFact(db, req.recipient!.id, entry);
+    res.status(201).json(entry);
+  });
+  router.delete('/recipients/:rid/facts/:id', (req, res) => {
+    if (!removeSecurityFact(db, req.recipient!.id, String(req.params.id))) return bad(res, 404, 'Not found.');
+    res.json({ ok: true });
+  });
+
+  // ── Alerts ──
+  router.post('/recipients/:rid/alerts/test', async (req, res) => {
+    const r = req.recipient!;
+    const ok = await sendAlert(r, buildAlert('test', r)!, `${config.publicBaseUrl}/`);
+    if (!ok) return bad(res, 502, 'The alert service did not accept the test. Check the topic and token.');
+    res.json({ ok: true });
+  });
+
+  // ── Setup ──
+  const setupStatus = async (r: RecipientRow) => {
+    const voiceUrl = `${config.publicBaseUrl}/voice/incoming`;
+    let twilio_account: 'full' | 'trial' | 'unknown' = 'unknown';
+    let number_found = false;
+    let voice_url_ok = false;
+    let fallback_set = !!r.fallback_set;
+    try {
+      twilio_account = await control.accountType();
+      const n = await control.findNumber(r.guardline_number);
+      if (n) {
+        number_found = true;
+        voice_url_ok = n.voiceUrl === voiceUrl;
+        fallback_set = !!n.voiceFallbackUrl && !n.voiceFallbackUrl.startsWith(config.publicBaseUrl);
+        if (fallback_set !== !!r.fallback_set) updateRecipient(db, r.id, { fallback_set: fallback_set ? 1 : 0 });
+      }
+    } catch (err) {
+      console.error('Setup status check failed:', err instanceof Error ? err.message : err);
+    }
+    const summary = getSummary(db, r.id);
+    return {
+      twilio_account, number_found, voice_url_ok, fallback_set,
+      fallback_twiml: fallbackTwiml(r.real_number, r.guardline_number),
+      voice_url: voiceUrl,
+      contacts: getContacts(db, r.id).length,
+      consent_at: r.consent_at,
+      last_call_at: summary.last_call_at,
+    };
+  };
+
+  router.get('/recipients/:rid/setup/status', async (req, res) => res.json(await setupStatus(req.recipient!)));
+
+  router.post('/recipients/:rid/setup/connect-number', requireAdmin, async (req, res) => {
+    const r = req.recipient!;
+    try {
+      const n = await control.findNumber(r.guardline_number);
+      if (!n) return bad(res, 400, `That number is not in this server's Twilio account. Check the GuardLine number, or buy it in the Twilio Console first.`);
+      await control.setVoiceUrl(n.sid, `${config.publicBaseUrl}/voice/incoming`);
+    } catch (err) {
+      console.error('connect-number failed:', err instanceof Error ? err.message : err);
+      return bad(res, 502, 'Twilio did not accept the change. Check the Twilio keys on the server and try again.');
+    }
+    res.json(await setupStatus(getRecipient(db, r.id)!));
   });
 
   return router;

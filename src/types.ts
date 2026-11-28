@@ -1,5 +1,9 @@
+import type { DecisionSource, Outcome } from './core/types.js';
+export type { TranscriptEntry, ScreeningDecision, Outcome, DecisionSource } from './core/types.js';
+
 export interface CallRecord {
   id: string;
+  recipient_id?: string | null;
   caller_number: string;
   caller_name: string | null;
   stated_relationship: string | null;
@@ -7,30 +11,76 @@ export interface CallRecord {
   knew_recipient_name: boolean | null;
   confidence_score: number | null;
   risk_reasoning: string | null;
-  outcome: 'forwarded' | 'blocked' | 'held' | 'whitelisted';
+  red_flags?: string[] | null;
+  outcome: Outcome;
+  decision_source?: DecisionSource | null;
+  questions_asked?: number | null;
+  screening_ms?: number | null;
+  /** Whether the caller said anything (used by the callback rule). */
+  caller_spoke?: boolean | null;
   transcript: string | null;
+  voicemail_sid?: string | null;
+  voicemail_seconds?: number | null;
   created_at: string;
 }
 
-export interface WhitelistEntry {
+export interface Contact {
   id: string;
   phone_number: string;
   name: string;
   relationship: string | null;
+  kind: 'trusted' | 'emergency';
 }
 
-export interface TranscriptEntry {
-  role: 'caller' | 'receptionist';
-  text: string;
-  timestamp: string;
+/** Kept for the old name used in tests and scripts. */
+export type WhitelistEntry = Contact;
+
+export interface SecurityFact {
+  id: string;
+  fact: string;
+  created_at: string;
 }
 
-export interface ScreeningDecision {
-  action: 'ask_followup' | 'approve' | 'reject' | 'hold_for_review';
-  next_question?: string;
-  confidence: number;
-  reasoning: string;
-  red_flags: string[];
-  iteration: number;
-  verified_fact_matched?: boolean;
+/** A row of the recipients table, secrets included. Never send this to a browser. */
+export interface RecipientRow {
+  id: string;
+  name: string;
+  label: string;
+  family_name: string;
+  real_number: string;
+  guardline_number: string;
+  route: 'A' | 'B';
+  carrier: string | null;
+  visibility: 'concerns' | 'all';
+  alert_forwarded: number;
+  retention_days: number;
+  ntfy_server: string;
+  ntfy_topic: string;
+  ntfy_token: string | null;
+  consent_at: string | null;
+  fallback_set: number;
+  family_code_hash: string | null;
+  created_at: string;
+}
+
+/** What the API returns for a protected person. */
+export interface Recipient {
+  id: string;
+  name: string;
+  label: string;
+  family_name: string;
+  real_number: string;
+  guardline_number: string;
+  route: 'A' | 'B';
+  carrier: string | null;
+  visibility: 'concerns' | 'all';
+  alert_forwarded: boolean;
+  retention_days: number;
+  ntfy_server: string;
+  ntfy_topic: string;
+  has_ntfy_token: boolean;
+  consent_at: string | null;
+  fallback_set: boolean;
+  has_family_code: boolean;
+  created_at: string;
 }

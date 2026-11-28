@@ -1,102 +1,46 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { sendAlert } from '../src/alerts.js';
-import type { CallRecord } from '../src/types.js';
+import { describe, it, expect, vi } from 'vitest';
+import { buildAlert, sendAlert, type AlertKind } from '../src/alerts.js';
 
-const mockFetch = vi.fn();
-vi.stubGlobal('fetch', mockFetch);
+const r = { label: 'Mom', alert_forwarded: 0 };
+const target = { ntfy_server: 'https://ntfy.sh', ntfy_topic: 'guardline-abc', ntfy_token: null as string | null };
 
-function makeCallRecord(overrides: Partial<CallRecord> = {}): CallRecord {
-  return {
-    id: 'CA-test-123',
-    caller_number: '+15551234567',
-    caller_name: 'Agent Williams',
-    stated_relationship: 'IRS',
-    stated_purpose: 'Back taxes',
-    knew_recipient_name: true,
-    confidence_score: 0.1,
-    risk_reasoning: 'Government impersonation scam — caller claimed to be from IRS with threats of arrest.',
-    outcome: 'blocked',
-    transcript: null,
-    created_at: new Date().toISOString(),
-    ...overrides,
-  };
-}
-
-const baseConfig = { ntfyTopic: 'guardline-test', recipientName: 'Margaret' };
-
-describe('alerts', () => {
-  beforeEach(() => {
-    mockFetch.mockReset();
-    mockFetch.mockResolvedValue({ ok: true, text: async () => '' });
+describe('alert texts', () => {
+  it('caution and voice-message pushes are high priority; stopped and hung-up are low', () => {
+    expect(buildAlert('held', r)!.priority).toBe('high');
+    expect(buildAlert('voicemail', r)!.priority).toBe('high');
+    expect(buildAlert('blocked', r)!.priority).toBe('low');
+    expect(buildAlert('hung_up', r)!.priority).toBe('low');
+    expect(buildAlert('test', r)!.priority).toBe('high');
   });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it('clean calls push only when the family turned that on; saved numbers never push', () => {
+    expect(buildAlert('forwarded', r)).toBeNull();
+    expect(buildAlert('forwarded', { ...r, alert_forwarded: 1 })).not.toBeNull();
+    expect(buildAlert('whitelisted', { ...r, alert_forwarded: 1 })).toBeNull();
   });
-
-  it('sends ntfy notification when a call is blocked', async () => {
-    const record = makeCallRecord({ outcome: 'blocked', confidence_score: 0.1 });
-    await sendAlert(record, baseConfig);
-
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [url, opts] = mockFetch.mock.calls[0];
-    expect(url).toContain('ntfy.sh/guardline-test');
-    expect(opts.headers['Title']).toContain('BLOCKED');
-    expect(opts.headers['Priority']).toBe('urgent');
-    expect(opts.body).toContain('+15551234567');
+  it('use the relation label and nothing personal or alarming', () => {
+    for (const kind of ['held', 'voicemail', 'blocked', 'hung_up', 'test'] as AlertKind[]) {
+      const m = buildAlert(kind, r)!;
+      const text = `${m.title} ${m.body}`;
+      expect(text).not.toMatch(/\+?\d{7,}/);
+      expect(text).not.toMatch(/SCAM|URGENT|!/);
+      expect(m.tags).not.toContain('rotating_light');
+    }
+    expect(buildAlert('held', r)!.body).toContain('to Mom with a caution');
   });
+});
 
-  it('sends ntfy notification when a call is held for review', async () => {
-    const record = makeCallRecord({ outcome: 'held', confidence_score: 0.5 });
-    await sendAlert(record, baseConfig);
-
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [, opts] = mockFetch.mock.calls[0];
-    expect(opts.headers['Title']).toContain('Suspicious');
-    expect(opts.headers['Title']).toContain('Margaret');
-    expect(opts.headers['Priority']).toBe('high');
+describe('sendAlert', () => {
+  it('posts to the topic with the token when set', async () => {
+    const f = vi.fn(async () => new Response('ok'));
+    expect(await sendAlert({ ...target, ntfy_token: 'tk_1' }, buildAlert('held', r)!, 'https://g.test/', f as any)).toBe(true);
+    const [url, init] = f.mock.calls[0] as any;
+    expect(url).toBe('https://ntfy.sh/guardline-abc');
+    expect(init.headers.Authorization).toBe('Bearer tk_1');
+    expect(init.headers.Priority).toBe('high');
+    expect(init.headers.Click).toBe('https://g.test/');
   });
-
-  it('sends a low-priority ntfy notification for cleared (forwarded) calls', async () => {
-    const record = makeCallRecord({ outcome: 'forwarded', confidence_score: 0.95 });
-    await sendAlert(record, baseConfig);
-
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [, opts] = mockFetch.mock.calls[0];
-    expect(opts.headers['Title']).toContain('Cleared');
-    expect(opts.headers['Priority']).toBe('default');
-  });
-
-  it('does NOT send notification for whitelisted calls', async () => {
-    const record = makeCallRecord({ outcome: 'whitelisted', confidence_score: 1.0 });
-    await sendAlert(record, baseConfig);
-    expect(mockFetch).not.toHaveBeenCalled();
-  });
-
-  it('includes risk reasoning in body', async () => {
-    const record = makeCallRecord({ outcome: 'blocked', risk_reasoning: 'Caller impersonated IRS agent.' });
-    await sendAlert(record, baseConfig);
-    const [, opts] = mockFetch.mock.calls[0];
-    expect(opts.body).toContain('Caller impersonated IRS agent.');
-  });
-
-  it('includes confidence score in body', async () => {
-    const record = makeCallRecord({ outcome: 'blocked', confidence_score: 0.15 });
-    await sendAlert(record, baseConfig);
-    const [, opts] = mockFetch.mock.calls[0];
-    expect(opts.body).toContain('15%');
-  });
-
-  it('includes recipient name in title', async () => {
-    const record = makeCallRecord({ outcome: 'held' });
-    await sendAlert(record, baseConfig);
-    const [, opts] = mockFetch.mock.calls[0];
-    expect(opts.headers['Title']).toContain('Margaret');
-  });
-
-  it('does not throw on fetch failure', async () => {
-    mockFetch.mockRejectedValueOnce(new Error('network error'));
-    const record = makeCallRecord({ outcome: 'blocked' });
-    await expect(sendAlert(record, baseConfig)).resolves.not.toThrow();
+  it('never throws and reports failure', async () => {
+    expect(await sendAlert(target, buildAlert('held', r)!, undefined, (async () => { throw new Error('offline'); }) as any)).toBe(false);
+    expect(await sendAlert(target, buildAlert('held', r)!, undefined, (async () => new Response('', { status: 500 })) as any)).toBe(false);
   });
 });

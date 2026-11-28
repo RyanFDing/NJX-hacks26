@@ -2,82 +2,115 @@ import express from 'express';
 import type { Express } from 'express';
 import { createServer, type Server } from 'http';
 import Database from 'better-sqlite3';
-import cors from 'cors';
 import type { Config } from './config.js';
-import { initDb } from './db.js';
-import { handleIncomingCall, handleCallStatus } from './twilio.js';
+import { initDb, migrateLegacyEnv } from './db.js';
+import { createVoiceRouter } from './twilio.js';
 import { setupWebSocketServer } from './ws-handler.js';
 import { createApiRouter } from './api.js';
+import { rateLimit, sameOriginWrites, sessionMiddleware, twilioSignature } from './auth.js';
+import { twilioCallControl, type CallControl } from './call-control.js';
+import { screenCall, type ScreenInput } from './screener.js';
+import { buildAlert, sendAlert, type AlertKind } from './alerts.js';
+import { runRetention } from './retention.js';
+import type { RecipientRow, ScreeningDecision } from './types.js';
 
-export function createApp(db?: Database.Database, config?: Config): Express {
+export interface AppDeps {
+  db: Database.Database;
+  config: Config;
+  control: CallControl;
+  screen: (input: ScreenInput) => Promise<ScreeningDecision>;
+  alert: (kind: AlertKind, recipient: RecipientRow) => void;
+}
+
+export function defaultDeps(db: Database.Database, config: Config): AppDeps {
+  return {
+    db,
+    config,
+    control: twilioCallControl(config),
+    screen: (input) => screenCall(input, { apiKey: config.openaiApiKey, baseURL: config.openaiBaseUrl, model: config.screenerModel }),
+    alert: (kind, recipient) => {
+      const msg = buildAlert(kind, recipient);
+      if (msg) void sendAlert(recipient, msg, `${config.publicBaseUrl}/`);
+    },
+  };
+}
+
+export function createApp(deps?: AppDeps): Express {
   const app = express();
-  app.use(cors());
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
-
-  // Serve static files from public directory
-  app.use(express.static('public'));
+  app.disable('x-powered-by');
+  if (deps?.config.trustProxy) app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');
+    next();
+  });
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
 
-  if (db && config) {
-    app.post('/voice/incoming', (req, res) => handleIncomingCall(req, res, db, config));
-    app.post('/voice/status', (req, res) => handleCallStatus(req, res));
-    app.use('/api', createApiRouter(db, config));
+  if (deps) {
+    const voice = express.Router();
+    voice.use(express.urlencoded({ extended: false, limit: '64kb' }));
+    voice.use(rateLimit({ windowMs: 60_000, max: 300 }));
+    voice.use(twilioSignature(deps.config));
+    voice.use(createVoiceRouter(deps));
+    app.use('/voice', voice);
+
+    const api = express.Router();
+    api.use(express.json({ limit: '32kb' }));
+    api.use(rateLimit({ windowMs: 60_000, max: 240 }));
+    api.use(sameOriginWrites(deps.config));
+    api.use(sessionMiddleware(deps.config));
+    api.use(createApiRouter(deps));
+    api.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      console.error('API error:', err instanceof Error ? err.message : err);
+      res.status(500).json({ error: 'Something went wrong on the server. Please try again.' });
+    });
+    app.use('/api', api);
   }
 
+  app.use(express.static('public', { index: 'index.html' }));
   return app;
 }
 
-export function createServer_(db: Database.Database, config: Config): Server {
-  const app = createApp(db, config);
-  const server = createServer(app);
-  setupWebSocketServer(server, db, config);
+export function createServer_(deps: AppDeps): Server {
+  const server = createServer(createApp(deps));
+  setupWebSocketServer(server, deps);
   return server;
 }
 
 async function main() {
   const { loadConfig } = await import('./config.js');
   const config = loadConfig();
-  const db = new Database('guardline.db');
+  const db = new Database(config.dbPath);
   initDb(db);
-  const server = createServer_(db, config);
+  const imported = migrateLegacyEnv(db, config.legacy);
+  if (imported) console.log('Imported the single-person settings from .env as the first protected person.');
+  const deps = defaultDeps(db, config);
+  const server = createServer_(deps);
 
-  // Graceful shutdown handler
+  const sweep = () => runRetention(db, deps.control).catch(err => console.error('Retention sweep failed:', err));
+  void sweep();
+  const sweepTimer = setInterval(sweep, 60 * 60_000);
+
   const shutdown = () => {
-    console.log('\n🛑 Shutting down gracefully...');
+    console.log('Shutting down...');
+    clearInterval(sweepTimer);
     server.close(() => {
-      console.log('✓ HTTP server closed');
       db.close();
-      console.log('✓ Database closed');
-      console.log('👋 Goodbye!');
       process.exit(0);
     });
-
-    // Force exit after 10 seconds if graceful shutdown fails
-    setTimeout(() => {
-      console.error('⚠️  Forced shutdown after timeout');
-      process.exit(1);
-    }, 10000);
+    setTimeout(() => process.exit(1), 10_000).unref();
   };
-
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 
-  server.listen(config.port, () => {
-    console.log('\n╔════════════════════════════════════════════════════╗');
-    console.log('║            🛡️  GuardLine Active 🛡️               ║');
-    console.log('╚════════════════════════════════════════════════════╝');
-    console.log(`\n📞 Twilio Number:    ${config.twilioPhoneNumber}`);
-    console.log(`🌐 Dashboard:        http://localhost:${config.port}`);
-    console.log(`🔌 API Endpoint:     http://localhost:${config.port}/api`);
-    console.log(`💚 Health Check:     http://localhost:${config.port}/health`);
-    console.log(`\n👤 Protected User:   ${config.recipientName}`);
-    console.log(`📱 User Phone:       ${config.recipientPhoneNumber}`);
-    console.log(`🔔 Alerts topic:     ntfy.sh/${config.ntfyTopic}`);
-    console.log(`\n✅ Server ready! Press Ctrl+C to stop.\n`);
+  server.listen(config.port, '0.0.0.0', () => {
+    console.log(`GuardLine listening on port ${config.port}`);
+    console.log(`Dashboard:     ${config.publicBaseUrl}/`);
+    console.log(`Voice webhook: ${config.publicBaseUrl}/voice/incoming`);
   });
 }
 

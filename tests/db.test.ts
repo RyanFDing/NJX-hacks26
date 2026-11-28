@@ -1,118 +1,121 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { initDb, logCall, getCallHistory, getCallById, addToWhitelist, checkWhitelist } from '../src/db.js';
-import type { CallRecord, WhitelistEntry } from '../src/types.js';
+import { describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
+import {
+  initDb, migrateLegacyEnv, logCall, getCallHistory, getCallById, addContact, findContact, getContacts, getSecurityContext,
+  addSecurityFact, deleteRecipientData, sweepRetention, getSummary, setVoicemail, listRecipients, updateRecipient, getRecipient,
+} from '../src/db.js';
+import { makeDb, addMargaret } from './helpers.js';
+import type { CallRecord } from '../src/types.js';
+
+function call(over: Partial<CallRecord> = {}): CallRecord {
+  return {
+    id: `CA${Math.random().toString(16).slice(2)}`, caller_number: '+15559990000', caller_name: null, stated_relationship: null,
+    stated_purpose: null, knew_recipient_name: null, confidence_score: 0.9, risk_reasoning: 'r', outcome: 'forwarded',
+    transcript: null, created_at: new Date().toISOString(), ...over,
+  };
+}
 
 describe('database', () => {
-  let db: Database.Database;
+  it('keeps each person\'s calls, contacts and facts apart', () => {
+    const db = makeDb();
+    const a = addMargaret(db);
+    const b = addMargaret(db, { name: 'Walter', guardline_number: '+15550003333' });
+    logCall(db, call({ id: 'CA1', recipient_id: a.id }));
+    logCall(db, call({ id: 'CA2', recipient_id: b.id }));
+    addContact(db, a.id, { id: 'c1', phone_number: '+15550004444', name: 'Pharmacy', relationship: null, kind: 'trusted' });
+    expect(getCallHistory(db, a.id).map(c => c.id)).toEqual(['CA1']);
+    expect(getCallById(db, b.id, 'CA1')).toBeNull();
+    expect(findContact(db, a.id, '(555) 000-4444')).not.toBeNull();
+    expect(findContact(db, b.id, '+15550004444')).toBeNull();
+  });
 
-  beforeEach(() => {
-    db = new Database(':memory:');
+  it('round-trips red flags and the caller_spoke flag', () => {
+    const db = makeDb();
+    const a = addMargaret(db);
+    logCall(db, call({ id: 'CA1', recipient_id: a.id, red_flags: ['gift cards'], caller_spoke: true }));
+    const c = getCallById(db, a.id, 'CA1')!;
+    expect(c.red_flags).toEqual(['gift cards']);
+    expect(c.caller_spoke).toBe(true);
+  });
+
+  it('the same number can be saved for two people', () => {
+    const db = makeDb();
+    const a = addMargaret(db);
+    const b = addMargaret(db, { guardline_number: '+15550003333' });
+    const c = { id: 'x', phone_number: '+15550004444', name: 'Pharmacy', relationship: null, kind: 'trusted' as const };
+    expect(addContact(db, a.id, c)).toBe(true);
+    expect(addContact(db, b.id, { ...c, id: 'y' })).toBe(true);
+    expect(addContact(db, a.id, { ...c, id: 'z' })).toBe(false);
+  });
+
+  it('migrates a hackathon database and .env into one protected person', () => {
+    const db = new Database(':memory:');
+    db.exec(`
+      CREATE TABLE calls (id TEXT PRIMARY KEY, caller_number TEXT NOT NULL, caller_name TEXT, stated_relationship TEXT, stated_purpose TEXT,
+        knew_recipient_name BOOLEAN, confidence_score REAL, risk_reasoning TEXT, outcome TEXT NOT NULL, transcript TEXT, created_at TEXT DEFAULT (datetime('now')));
+      CREATE TABLE whitelist (id TEXT PRIMARY KEY, phone_number TEXT UNIQUE NOT NULL, name TEXT NOT NULL, relationship TEXT);
+      CREATE TABLE security_context (id TEXT PRIMARY KEY, fact TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now')));
+      INSERT INTO calls (id, caller_number, outcome) VALUES ('CAold', '+15559990000', 'blocked');
+      INSERT INTO whitelist (id, phone_number, name) VALUES ('w1', '+15550005555', 'Son');
+      INSERT INTO security_context (id, fact) VALUES ('f1', 'Her first dog was called Biscuit.');
+    `);
     initDb(db);
+    const id = migrateLegacyEnv(db, {
+      twilioPhoneNumber: '+15550002222', recipientPhoneNumber: '555-000-1111', recipientName: 'Margaret', ntfyTopic: 'old-topic',
+      whitelistNumbers: ['+15550006666'],
+    })!;
+    expect(id).toBeTruthy();
+    const r = getRecipient(db, id)!;
+    expect(r.real_number).toBe('+15550001111');
+    expect(r.ntfy_topic).toBe('old-topic');
+    expect(getCallHistory(db, id).map(c => c.id)).toEqual(['CAold']);
+    expect(getContacts(db, id).map(c => c.phone_number).sort()).toEqual(['+15550005555', '+15550006666']);
+    expect(getSecurityContext(db, id)).toHaveLength(1);
+    // Runs once only.
+    expect(migrateLegacyEnv(db, { twilioPhoneNumber: '+15550007777', recipientPhoneNumber: '+15550008888', whitelistNumbers: [] })).toBeNull();
+    expect(listRecipients(db)).toHaveLength(1);
+    // initDb is safe to run again.
+    initDb(db);
+    expect(getContacts(db, id)).toHaveLength(2);
   });
 
-  const makeCall = (overrides: Partial<CallRecord> = {}): CallRecord => ({
-    id: 'call-001',
-    caller_number: '+15551234567',
-    caller_name: 'John Doe',
-    stated_relationship: 'friend',
-    stated_purpose: 'catching up',
-    knew_recipient_name: true,
-    confidence_score: 0.9,
-    risk_reasoning: 'Known contact, reasonable purpose',
-    outcome: 'forwarded',
-    transcript: JSON.stringify([{ role: 'caller', text: 'Hi', timestamp: '2024-01-01T00:00:00Z' }]),
-    created_at: '2024-01-01T12:00:00',
-    ...overrides,
+  it('gives a new person a long random ntfy topic', () => {
+    const db = makeDb();
+    const a = addMargaret(db);
+    const b = addMargaret(db, { guardline_number: '+15550003333' });
+    expect(a.ntfy_topic).toMatch(/^guardline-[a-z0-9x]{16,}$/);
+    expect(a.ntfy_topic).not.toBe(b.ntfy_topic);
   });
 
-  describe('initDb', () => {
-    it('creates calls and whitelist tables', () => {
-      const tables = db.prepare(
-        "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
-      ).all() as { name: string }[];
-      const names = tables.map(t => t.name);
-      expect(names).toContain('calls');
-      expect(names).toContain('whitelist');
-    });
+  it('delete-data removes calls, contacts and facts and returns voicemail SIDs', () => {
+    const db = makeDb();
+    const a = addMargaret(db);
+    logCall(db, call({ id: 'CA1', recipient_id: a.id }));
+    setVoicemail(db, 'CA1', 'RE1', 12);
+    addContact(db, a.id, { id: 'c1', phone_number: '+15550004444', name: 'P', relationship: null, kind: 'trusted' });
+    addSecurityFact(db, a.id, { id: 'f1', fact: 'x', created_at: new Date().toISOString() });
+    expect(deleteRecipientData(db, a.id)).toEqual({ calls: 1, contacts: 1, facts: 1, recordingSids: ['RE1'] });
+    expect(getCallHistory(db, a.id)).toEqual([]);
   });
 
-  describe('logCall / getCallById', () => {
-    it('logs a call and retrieves it by ID', () => {
-      const call = makeCall();
-      logCall(db, call);
-      const retrieved = getCallById(db, 'call-001');
-      expect(retrieved).not.toBeNull();
-      expect(retrieved!.id).toBe('call-001');
-      expect(retrieved!.caller_number).toBe('+15551234567');
-      expect(retrieved!.caller_name).toBe('John Doe');
-      expect(retrieved!.outcome).toBe('forwarded');
-      expect(retrieved!.confidence_score).toBe(0.9);
-    });
-
-    it('returns null for unknown call ID', () => {
-      const result = getCallById(db, 'nonexistent');
-      expect(result).toBeNull();
-    });
+  it('retention deletes only calls older than each person\'s setting', () => {
+    const db = makeDb();
+    const a = addMargaret(db);
+    updateRecipient(db, a.id, { retention_days: 7 });
+    const now = Date.now();
+    logCall(db, call({ id: 'old', recipient_id: a.id, created_at: new Date(now - 8 * 86400e3).toISOString() }));
+    logCall(db, call({ id: 'new', recipient_id: a.id, created_at: new Date(now - 6 * 86400e3).toISOString() }));
+    setVoicemail(db, 'old', 'REold', 5);
+    expect(sweepRetention(db, now)).toEqual({ deleted: 1, recordingSids: ['REold'] });
+    expect(getCallHistory(db, a.id).map(c => c.id)).toEqual(['new']);
   });
 
-  describe('getCallHistory', () => {
-    it('returns calls in reverse chronological order', () => {
-      logCall(db, makeCall({ id: 'call-001', created_at: '2024-01-01T10:00:00' }));
-      logCall(db, makeCall({ id: 'call-002', created_at: '2024-01-01T11:00:00' }));
-      logCall(db, makeCall({ id: 'call-003', created_at: '2024-01-01T12:00:00' }));
-
-      const history = getCallHistory(db);
-      expect(history).toHaveLength(3);
-      expect(history[0].id).toBe('call-003');
-      expect(history[1].id).toBe('call-002');
-      expect(history[2].id).toBe('call-001');
-    });
-
-    it('respects the limit parameter', () => {
-      logCall(db, makeCall({ id: 'call-001', created_at: '2024-01-01T10:00:00' }));
-      logCall(db, makeCall({ id: 'call-002', created_at: '2024-01-01T11:00:00' }));
-      logCall(db, makeCall({ id: 'call-003', created_at: '2024-01-01T12:00:00' }));
-
-      const history = getCallHistory(db, 2);
-      expect(history).toHaveLength(2);
-      expect(history[0].id).toBe('call-003');
-    });
-
-    it('returns empty array when no calls exist', () => {
-      const history = getCallHistory(db);
-      expect(history).toEqual([]);
-    });
-  });
-
-  describe('whitelist', () => {
-    const makeEntry = (overrides: Partial<WhitelistEntry> = {}): WhitelistEntry => ({
-      id: 'wl-001',
-      phone_number: '+15559999999',
-      name: 'Jane Smith',
-      relationship: 'daughter',
-      ...overrides,
-    });
-
-    it('adds a whitelist entry and checks it', () => {
-      addToWhitelist(db, makeEntry());
-      const found = checkWhitelist(db, '+15559999999');
-      expect(found).not.toBeNull();
-      expect(found!.name).toBe('Jane Smith');
-      expect(found!.relationship).toBe('daughter');
-    });
-
-    it('returns null for unknown numbers', () => {
-      const found = checkWhitelist(db, '+15550000000');
-      expect(found).toBeNull();
-    });
-
-    it('handles duplicate phone numbers gracefully', () => {
-      addToWhitelist(db, makeEntry());
-      // Second insert with same number should update or be ignored
-      expect(() => {
-        addToWhitelist(db, makeEntry({ id: 'wl-002', name: 'Updated Name' }));
-      }).not.toThrow();
-    });
+  it('summarises the week', () => {
+    const db = makeDb();
+    const a = addMargaret(db);
+    for (const outcome of ['blocked', 'blocked', 'held', 'forwarded', 'hung_up', 'whitelisted'] as const) logCall(db, call({ recipient_id: a.id, outcome }));
+    const s = getSummary(db, a.id);
+    expect(s.week).toMatchObject({ checked: 5, stopped: 2, caution: 1, put_through: 1, hung_up: 1 });
+    expect(s.last_call_at).toBeTruthy();
   });
 });

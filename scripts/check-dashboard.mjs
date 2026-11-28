@@ -1,0 +1,267 @@
+// Headless check of the family dashboard (public/) at phone width, against fixture API answers
+// that follow docs/API.md. Walks login, people, person home, call detail, saved numbers, facts,
+// settings, every setup step and the fridge card. Fails on any console error, any uncaught
+// error or any horizontal overflow. Needs Playwright with Chromium (pre-installed in cloud
+// sessions). Not part of `npm test`.   Run: node scripts/check-dashboard.mjs [screenshot-dir]
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname, join, normalize, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const SHOTS = process.argv[2] || '';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+
+const server = createServer(async (req, res) => {
+  let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+  if (path.endsWith('/')) path += 'index.html';
+  try { res.writeHead(200, { 'Content-Type': TYPES[extname(path)] || 'application/octet-stream' }); res.end(await readFile(join(ROOT, path))); }
+  catch { res.writeHead(404); res.end('not found'); }
+});
+await new Promise((r) => server.listen(0, r));
+const base = `http://localhost:${server.address().port}/`;
+
+// ---------- fixtures (fictional people, 555 numbers) ----------
+const iso = (minAgo) => new Date(Date.now() - minAgo * 60000).toISOString();
+const rec = (o) => ({ id: 'r1', name: 'Margaret', label: 'Mom', family_name: 'Dana', real_number: '+15555550101', guardline_number: '+15555550142', route: 'A', carrier: 'verizon',
+  visibility: 'concerns', alert_forwarded: false, retention_days: 30, ntfy_server: 'https://ntfy.sh', ntfy_topic: 'gl-k3x9q2m7', has_ntfy_token: false,
+  consent_at: null, fallback_set: false, has_family_code: false, created_at: iso(9000), ...o });
+const call = (id, outcome, min, o = {}) => ({ id, recipient_id: 'r1', caller_number: '+15555550' + (200 + Number(id.slice(1))), caller_name: null, stated_purpose: null, outcome,
+  decision_source: 'screener', sure: true, risk_reasoning: null, red_flags: [], questions_asked: 2, screening_ms: 21000, transcript: null, has_voicemail: false, voicemail_seconds: null, created_at: iso(min), ...o });
+const transcript = [
+  { role: 'receptionist', text: 'Who are you calling for?', timestamp: iso(60) }, { role: 'caller', text: 'My name is Sam. I am Margaret\'s grandson and I need bail money <b>now</b>.', timestamp: iso(60) },
+  { role: 'receptionist', text: 'What is it about, in a few words?', timestamp: iso(60) }, { role: 'caller', text: 'Please do not tell anyone. Buy gift cards.', timestamp: iso(59) }];
+const S = {
+  people: [rec({}), rec({ id: 'r2', name: 'Walter', label: 'Dad', consent_at: iso(500), fallback_set: true, guardline_number: '+15555550143', has_family_code: true })],
+  calls: [
+    call('c1', 'blocked', 60, { caller_name: 'Sam <img src=x onerror=alert(1)>', stated_purpose: 'bail money', risk_reasoning: 'Asked for gift cards and secrecy.', red_flags: ['gift cards', 'secrecy'], transcript, has_voicemail: true, voicemail_seconds: 12 }),
+    call('c2', 'held', 300, { sure: false, risk_reasoning: 'Could not tell who the caller was.', red_flags: ['urgency'], decision_source: 'timeout' }),
+    call('c3', 'forwarded', 900, { caller_name: 'Pat from the clinic', stated_purpose: 'appointment' }),
+    call('c4', 'whitelisted', 1200, { decision_source: 'trusted', sure: null }),
+    call('c5', 'hung_up', 1500, { sure: null, decision_source: 'caller' }),
+    call('c6', 'blocked', 2000, { has_voicemail: true, voicemail_seconds: 8 }),
+    call('c7', 'held', 3000, { decision_source: 'emergency_claim', sure: false }),
+    call('c8', 'forwarded', 4000, { sure: true }),
+  ],
+  contacts: [{ id: 'k1', phone_number: '+15555550311', name: 'Corner Pharmacy', kind: 'trusted', relationship: 'pharmacy' }, { id: 'k2', phone_number: '+15555550312', name: 'St. Mary Hospital', kind: 'emergency', relationship: null }],
+  facts: [{ id: 'f1', fact: 'Her first dog was called Biscuit', created_at: iso(900) }],
+  twilio: 'trial', statusCalls: 0, testPolls: 0, testStart: null, empty: false, expectHttp: false,
+};
+// minimal valid 0.2 s silent WAV
+const wav = (() => { const n = 1600, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
+const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+async function api(route) {
+  const req = route.request(); const u = new URL(req.url()); const p = u.pathname.replace(/^\/api/, ''); const m = req.method();
+  const body = req.postData() ? JSON.parse(req.postData()) : {};
+  const hasCookie = S.loggedIn;
+  if (p === '/login') { if (body.secret === 'toomany') return json(route, 429, { error: 'Too many tries.' }); if (body.secret !== 'family-pass' && body.secret !== 'admin-pass') return json(route, 401, { error: 'Wrong.' }); S.loggedIn = true; S.role = body.secret === 'admin-pass' ? 'admin' : 'family'; return json(route, 200, S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' }); }
+  if (p === '/logout') { S.loggedIn = false; return json(route, 200, { ok: true }); }
+  if (!hasCookie) return json(route, 401, { error: 'Sign in first.' });
+  if (p === '/me') return json(route, 200, S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' });
+  if (p === '/forwarding-codes') return json(route, 200, { verizon: { on: '*71 + the GuardLine number', off: '*73', source: 'https://www.verizon.com/support/call-forwarding-faqs/', verified: false }, att: { on: '*004*GuardLine number#', off: '##004#', source: 'https://www.att.com/support/article/wireless/KM1008820/', verified: false }, tmobile: { on: '**004*GuardLine number#', off: '##004#', source: 'https://www.t-mobile.com/support/plans-features/call-forwarding', verified: false } });
+  if (p === '/recipients' && m === 'GET') return json(route, 200, S.empty ? [] : S.people);
+  if (p === '/recipients' && m === 'POST') { const r = rec({ ...body, id: 'r3', carrier: body.carrier || null, consent_at: null, fallback_set: false, route: body.route || 'A' }); S.people.push(r); return json(route, 201, r); }
+  const mm = /^\/recipients\/([^/]+)(?:\/(.*))?$/.exec(p);
+  if (!mm) return json(route, 404, { error: 'Not found.' });
+  const [, rid, rest] = mm;
+  const r = S.people.find((x) => x.id === rid);
+  if (!r) return json(route, 404, { error: 'Not found.' });
+  if (!rest) { if (m === 'PATCH') { for (const [k, v] of Object.entries(body)) { if (k === 'ntfy_token') r.has_ntfy_token = !!v; else r[k] = v; } return json(route, 200, r); } if (m === 'DELETE') { S.people = S.people.filter((x) => x !== r); return json(route, 200, { ok: true }); } return json(route, 200, r); }
+  if (rest === 'summary') return json(route, 200, rid === 'r2' ? { week: { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 }, last_call_at: null } : { week: { checked: 8, stopped: 2, caution: 2, put_through: 2, hung_up: 1, messages: 2 }, last_call_at: iso(60) });
+  if (rest === 'calls' && m === 'GET') {
+    if (u.searchParams.get('since')) { S.testPolls++; return json(route, 200, S.testPolls >= 2 ? [call('c9', 'held', 0, { caller_number: '+15555550999' })] : []); }
+    return json(route, 200, rid === 'r1' ? S.calls : []);
+  }
+  let cm = /^calls\/([^/]+)(\/voicemail|\/trust)?$/.exec(rest);
+  if (cm) {
+    if (cm[2] === '/voicemail') return route.fulfill({ status: 200, contentType: 'audio/wav', body: wav });
+    if (cm[2] === '/trust') return json(route, 201, { id: 'k9', phone_number: '+15555550200', name: 'x', kind: 'trusted', relationship: null });
+    const c = S.calls.find((x) => x.id === cm[1]); return c ? json(route, 200, c) : json(route, 404, { error: 'No such call.' });
+  }
+  if (rest === 'contacts') {
+    if (m === 'POST') { if (S.contacts.some((c) => c.phone_number === '+1' + body.phone_number.replace(/\D/g, '').slice(-10))) return json(route, 409, { error: 'dup' }); const c = { id: 'k' + (S.contacts.length + 5), phone_number: '+1' + body.phone_number.replace(/\D/g, '').slice(-10), name: body.name, kind: body.kind || 'trusted', relationship: body.relationship || null }; S.contacts.push(c); return json(route, 201, c); }
+    return json(route, 200, S.contacts);
+  }
+  if ((cm = /^contacts\/([^/]+)$/.exec(rest))) { S.contacts = S.contacts.filter((c) => c.id !== cm[1]); return json(route, 200, { ok: true }); }
+  if (rest === 'facts') { if (m === 'POST') { const f = { id: 'f' + (S.facts.length + 5), fact: body.fact, created_at: iso(0) }; S.facts.push(f); return json(route, 201, f); } return json(route, 200, S.facts); }
+  if ((cm = /^facts\/([^/]+)$/.exec(rest))) { S.facts = S.facts.filter((f) => f.id !== cm[1]); return json(route, 200, { ok: true }); }
+  if (rest === 'alerts/test') return json(route, 200, { ok: true });
+  if (rest === 'delete-data') return json(route, 200, { deleted: { calls: 8, contacts: 2, facts: 1, recordings: 2 } });
+  if (rest === 'family-code') return json(route, 200, { code: 'FAM-7KQ2-9XTR' });
+  if (rest === 'setup/status' || rest === 'setup/connect-number') {
+    S.statusCalls++;
+    const ok = S.statusCalls >= 2; if (ok) r.fallback_set = true;
+    return json(route, 200, { twilio_account: ok ? 'full' : S.twilio, number_found: true, voice_url_ok: true, fallback_set: ok, fallback_twiml: '<Response><Dial>' + r.real_number + '</Dial></Response>', voice_url: 'https://guardline.example/voice/incoming', contacts: S.contacts.length, consent_at: r.consent_at, last_call_at: null });
+  }
+  return json(route, 404, { error: 'Not found.' });
+}
+
+// ---------- run ----------
+const errors = []; const failures = []; let shotN = 0;
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+const page = await ctx.newPage();
+page.on('console', (m) => { if (m.type() === 'error' && !(S.expectHttp && /Failed to load resource/.test(m.text()))) errors.push(m.text()); });
+page.on('pageerror', (e) => errors.push('pageerror: ' + e));
+page.on('dialog', (d) => { errors.push('unexpected browser dialog: ' + d.message()); d.dismiss(); });
+await page.route('**/api/**', api);
+if (SHOTS) await mkdir(SHOTS, { recursive: true });
+
+const ok = (cond, msg) => { if (!cond) { failures.push(msg); console.log('FAIL', msg); } };
+async function look(name, { shot = false } = {}) {
+  await page.waitForTimeout(150);
+  const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, text: document.body.innerText, h1: document.querySelectorAll('h1').length, bad: [...document.querySelectorAll('input:not([type=radio]):not([type=checkbox]),select,textarea')].filter((e) => !e.labels.length && !e.getAttribute('aria-label')).map((e) => e.id || e.name) }));
+  ok(o.sw <= o.iw, `${name}: horizontal overflow (${o.sw} > ${o.iw})`);
+  ok(o.h1 === 1, `${name}: expected one h1, found ${o.h1}`);
+  ok(o.bad.length === 0, `${name}: inputs without labels: ${o.bad}`);
+  ok(!/\b(confidence|score)\b/i.test(o.text) && !/\b0\.\d\d?\b/.test(o.text), `${name}: shows a score`);
+  ok(!/Error:|at \w+ \(|undefined|\[object/.test(o.text), `${name}: leaked technical text`);
+  console.log('ok  ', name);
+  if (shot && SHOTS) await page.screenshot({ path: join(SHOTS, `${String(++shotN).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png`), fullPage: true });
+  return o.text;
+}
+const go = async (hash) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(200); };
+const alertText = () => page.locator('#alert').innerText();
+
+// 1 login
+S.expectHttp = true; // the first /api/me answers 401: that is how the page learns to show login
+await page.goto(base);
+await page.waitForSelector('#secret');
+await look('login', { shot: true });
+S.expectHttp = true;
+await page.fill('#secret', 'wrong'); await page.click('button:has-text("Sign in")');
+await page.waitForFunction(() => document.querySelector('#alert').textContent.length > 0);
+ok(/not right/.test(await alertText()), 'login 401 message');
+await page.fill('#secret', 'toomany'); await page.click('button:has-text("Sign in")');
+await page.waitForFunction(() => /Too many tries\. Wait 15 minutes\./.test(document.querySelector('#alert').textContent));
+S.expectHttp = false;
+// 2 people (empty then full)
+S.empty = true;
+await page.fill('#secret', 'admin-pass'); await page.click('button:has-text("Sign in")');
+await page.waitForSelector('text=No one protected yet. Add the person you want to protect.');
+await look('people-empty');
+S.empty = false; await page.reload(); await page.waitForSelector('text=Margaret');
+let t = await look('people', { shot: true });
+ok(/Walter/.test(t) && /Not confirmed by her yet/.test(t), 'people list content');
+// 3 person home
+await page.click('a:has-text("See calls") >> nth=0');
+await page.waitForSelector('text=This week: 8 checked, 2 stopped, 2 put through with a caution, 2 put through, 1 hung up.');
+t = await look('home', { shot: true });
+for (const s of ['Stopped', 'Put through with a caution', 'Put through', 'Saved number', 'Hung up before a decision', 'GuardLine was sure', 'GuardLine was not sure', 'Not confirmed by her yet', 'finish setup step 4', 'Callers who hung up', 'Voice messages', 'Always let this number through'])
+  ok(t.includes(s), `home shows "${s}"`);
+ok(await page.evaluate(() => !document.querySelector('img[src="x"]')), 'API text is escaped (no injected img)');
+ok(t.includes('Sam <img src=x'), 'hostile caller name shown as plain text');
+await page.click('button:has-text("Play voice message") >> nth=0');
+await page.waitForSelector('audio[controls]');
+ok((await page.locator('audio').first().getAttribute('src')).endsWith('/calls/c1/voicemail'), 'voicemail src');
+await page.click('button:has-text("Always let this number through") >> nth=0');
+await page.waitForSelector('text=Saved. This number will now ring straight through.');
+await go('#/p/r2'); await page.waitForSelector('text=No calls from unknown numbers this week.'); await look('home-quiet');
+// 4 call detail
+await go('#/p/r1'); await page.waitForSelector('text=All calls');
+await page.click('a.item:has-text("Pat from the clinic")'); await page.waitForSelector('text=Warning signs');
+t = await look('call-detail-clinic');
+await go('#/p/r1/calls/c1'); await page.waitForSelector('text=Asked for gift cards and secrecy.');
+t = await look('call-detail', { shot: true });
+ok(/Caller/.test(t) && /GuardLine/.test(t) && /gift cards/.test(t) && /Voice message/.test(t), 'call detail content');
+// 5 contacts
+await go('#/p/r1/contacts'); await page.waitForSelector('text=Always ring through');
+await look('contacts', { shot: true });
+await page.fill('#c-name', 'Dr. Lee Office'); await page.fill('#c-num', '(555) 555-0330'); await page.fill('#c-rel', 'doctor'); await page.click('button:has-text("Save this number")');
+await page.waitForSelector('text=Dr. Lee Office');
+await page.fill('#c-name', 'Dup'); await page.fill('#c-num', '5555550330'); S.expectHttp = true; await page.click('button:has-text("Save this number")'); await page.waitForSelector('text=That number is already saved.'); S.expectHttp = false;
+await page.click('button[aria-label="Remove Dr. Lee Office"]'); await page.waitForSelector('dialog[open]'); await look('contacts-confirm');
+await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' }); ok((await page.locator('text=Dr. Lee Office').count()) > 0, 'Escape cancels remove');
+await page.click('button[aria-label="Remove Dr. Lee Office"]'); await page.click('dialog button:has-text("Remove")'); await page.waitForSelector('text=Dr. Lee Office', { state: 'detached' });
+// facts
+await go('#/p/r1/facts'); await page.waitForSelector('text=Biscuit'); await look('facts');
+await page.fill('#fact', 'Her wedding song was Moon River'); await page.click('button:has-text("Save this fact")'); await page.waitForSelector('text=Moon River');
+// 6 settings
+await go('#/p/r1/settings'); await page.waitForSelector('text=Send a test alert');
+t = await look('settings', { shot: true });
+ok(t.includes('https://ntfy.sh/gl-k3x9q2m7') && t.includes('ntfy://ntfy.sh/gl-k3x9q2m7'), 'ntfy links');
+await page.check('input[value=all]'); await page.selectOption('#retention', '90'); await page.click('button:has-text("Save settings")'); await page.waitForSelector('text=Saved.');
+ok(S.people[0].visibility === 'all' && S.people[0].retention_days === 90, 'settings patched');
+await page.click('button:has-text("Send a test alert")'); await page.waitForSelector('text=Test alert sent');
+await page.click('button:has-text("Delete all of her call history")'); await page.waitForSelector('dialog[open]'); await look('settings-delete-dialog', { shot: true });
+await page.click('dialog button:has-text("Delete everything")'); await page.waitForSelector('text=Deleted 8 calls, 2 voice messages, 2 saved numbers and 1 fact.');
+await page.fill('#ntfy-token', 'tk_secret'); await page.click('button:has-text("Save token")');
+await page.click('button:has-text("Make a family code")'); await page.waitForSelector('#family-code'); ok((await page.locator('#family-code').innerText()) === 'FAM-7KQ2-9XTR', 'family code shown');
+await page.click('button:has-text("Copy code")');
+await page.click('button:has-text("Remove this person")'); await page.waitForSelector('dialog[open]');
+ok(await page.locator('dialog button:has-text("Remove for good")').isDisabled(), 'remove needs the name typed');
+await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
+// 7 setup wizard
+await go('#/people'); await page.click('a:has-text("Add another person")'); await page.waitForSelector('text=Step 1 of 9');
+t = await look('step1', { shot: true });
+for (const s of ['$19 a month', 'estimate', 'prices have not yet been checked']) ok(t.toLowerCase().includes(s.toLowerCase()), `step1 has ${s}`);
+for (const u of ['https://www.twilio.com/en-us/voice/pricing/us', 'https://openai.com/api/pricing/', 'https://fly.io/docs/about/pricing/']) ok((await page.locator(`a[href="${u}"]`).count()) === 1, `step1 link ${u}`);
+await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 2 of 9'); await look('step2');
+await page.check('input[value=all]'); await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 3 of 9');
+await page.click('button:has-text("Next")'); ok(/Please fill in/.test(await alertText()), 'step3 validates');
+await page.fill('#w-name', 'June'); await page.fill('#w-label', 'Grandma'); await page.fill('#w-real', '555 555 0177'); await page.fill('#w-fam', 'Alex'); await look('step3');
+await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 4 of 9');
+ok(await page.locator('button:has-text("Next")').isDisabled(), 'step4 Next waits for a connected number');
+await page.fill('#w-gl', '555 555 0188'); await page.click('button:has-text("Connect this number")');
+await page.waitForSelector("text=Upgrade your Twilio account first:");
+t = await look('step4-trial', { shot: true });
+ok(/callers would hear Twilio's trial message and GuardLine could not ring her\./.test(t) && /TwiML Bin named GuardLine fallback/.test(t) && /Primary handler fails/.test(t) && /<Response><Dial>/.test(t), 'step4 trial + fallback');
+ok(S.people.at(-1).visibility === 'all' && S.people.at(-1).id === 'r3', 'recipient created with her visibility choice');
+await page.click('button:has-text("Check again")'); await page.waitForSelector('text=The fallback is set.');
+await look('step4-ok');
+await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 5 of 9');
+await page.click('button:has-text("Next")'); ok(/Choose her carrier/.test(await alertText()), 'step5 needs carrier');
+await page.selectOption('#carrier', 'verizon'); await page.waitForSelector("text=Check this code on your carrier's page before relying on it.");
+t = await look('step5', { shot: true });
+ok(/\*73/.test(t) && /Screen Unknown Callers/.test(t) && /GuardLine call/.test(t) && (await page.locator('a[href^="https://www.verizon.com"]').count()) === 1, 'step5 content');
+await page.check('input[value=B]'); await page.waitForSelector('text=Only people who call the new number are screened.'); await look('step5-B');
+await page.check('input[value=A]'); await page.selectOption('#carrier', 'verizon'); S.contacts = [];
+await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 6 of 9');
+ok(await page.locator('button:has-text("Next")').isDisabled(), 'step6 Next disabled with no numbers');
+await page.reload(); await page.waitForSelector('text=Step 6 of 9');
+ok(await page.locator('button:has-text("Next")').isDisabled(), 'step6 Next disabled after reload');
+await look('step6-empty', { shot: true });
+await page.click('button:has-text("Skip for now")'); await page.waitForSelector('dialog[open]'); await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
+await page.fill('#c-name', 'Corner Pharmacy'); await page.fill('#c-num', '555 555 0311'); await page.click('button:has-text("Save this number")'); await page.waitForSelector('text=Corner Pharmacy');
+await look('step6');
+await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 7 of 9');
+t = await look('step7');
+ok((await page.locator('a[href="https://ntfy.sh/gl-k3x9q2m7"]').count()) >= 1 && /App Store/.test(t) && /Google Play/.test(t), 'step7 content');
+await page.click('button:has-text("Send a test alert")'); await page.waitForSelector('text=Test alert sent.');
+await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 8 of 9');
+await look('step8-waiting', { shot: true });
+await page.waitForSelector('text=The test call arrived.', { timeout: 12000 });
+await page.check('input[name=ring][value=no]'); await page.check('input[name=one][value=no]');
+await page.waitForSelector('text=If her phone did not ring'); await look('step8-no', { shot: true });
+ok(await page.locator('button:has-text("Finish setup")').isDisabled(), 'finish disabled on No');
+await page.check('input[name=ring][value=yes]'); await page.check('input[name=one][value=yes]');
+await page.click('button:has-text("Finish setup")'); await page.waitForSelector('text=Step 9 of 9');
+t = await look('step9', { shot: true });
+ok(/Print a card for her/.test(t) && /How to pause GuardLine/.test(t), 'step9 content');
+await go('#/p/r3/card'); await page.waitForSelector('.fridge');
+t = await look('card', { shot: true });
+ok(/Calls from numbers you have not saved are answered by an assistant first\. If you are ever unsure about a call, hang up and call Alex at/.test(t) && /\*73/.test(t), 'fridge card text');
+// family session lands on its one person
+S.expectHttp = true;
+await page.evaluate(() => { document.querySelector('.linkbtn').click(); });
+await page.waitForSelector('#secret'); S.expectHttp = false;
+await page.fill('#secret', 'family-pass'); await page.click('button:has-text("Sign in")');
+await page.waitForSelector('text=No calls from unknown numbers this week.');
+ok(!(await page.locator('nav >> text=People').count()), 'family has no People link'); ok(page.url().includes('#/p/r2'), 'family goes straight to its person');
+await look('family-home');
+// dark theme screenshot
+if (SHOTS) { await page.emulateMedia({ colorScheme: 'dark' }); await go('#/p/r1'); await page.waitForSelector('text=All calls'); await look('home-dark', { shot: true }); }
+// keyboard: tab reaches a call link with visible focus
+await go('#/p/r1'); await page.waitForSelector('text=All calls');
+const reach = await page.evaluate(async () => { const seen = new Set(); for (let i = 0; i < 80; i++) { await 0; const el = document.activeElement; if (el && el.tagName === 'A' && /calls\//.test(el.getAttribute('href') || '')) seen.add(el.getAttribute('href')); } return seen.size; });
+for (let i = 0; i < 40; i++) await page.keyboard.press('Tab');
+ok(await page.evaluate(() => document.activeElement && document.activeElement !== document.body), 'keyboard focus moves');
+await browser.close(); server.close();
+if (errors.length) { console.log('\nConsole/page errors:'); [...new Set(errors)].forEach((e) => console.log(' -', e)); }
+if (errors.length || failures.length) { console.log(`\nFAILED: ${failures.length} check(s), ${errors.length} error(s)`); process.exit(1); }
+console.log('\nAll dashboard checks passed.');

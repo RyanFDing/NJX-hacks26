@@ -1,7 +1,49 @@
 import Database from 'better-sqlite3';
-import type { CallRecord, WhitelistEntry } from './types.js';
+import crypto from 'crypto';
+import type { CallRecord, Contact, Recipient, RecipientRow, SecurityFact } from './types.js';
+import type { Config } from './config.js';
+import { normalizeNumber } from './phone.js';
 
-export function initDb(db: Database.Database): void {
+type DB = Database.Database;
+
+// ── Schema and migrations ────────────────────────────────────────────────────
+
+function columns(db: DB, table: string): string[] {
+  return (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(c => c.name);
+}
+
+function addColumn(db: DB, table: string, def: string): void {
+  const name = def.split(/\s+/)[0];
+  if (!columns(db, table).includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${def}`);
+}
+
+export function initDb(db: DB): void {
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS recipients (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      label TEXT NOT NULL DEFAULT 'Mom',
+      family_name TEXT NOT NULL DEFAULT '',
+      real_number TEXT NOT NULL,
+      guardline_number TEXT NOT NULL UNIQUE,
+      route TEXT NOT NULL DEFAULT 'A',
+      carrier TEXT,
+      visibility TEXT NOT NULL DEFAULT 'concerns',
+      alert_forwarded INTEGER NOT NULL DEFAULT 0,
+      retention_days INTEGER NOT NULL DEFAULT 30,
+      ntfy_server TEXT NOT NULL DEFAULT 'https://ntfy.sh',
+      ntfy_topic TEXT NOT NULL,
+      ntfy_token TEXT,
+      consent_at TEXT,
+      fallback_set INTEGER NOT NULL DEFAULT 0,
+      family_code_hash TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    )
+  `);
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS calls (
       id TEXT PRIMARY KEY,
@@ -17,15 +59,49 @@ export function initDb(db: Database.Database): void {
       created_at TEXT DEFAULT (datetime('now'))
     )
   `);
+  // v2 columns (added in place so an old hackathon database keeps its rows).
+  addColumn(db, 'calls', 'recipient_id TEXT');
+  addColumn(db, 'calls', 'red_flags TEXT');
+  addColumn(db, 'calls', 'decision_source TEXT');
+  addColumn(db, 'calls', 'questions_asked INTEGER');
+  addColumn(db, 'calls', 'screening_ms INTEGER');
+  addColumn(db, 'calls', 'caller_spoke INTEGER');
+  addColumn(db, 'calls', 'voicemail_sid TEXT');
+  addColumn(db, 'calls', 'voicemail_seconds INTEGER');
+  db.exec('CREATE INDEX IF NOT EXISTS calls_recipient_time ON calls (recipient_id, created_at)');
 
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS whitelist (
-      id TEXT PRIMARY KEY,
-      phone_number TEXT UNIQUE NOT NULL,
-      name TEXT NOT NULL,
-      relationship TEXT
-    )
-  `);
+  // The old whitelist had UNIQUE(phone_number) across everyone; v2 is unique per person.
+  const wlCols = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='whitelist'").get()
+    ? columns(db, 'whitelist') : [];
+  if (wlCols.length && !wlCols.includes('recipient_id')) {
+    db.exec(`
+      ALTER TABLE whitelist RENAME TO whitelist_v1;
+      CREATE TABLE whitelist (
+        id TEXT PRIMARY KEY,
+        recipient_id TEXT,
+        phone_number TEXT NOT NULL,
+        name TEXT NOT NULL,
+        relationship TEXT,
+        kind TEXT NOT NULL DEFAULT 'trusted',
+        UNIQUE (recipient_id, phone_number)
+      );
+      INSERT INTO whitelist (id, recipient_id, phone_number, name, relationship, kind)
+        SELECT id, NULL, phone_number, name, relationship, 'trusted' FROM whitelist_v1;
+      DROP TABLE whitelist_v1;
+    `);
+  } else {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS whitelist (
+        id TEXT PRIMARY KEY,
+        recipient_id TEXT,
+        phone_number TEXT NOT NULL,
+        name TEXT NOT NULL,
+        relationship TEXT,
+        kind TEXT NOT NULL DEFAULT 'trusted',
+        UNIQUE (recipient_id, phone_number)
+      )
+    `);
+  }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS security_context (
@@ -34,90 +110,273 @@ export function initDb(db: Database.Database): void {
       created_at TEXT DEFAULT (datetime('now'))
     )
   `);
+  addColumn(db, 'security_context', 'recipient_id TEXT');
 }
 
-export interface SecurityFact {
-  id: string;
-  fact: string;
-  created_at: string;
+/**
+ * Import the hackathon single-person `.env` settings once: if there are no recipients yet and
+ * the legacy variables are set, create one recipient and attach every existing row to them.
+ * Returns the new recipient's id, or null when nothing was imported.
+ */
+export function migrateLegacyEnv(db: DB, legacy: Config['legacy']): string | null {
+  const count = (db.prepare('SELECT COUNT(*) AS n FROM recipients').get() as { n: number }).n;
+  const guardline = normalizeNumber(legacy.twilioPhoneNumber);
+  const real = normalizeNumber(legacy.recipientPhoneNumber);
+  if (count > 0 || !guardline || !real) return null;
+
+  const id = newId();
+  db.transaction(() => {
+    db.prepare(`INSERT INTO recipients (id, name, label, real_number, guardline_number, ntfy_topic, visibility)
+                VALUES (?, ?, 'Mom', ?, ?, ?, 'all')`)
+      .run(id, legacy.recipientName || 'them', real, guardline, legacy.ntfyTopic || randomTopic());
+    db.prepare('UPDATE calls SET recipient_id = ? WHERE recipient_id IS NULL').run(id);
+    db.prepare('UPDATE whitelist SET recipient_id = ? WHERE recipient_id IS NULL').run(id);
+    db.prepare('UPDATE security_context SET recipient_id = ? WHERE recipient_id IS NULL').run(id);
+    for (const raw of legacy.whitelistNumbers) {
+      const n = normalizeNumber(raw);
+      if (n) db.prepare("INSERT OR IGNORE INTO whitelist (id, recipient_id, phone_number, name, kind) VALUES (?, ?, ?, 'Saved number', 'trusted')").run(newId(), id, n);
+    }
+  })();
+  return id;
 }
 
-export function getSecurityContext(db: Database.Database): SecurityFact[] {
-  return db.prepare('SELECT * FROM security_context ORDER BY created_at ASC').all() as SecurityFact[];
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+export function newId(): string {
+  return crypto.randomUUID();
 }
 
-export function addSecurityFact(db: Database.Database, entry: SecurityFact): void {
-  db.prepare('INSERT INTO security_context (id, fact, created_at) VALUES (@id, @fact, @created_at)').run(entry);
+/** A long random ntfy topic: ntfy.sh topics are public to anyone who knows the name. */
+export function randomTopic(): string {
+  return `guardline-${crypto.randomBytes(15).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
 }
 
-export function removeSecurityFact(db: Database.Database, id: string): boolean {
-  const result = db.prepare('DELETE FROM security_context WHERE id = ?').run(id);
-  return result.changes > 0;
+export function hashCode(code: string): string {
+  return crypto.createHash('sha256').update(`guardline-family:${code}`).digest('hex');
 }
 
-export function logCall(db: Database.Database, call: CallRecord): void {
+// ── Recipients ───────────────────────────────────────────────────────────────
+
+export function toPublicRecipient(r: RecipientRow): Recipient {
+  return {
+    id: r.id,
+    name: r.name,
+    label: r.label,
+    family_name: r.family_name,
+    real_number: r.real_number,
+    guardline_number: r.guardline_number,
+    route: r.route,
+    carrier: r.carrier,
+    visibility: r.visibility,
+    alert_forwarded: !!r.alert_forwarded,
+    retention_days: r.retention_days,
+    ntfy_server: r.ntfy_server,
+    ntfy_topic: r.ntfy_topic,
+    has_ntfy_token: !!r.ntfy_token,
+    consent_at: r.consent_at,
+    fallback_set: !!r.fallback_set,
+    has_family_code: !!r.family_code_hash,
+    created_at: r.created_at,
+  };
+}
+
+export function listRecipients(db: DB): RecipientRow[] {
+  return db.prepare('SELECT * FROM recipients ORDER BY created_at').all() as RecipientRow[];
+}
+
+export function getRecipient(db: DB, id: string): RecipientRow | null {
+  return (db.prepare('SELECT * FROM recipients WHERE id = ?').get(id) as RecipientRow) ?? null;
+}
+
+export function getRecipientByGuardlineNumber(db: DB, number: string): RecipientRow | null {
+  const n = normalizeNumber(number);
+  if (!n) return null;
+  return (db.prepare('SELECT * FROM recipients WHERE guardline_number = ?').get(n) as RecipientRow) ?? null;
+}
+
+export function getRecipientByFamilyCode(db: DB, code: string): RecipientRow | null {
+  return (db.prepare('SELECT * FROM recipients WHERE family_code_hash = ?').get(hashCode(code)) as RecipientRow) ?? null;
+}
+
+export interface NewRecipient {
+  name: string; label: string; family_name: string; real_number: string; guardline_number: string;
+  route?: 'A' | 'B'; carrier?: string | null;
+}
+
+export function createRecipient(db: DB, input: NewRecipient): RecipientRow {
+  const id = newId();
+  db.prepare(`INSERT INTO recipients (id, name, label, family_name, real_number, guardline_number, route, carrier, ntfy_topic)
+              VALUES (@id, @name, @label, @family_name, @real_number, @guardline_number, @route, @carrier, @ntfy_topic)`)
+    .run({ id, ...input, route: input.route ?? 'A', carrier: input.carrier ?? null, ntfy_topic: randomTopic() });
+  return getRecipient(db, id)!;
+}
+
+const UPDATABLE = ['name', 'label', 'family_name', 'real_number', 'guardline_number', 'route', 'carrier', 'visibility',
+  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'fallback_set', 'family_code_hash'] as const;
+export type RecipientUpdate = Partial<Record<(typeof UPDATABLE)[number], string | number | null>>;
+
+export function updateRecipient(db: DB, id: string, patch: RecipientUpdate): RecipientRow | null {
+  const keys = Object.keys(patch).filter(k => (UPDATABLE as readonly string[]).includes(k));
+  if (keys.length) {
+    db.prepare(`UPDATE recipients SET ${keys.map(k => `${k} = @${k}`).join(', ')} WHERE id = @id`).run({ ...patch, id });
+  }
+  return getRecipient(db, id);
+}
+
+/** Delete a person's call history, saved numbers and facts. Returns the voicemail SIDs to delete in Twilio. */
+export function deleteRecipientData(db: DB, id: string): { calls: number; contacts: number; facts: number; recordingSids: string[] } {
+  return db.transaction(() => {
+    const recordingSids = (db.prepare('SELECT voicemail_sid FROM calls WHERE recipient_id = ? AND voicemail_sid IS NOT NULL').all(id) as { voicemail_sid: string }[]).map(r => r.voicemail_sid);
+    const calls = db.prepare('DELETE FROM calls WHERE recipient_id = ?').run(id).changes;
+    const contacts = db.prepare('DELETE FROM whitelist WHERE recipient_id = ?').run(id).changes;
+    const facts = db.prepare('DELETE FROM security_context WHERE recipient_id = ?').run(id).changes;
+    return { calls, contacts, facts, recordingSids };
+  })();
+}
+
+export function deleteRecipient(db: DB, id: string): { recordingSids: string[] } {
+  return db.transaction(() => {
+    const { recordingSids } = deleteRecipientData(db, id);
+    db.prepare('DELETE FROM recipients WHERE id = ?').run(id);
+    return { recordingSids };
+  })();
+}
+
+// ── Facts ────────────────────────────────────────────────────────────────────
+
+export function getSecurityContext(db: DB, recipientId: string): SecurityFact[] {
+  return db.prepare('SELECT id, fact, created_at FROM security_context WHERE recipient_id = ? ORDER BY created_at ASC').all(recipientId) as SecurityFact[];
+}
+
+export function addSecurityFact(db: DB, recipientId: string, entry: SecurityFact): void {
+  db.prepare('INSERT INTO security_context (id, recipient_id, fact, created_at) VALUES (@id, @recipient_id, @fact, @created_at)').run({ ...entry, recipient_id: recipientId });
+}
+
+export function removeSecurityFact(db: DB, recipientId: string, id: string): boolean {
+  return db.prepare('DELETE FROM security_context WHERE id = ? AND recipient_id = ?').run(id, recipientId).changes > 0;
+}
+
+// ── Saved numbers ────────────────────────────────────────────────────────────
+
+export function getContacts(db: DB, recipientId: string): Contact[] {
+  return db.prepare('SELECT id, phone_number, name, relationship, kind FROM whitelist WHERE recipient_id = ? ORDER BY kind DESC, name').all(recipientId) as Contact[];
+}
+
+/** Returns false if the number is already saved for this person. */
+export function addContact(db: DB, recipientId: string, c: Contact): boolean {
+  const r = db.prepare(`INSERT OR IGNORE INTO whitelist (id, recipient_id, phone_number, name, relationship, kind)
+                        VALUES (@id, @recipient_id, @phone_number, @name, @relationship, @kind)`).run({ ...c, recipient_id: recipientId });
+  return r.changes > 0;
+}
+
+export function removeContact(db: DB, recipientId: string, id: string): boolean {
+  return db.prepare('DELETE FROM whitelist WHERE id = ? AND recipient_id = ?').run(id, recipientId).changes > 0;
+}
+
+export function findContact(db: DB, recipientId: string, phoneNumber: string): Contact | null {
+  const n = normalizeNumber(phoneNumber) ?? phoneNumber;
+  return (db.prepare('SELECT id, phone_number, name, relationship, kind FROM whitelist WHERE recipient_id = ? AND phone_number = ?').get(recipientId, n) as Contact) ?? null;
+}
+
+// ── Calls ────────────────────────────────────────────────────────────────────
+
+export function logCall(db: DB, call: CallRecord): void {
   db.prepare(`
-    INSERT INTO calls (id, caller_number, caller_name, stated_relationship, stated_purpose,
-      knew_recipient_name, confidence_score, risk_reasoning, outcome, transcript, created_at)
-    VALUES (@id, @caller_number, @caller_name, @stated_relationship, @stated_purpose,
-      @knew_recipient_name, @confidence_score, @risk_reasoning, @outcome, @transcript, @created_at)
+    INSERT OR REPLACE INTO calls (id, recipient_id, caller_number, caller_name, stated_relationship, stated_purpose,
+      knew_recipient_name, confidence_score, risk_reasoning, red_flags, outcome, decision_source, questions_asked,
+      screening_ms, caller_spoke, transcript, voicemail_sid, voicemail_seconds, created_at)
+    VALUES (@id, @recipient_id, @caller_number, @caller_name, @stated_relationship, @stated_purpose,
+      @knew_recipient_name, @confidence_score, @risk_reasoning, @red_flags, @outcome, @decision_source, @questions_asked,
+      @screening_ms, @caller_spoke, @transcript, @voicemail_sid, @voicemail_seconds, @created_at)
   `).run({
     ...call,
+    recipient_id: call.recipient_id ?? null,
+    decision_source: call.decision_source ?? null,
+    questions_asked: call.questions_asked ?? null,
+    screening_ms: call.screening_ms ?? null,
+    voicemail_sid: call.voicemail_sid ?? null,
+    voicemail_seconds: call.voicemail_seconds ?? null,
+    red_flags: call.red_flags ? JSON.stringify(call.red_flags) : null,
     knew_recipient_name: call.knew_recipient_name == null ? null : call.knew_recipient_name ? 1 : 0,
+    caller_spoke: call.caller_spoke == null ? null : call.caller_spoke ? 1 : 0,
   });
 }
 
-export function getCallHistory(db: Database.Database, limit?: number): CallRecord[] {
-  if (limit) {
-    return db.prepare('SELECT * FROM calls ORDER BY created_at DESC LIMIT ?').all(limit) as CallRecord[];
+interface CallRow extends Omit<CallRecord, 'red_flags' | 'caller_spoke'> { red_flags: string | null; caller_spoke: number | null }
+
+function rowToCall(r: CallRow): CallRecord {
+  let flags: string[] = [];
+  try { flags = r.red_flags ? JSON.parse(r.red_flags) : []; } catch { flags = []; }
+  return { ...r, red_flags: flags, caller_spoke: r.caller_spoke == null ? null : !!r.caller_spoke, knew_recipient_name: r.knew_recipient_name == null ? null : !!r.knew_recipient_name };
+}
+
+export function getCallHistory(db: DB, recipientId: string, opts: { limit?: number; since?: string } = {}): CallRecord[] {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+  const rows = opts.since
+    ? db.prepare('SELECT * FROM calls WHERE recipient_id = ? AND created_at >= ? ORDER BY created_at DESC LIMIT ?').all(recipientId, opts.since, limit)
+    : db.prepare('SELECT * FROM calls WHERE recipient_id = ? ORDER BY created_at DESC LIMIT ?').all(recipientId, limit);
+  return (rows as CallRow[]).map(rowToCall);
+}
+
+export function getCallById(db: DB, recipientId: string, id: string): CallRecord | null {
+  const r = db.prepare('SELECT * FROM calls WHERE id = ? AND recipient_id = ?').get(id, recipientId) as CallRow | undefined;
+  return r ? rowToCall(r) : null;
+}
+
+/** For webhooks that only know the CallSid. */
+export function getCallBySid(db: DB, id: string): CallRecord | null {
+  const r = db.prepare('SELECT * FROM calls WHERE id = ?').get(id) as CallRow | undefined;
+  return r ? rowToCall(r) : null;
+}
+
+export function setVoicemail(db: DB, callSid: string, recordingSid: string, seconds: number | null): boolean {
+  return db.prepare('UPDATE calls SET voicemail_sid = ?, voicemail_seconds = ? WHERE id = ?').run(recordingSid, seconds, callSid).changes > 0;
+}
+
+/** The most recent earlier call from this number to this person, if any, within `withinMs`. */
+export function lastCallFrom(db: DB, recipientId: string, callerNumber: string, withinMs: number, now = Date.now()): CallRecord | null {
+  const since = new Date(now - withinMs).toISOString();
+  const r = db.prepare('SELECT * FROM calls WHERE recipient_id = ? AND caller_number = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 1')
+    .get(recipientId, callerNumber, since) as CallRow | undefined;
+  return r ? rowToCall(r) : null;
+}
+
+export function countCallsFrom(db: DB, recipientId: string, callerNumber: string, where: { outcome?: string; source?: string }, withinMs: number, now = Date.now()): number {
+  const since = new Date(now - withinMs).toISOString();
+  let sql = 'SELECT COUNT(*) AS n FROM calls WHERE recipient_id = ? AND caller_number = ? AND created_at >= ?';
+  const args: unknown[] = [recipientId, callerNumber, since];
+  if (where.outcome) { sql += ' AND outcome = ?'; args.push(where.outcome); }
+  if (where.source) { sql += ' AND decision_source = ?'; args.push(where.source); }
+  return (db.prepare(sql).get(...args) as { n: number }).n;
+}
+
+export interface WeekSummary { checked: number; stopped: number; caution: number; put_through: number; hung_up: number; messages: number }
+
+export function getSummary(db: DB, recipientId: string, now = Date.now()): { week: WeekSummary; last_call_at: string | null } {
+  const since = new Date(now - 7 * 86400e3).toISOString();
+  const rows = db.prepare("SELECT outcome, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome != 'whitelisted' GROUP BY outcome").all(recipientId, since) as { outcome: string; n: number; vm: number }[];
+  const week: WeekSummary = { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 };
+  for (const r of rows) {
+    week.checked += r.n;
+    week.messages += r.vm || 0;
+    if (r.outcome === 'blocked') week.stopped += r.n;
+    else if (r.outcome === 'held') week.caution += r.n;
+    else if (r.outcome === 'forwarded') week.put_through += r.n;
+    else if (r.outcome === 'hung_up') week.hung_up += r.n;
   }
-  return db.prepare('SELECT * FROM calls ORDER BY created_at DESC').all() as CallRecord[];
+  const last = db.prepare('SELECT created_at FROM calls WHERE recipient_id = ? ORDER BY created_at DESC LIMIT 1').get(recipientId) as { created_at: string } | undefined;
+  return { week, last_call_at: last?.created_at ?? null };
 }
 
-export function getCallById(db: Database.Database, id: string): CallRecord | null {
-  return (db.prepare('SELECT * FROM calls WHERE id = ?').get(id) as CallRecord) ?? null;
-}
-
-export function addToWhitelist(db: Database.Database, entry: WhitelistEntry): void {
-  db.prepare(`
-    INSERT OR REPLACE INTO whitelist (id, phone_number, name, relationship)
-    VALUES (@id, @phone_number, @name, @relationship)
-  `).run(entry);
-}
-
-export function checkWhitelist(db: Database.Database, phoneNumber: string): WhitelistEntry | null {
-  return (db.prepare('SELECT * FROM whitelist WHERE phone_number = ?').get(phoneNumber) as WhitelistEntry) ?? null;
-}
-
-export function getWhitelist(db: Database.Database): WhitelistEntry[] {
-  return db.prepare('SELECT * FROM whitelist ORDER BY name').all() as WhitelistEntry[];
-}
-
-export function removeFromWhitelist(db: Database.Database, id: string): boolean {
-  const result = db.prepare('DELETE FROM whitelist WHERE id = ?').run(id);
-  return result.changes > 0;
-}
-
-export interface CallStats {
-  total: number;
-  forwarded: number;
-  blocked: number;
-  held: number;
-  whitelisted: number;
-}
-
-export function getCallStats(db: Database.Database): CallStats {
-  const rows = db.prepare(
-    "SELECT outcome, COUNT(*) as count FROM calls GROUP BY outcome"
-  ).all() as { outcome: string; count: number }[];
-
-  const stats: CallStats = { total: 0, forwarded: 0, blocked: 0, held: 0, whitelisted: 0 };
-  for (const row of rows) {
-    const key = row.outcome as keyof Omit<CallStats, 'total'>;
-    if (key in stats) {
-      stats[key] = row.count;
-    }
-    stats.total += row.count;
+/** Retention sweep: delete calls older than each person's retention. Returns voicemail SIDs to delete in Twilio. */
+export function sweepRetention(db: DB, now = Date.now()): { deleted: number; recordingSids: string[] } {
+  let deleted = 0;
+  const recordingSids: string[] = [];
+  for (const r of listRecipients(db)) {
+    const cutoff = new Date(now - r.retention_days * 86400e3).toISOString();
+    const sids = db.prepare('SELECT voicemail_sid FROM calls WHERE recipient_id = ? AND created_at < ? AND voicemail_sid IS NOT NULL').all(r.id, cutoff) as { voicemail_sid: string }[];
+    recordingSids.push(...sids.map(s => s.voicemail_sid));
+    deleted += db.prepare('DELETE FROM calls WHERE recipient_id = ? AND created_at < ?').run(r.id, cutoff).changes;
   }
-  return stats;
+  return { deleted, recordingSids };
 }

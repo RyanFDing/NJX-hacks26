@@ -75,10 +75,11 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
     gate = 'reject without a red flag';
   }
 
-  // 5. Rules raise the warning level: a high-severity pattern never rings through unwarned.
-  if (d.action === 'approve' && hasHighSeverity(ctx.ruleHits)) {
+  // 5. Warning signs raise the caution level: an approval that comes with any red flag
+  // (named by the model or found by the keyword rules) rings through with a caution, not cleanly.
+  if (d.action === 'approve' && (d.red_flags.length > 0 || hasHighSeverity(ctx.ruleHits))) {
     d = { ...d, action: 'hold_for_review' };
-    gate = 'warning pattern in what the caller said';
+    gate = 'approved, but with warning signs';
   }
 
   // 6. Question cap.

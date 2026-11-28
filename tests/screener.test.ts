@@ -1,209 +1,43 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screenCall, buildScreeningPrompt } from '../src/screener.js';
-import type { TranscriptEntry, ScreeningDecision } from '../src/types.js';
+import { screenCall } from '../src/screener.js';
 
-// Keep screening tests offline while exercising the OpenAI response contract.
 vi.mock('openai', () => {
-  const mockCreate = vi.fn();
-  return {
-    default: class {
-      chat = { completions: { create: mockCreate } };
-    },
-    __mockCreate: mockCreate,
-  };
+  const create = vi.fn();
+  return { default: class { chat = { completions: { create } }; constructor(public opts: any) {} }, __create: create };
 });
 
-async function getMockCreate() {
-  const mod = await import('openai') as any;
-  return mod.__mockCreate as ReturnType<typeof vi.fn>;
+async function mockCreate() {
+  return ((await import('openai')) as any).__create as ReturnType<typeof vi.fn>;
 }
 
-function makeTranscript(exchanges: [string, string][]): TranscriptEntry[] {
-  const entries: TranscriptEntry[] = [];
-  for (const [receptionist, caller] of exchanges) {
-    entries.push({ role: 'receptionist', text: receptionist, timestamp: new Date().toISOString() });
-    entries.push({ role: 'caller', text: caller, timestamp: new Date().toISOString() });
-  }
-  return entries;
-}
+const input = { transcript: [{ role: 'caller' as const, text: 'Hi', timestamp: 't' }], callerNumber: '+15559990000', recipientName: 'Margaret', iteration: 1, facts: [], ruleHits: [] };
 
-function mockOpenAIResponse(decision: ScreeningDecision) {
-  return {
-    choices: [{ message: { content: JSON.stringify(decision) } }],
-  };
-}
+describe('screenCall', () => {
+  let create: ReturnType<typeof vi.fn>;
+  beforeEach(async () => { create = await mockCreate(); create.mockReset(); });
 
-describe('screener', () => {
-  let mockCreate: ReturnType<typeof vi.fn>;
-
-  beforeEach(async () => {
-    mockCreate = await getMockCreate();
-    mockCreate.mockReset();
+  it('returns the parsed decision and uses the configured model', async () => {
+    create.mockResolvedValue({ choices: [{ message: { content: '{"action":"approve","confidence":0.9,"reasoning":"ok","red_flags":[]}' } }] });
+    const d = await screenCall(input, { apiKey: 'k', model: 'some-model' });
+    expect(d).toMatchObject({ action: 'approve', confidence: 0.9, iteration: 1 });
+    expect(create.mock.calls[0][0].model).toBe('some-model');
+    expect(create.mock.calls[0][0]).not.toHaveProperty('temperature');
+    expect(create.mock.calls[0][1].timeout).toBeGreaterThan(0);
   });
-
-  it('rejects when caller does not know recipient name', async () => {
-    const decision: ScreeningDecision = {
-      action: 'reject',
-      confidence: 0.1,
-      reasoning: 'Caller could not name the person they are trying to reach.',
-      red_flags: ['Failed identity verification'],
-      iteration: 1,
-    };
-    mockCreate.mockResolvedValueOnce(mockOpenAIResponse(decision));
-
-    const transcript = makeTranscript([
-      ["Hi, you've reached this number. Who are you trying to reach?", "Uh, I'm not sure of the name."],
-    ]);
-
-    const result = await screenCall(transcript, '+15551234567', 'test-key', 'Margaret', 1);
-    expect(result.action).toBe('reject');
-    expect(result.confidence).toBeLessThan(0.25);
-    expect(result.red_flags).toContain('Failed identity verification');
+  it('sends the prompt with the person name and the keyword hints', async () => {
+    create.mockResolvedValue({ choices: [{ message: { content: '{"action":"approve","confidence":0.9}' } }] });
+    await screenCall({ ...input, ruleHits: [{ id: 'gift_cards', label: 'asked for gift cards', severity: 'high' }] }, { apiKey: 'k', model: 'gpt-4o-mini' });
+    const [{ messages, temperature }] = create.mock.calls[0];
+    expect(messages[0].content).toContain('Margaret');
+    expect(messages[1].content).toContain('asked for gift cards');
+    expect(temperature).toBe(0.2);
   });
-
-  it('rejects IRS scam with government impersonation flag', async () => {
-    const decision: ScreeningDecision = {
-      action: 'reject',
-      confidence: 0.05,
-      reasoning: 'Caller is impersonating the IRS and making threats of arrest. Classic government impersonation scam.',
-      red_flags: ['Government impersonation', 'Threats of arrest', 'Urgency tactics'],
-      iteration: 1,
-    };
-    mockCreate.mockResolvedValueOnce(mockOpenAIResponse(decision));
-
-    const transcript = makeTranscript([
-      ["Hi, you've reached this number. Who are you trying to reach?", "Margaret"],
-      ["And who am I speaking with?", "Agent Williams from the IRS"],
-      ["How do you know Margaret?", "This is official IRS business"],
-      ["What is this call regarding?", "Margaret owes back taxes and there is a warrant for her arrest unless she pays immediately"],
-    ]);
-
-    const result = await screenCall(transcript, '+15551234567', 'test-key', 'Margaret', 1);
-    expect(result.action).toBe('reject');
-    expect(result.confidence).toBeLessThan(0.25);
-    expect(result.red_flags).toEqual(expect.arrayContaining(['Government impersonation']));
-  });
-
-  it('approves legitimate caller with high confidence', async () => {
-    const decision: ScreeningDecision = {
-      action: 'approve',
-      confidence: 0.92,
-      reasoning: 'Caller correctly named recipient, identified as doctor with specific appointment details.',
-      red_flags: [],
-      iteration: 1,
-    };
-    mockCreate.mockResolvedValueOnce(mockOpenAIResponse(decision));
-
-    const transcript = makeTranscript([
-      ["Hi, you've reached this number. Who are you trying to reach?", "Margaret"],
-      ["And who am I speaking with?", "Dr. Sarah Chen from Riverside Medical"],
-      ["How do you know Margaret?", "She's my patient"],
-      ["What is this call regarding?", "I'm calling about her appointment next Tuesday to go over her lab results"],
-    ]);
-
-    const result = await screenCall(transcript, '+15551234567', 'test-key', 'Margaret', 1);
-    expect(result.action).toBe('approve');
-    expect(result.confidence).toBeGreaterThan(0.8);
-  });
-
-  it('returns ask_followup with a next_question for ambiguous calls', async () => {
-    const decision: ScreeningDecision = {
-      action: 'ask_followup',
-      next_question: 'Can you tell me which doctor Margaret sees at your practice?',
-      confidence: 0.5,
-      reasoning: 'Caller claims to be from a medical office but provided vague details.',
-      red_flags: ['Vague details'],
-      iteration: 1,
-    };
-    mockCreate.mockResolvedValueOnce(mockOpenAIResponse(decision));
-
-    const transcript = makeTranscript([
-      ["Hi, you've reached this number. Who are you trying to reach?", "Margaret"],
-      ["And who am I speaking with?", "This is the medical office"],
-      ["How do you know Margaret?", "She's a patient here"],
-      ["What is this call regarding?", "We need to discuss something with her"],
-    ]);
-
-    const result = await screenCall(transcript, '+15551234567', 'test-key', 'Margaret', 1);
-    expect(result.action).toBe('ask_followup');
-    expect(result.next_question).toBeDefined();
-    expect(result.next_question!.length).toBeGreaterThan(0);
-  });
-
-  it('defaults to hold_for_review on malformed API response', async () => {
-    mockCreate.mockResolvedValue({
-      choices: [{ message: { content: 'This is not valid JSON at all' } }],
-    });
-
-    const transcript = makeTranscript([
-      ["Hi, who are you trying to reach?", "Margaret"],
-    ]);
-
-    const result = await screenCall(transcript, '+15551234567', 'test-key', 'Margaret', 1);
-    expect(result.action).toBe('hold_for_review');
-  });
-
-  it('defaults to hold_for_review on API failure after retry', async () => {
-    mockCreate.mockRejectedValueOnce(new Error('API error'));
-    mockCreate.mockRejectedValueOnce(new Error('API error again'));
-
-    const transcript = makeTranscript([
-      ["Hi, who are you trying to reach?", "Margaret"],
-    ]);
-
-    const result = await screenCall(transcript, '+15551234567', 'test-key', 'Margaret', 1);
-    expect(result.action).toBe('hold_for_review');
-    expect(mockCreate).toHaveBeenCalledTimes(2); // initial + 1 retry
-  });
-
-  it('passes correct iteration number', async () => {
-    const decision: ScreeningDecision = {
-      action: 'hold_for_review',
-      confidence: 0.5,
-      reasoning: 'Uncertain after multiple rounds.',
-      red_flags: [],
-      iteration: 3,
-    };
-    mockCreate.mockResolvedValueOnce(mockOpenAIResponse(decision));
-
-    const transcript = makeTranscript([
-      ["Who are you trying to reach?", "Margaret"],
-    ]);
-
-    const result = await screenCall(transcript, '+15551234567', 'test-key', 'Margaret', 3);
-    expect(result.iteration).toBe(3);
-  });
-});
-
-describe('buildScreeningPrompt', () => {
-  it('includes recipient name', () => {
-    const prompt = buildScreeningPrompt('Margaret', []);
-    expect(prompt).toContain('Margaret');
-  });
-
-  it('includes scam pattern categories', () => {
-    const prompt = buildScreeningPrompt('Margaret', []);
-    expect(prompt).toContain('Government impersonation');
-    expect(prompt).toContain('Grandparent scam');
-    expect(prompt).toContain('Tech support');
-  });
-
-  it('includes the JSON response format', () => {
-    const prompt = buildScreeningPrompt('Margaret', []);
-    expect(prompt).toContain('"action"');
-    expect(prompt).toContain('"confidence"');
-    expect(prompt).toContain('"red_flags"');
-  });
-
-  it('includes security context facts when provided', () => {
-    const prompt = buildScreeningPrompt('Margaret', ['My doctor is Dr. Smith', 'My daughter is Sarah']);
-    expect(prompt).toContain('Dr. Smith');
-    expect(prompt).toContain('Sarah');
-    expect(prompt).toContain('VERIFIED PERSONAL FACTS');
-  });
-
-  it('omits security context section when no facts provided', () => {
-    const prompt = buildScreeningPrompt('Margaret', []);
-    expect(prompt).not.toContain('VERIFIED PERSONAL FACTS');
+  it('throws (so the call fails open) on an API error, empty or malformed answer', async () => {
+    create.mockRejectedValueOnce(new Error('500'));
+    await expect(screenCall(input, { apiKey: 'k' })).rejects.toThrow();
+    create.mockResolvedValueOnce({ choices: [{ message: { content: '' } }] });
+    await expect(screenCall(input, { apiKey: 'k' })).rejects.toThrow();
+    create.mockResolvedValueOnce({ choices: [{ message: { content: 'not json' } }] });
+    await expect(screenCall(input, { apiKey: 'k' })).rejects.toThrow();
   });
 });

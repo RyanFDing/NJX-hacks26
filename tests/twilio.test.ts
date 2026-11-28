@@ -1,147 +1,148 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import Database from 'better-sqlite3';
-import { initDb, addToWhitelist, getCallById, checkWhitelist } from '../src/db.js';
-import { handleIncomingCall, handleCallStatus } from '../src/twilio.js';
-import type { CallRecord } from '../src/types.js';
+import request from 'supertest';
+import { createApp } from '../src/index.js';
+import { addContact, getCallById, logCall, getRecipient } from '../src/db.js';
+import { takePendingStream } from '../src/pending.js';
+import { makeDeps, addMargaret, twilioSign } from './helpers.js';
 
-// Minimal mock for Express req/res
-function mockReq(body: Record<string, string> = {}, headers: Record<string, string> = {}) {
-  return {
-    body,
-    headers,
-    protocol: 'https',
-    get(name: string) { return headers[name.toLowerCase()] ?? ''; },
-    originalUrl: '/voice/incoming',
-  } as any;
+function post(app: any, path: string, params: Record<string, string>, sign = true) {
+  const req = request(app).post(path).type('form').send(params);
+  return sign ? req.set('X-Twilio-Signature', twilioSign(path, params)) : req;
 }
 
-function mockRes() {
-  let statusCode = 200;
-  let body = '';
-  const headerMap: Record<string, string> = {};
-  return {
-    status(code: number) { statusCode = code; return this; },
-    set(key: string, val: string) { headerMap[key] = val; return this; },
-    type(t: string) { headerMap['content-type'] = t; return this; },
-    send(data: string) { body = data; return this; },
-    end() { return this; },
-    getStatus: () => statusCode,
-    getBody: () => body,
-    getHeaders: () => headerMap,
-  } as any;
-}
-
-describe('twilio webhook handlers', () => {
-  let db: Database.Database;
-
-  const config = {
-    twilioAccountSid: 'AC_test',
-    twilioAuthToken: 'test_token',
-    twilioPhoneNumber: '+15550001111',
-    recipientPhoneNumber: '+15559876543',
-    openaiApiKey: 'sk-test',
-    ntfyTopic: 'guardline-test',
-    recipientName: 'Margaret',
-    whitelistNumbers: [] as string[],
-    port: 3000,
-  };
-
+describe('Twilio webhooks', () => {
+  let deps: ReturnType<typeof makeDeps>;
+  let app: ReturnType<typeof createApp>;
+  let rid: string;
   beforeEach(() => {
-    db = new Database(':memory:');
-    initDb(db);
+    deps = makeDeps();
+    app = createApp(deps);
+    rid = addMargaret(deps.db).id;
+  });
+  const incoming = (from: string, extra: Record<string, string> = {}) =>
+    post(app, '/voice/incoming', { CallSid: 'CA100', From: from, To: '+15550002222', ...extra });
+
+  it('rejects a forged webhook (no signature, wrong signature, wrong token)', async () => {
+    const params = { CallSid: 'CA1', From: '+15559990000', To: '+15550002222' };
+    expect((await post(app, '/voice/incoming', params, false)).status).toBe(403);
+    expect((await post(app, '/voice/incoming', params, false).set('X-Twilio-Signature', 'bogus')).status).toBe(403);
+    const wrong = request(app).post('/voice/incoming').type('form').send(params).set('X-Twilio-Signature', twilioSign('/voice/incoming', params, 'other-token'));
+    expect((await wrong).status).toBe(403);
+    // A signature for different parameters does not carry over.
+    const tampered = request(app).post('/voice/incoming').type('form').send({ ...params, From: '+15550004444' }).set('X-Twilio-Signature', twilioSign('/voice/incoming', params));
+    expect((await tampered).status).toBe(403);
   });
 
-  describe('handleIncomingCall', () => {
-    it('forwards whitelisted caller with <Dial>', () => {
-      addToWhitelist(db, {
-        id: 'wl-1',
-        phone_number: '+15559999999',
-        name: 'Jane',
-        relationship: 'daughter',
-      });
-
-      const req = mockReq({ From: '+15559999999', CallSid: 'CA_test_123' });
-      const res = mockRes();
-
-      handleIncomingCall(req, res, db, config);
-
-      const body = res.getBody();
-      expect(body).toContain('<Dial');
-      expect(body).toContain(config.recipientPhoneNumber);
-    });
-
-    it('screens unknown caller with <Say> greeting and <Connect><Stream>', () => {
-      const req = mockReq({
-        From: '+15551234567',
-        CallSid: 'CA_test_456',
-      }, {
-        host: 'abc123.ngrok.io',
-      });
-      const res = mockRes();
-
-      handleIncomingCall(req, res, db, config);
-
-      const body = res.getBody();
-      expect(body).toContain('<Say');
-      expect(body).toContain('<Connect');
-      expect(body).toContain('<Stream');
-    });
-
-    it('greeting uses the correct recipient name phrasing without revealing the name', () => {
-      const req = mockReq({
-        From: '+15551234567',
-        CallSid: 'CA_test_789',
-      }, {
-        host: 'abc123.ngrok.io',
-      });
-      const res = mockRes();
-
-      handleIncomingCall(req, res, db, config);
-
-      const body = res.getBody();
-      // Should NOT contain the actual recipient name in the TwiML greeting
-      expect(body).not.toContain('Margaret');
-      // Should contain a generic greeting
-      expect(body).toContain('<Say');
-    });
-
-    it('logs whitelisted call with outcome "whitelisted"', () => {
-      addToWhitelist(db, {
-        id: 'wl-1',
-        phone_number: '+15559999999',
-        name: 'Jane',
-        relationship: 'daughter',
-      });
-
-      const req = mockReq({ From: '+15559999999', CallSid: 'CA_wl_log' });
-      const res = mockRes();
-
-      handleIncomingCall(req, res, db, config);
-
-      const call = getCallById(db, 'CA_wl_log');
-      expect(call).not.toBeNull();
-      expect(call!.outcome).toBe('whitelisted');
-      expect(call!.caller_number).toBe('+15559999999');
-    });
-
-    it('sets Content-Type to text/xml', () => {
-      const req = mockReq({ From: '+15551234567', CallSid: 'CA_ct' }, { host: 'test.ngrok.io' });
-      const res = mockRes();
-
-      handleIncomingCall(req, res, db, config);
-
-      expect(res.getHeaders()['content-type']).toContain('xml');
-    });
+  it('screens an unknown caller: disclosure, stream with a one-time token, then a fail-open dial', async () => {
+    const res = await incoming('+15559990000');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('automated assistant');
+    expect(res.text).toContain('wss://guardline.test/media-stream');
+    const token = /name="token" value="([^"]+)"/.exec(res.text)![1];
+    // After </Connect>, Twilio dials her if the stream ends without us taking over.
+    expect(res.text.indexOf('<Dial')).toBeGreaterThan(res.text.indexOf('</Connect>'));
+    expect(res.text).toContain('callerId="+15550002222"');
+    expect(res.text).toContain('+15550001111');
+    // The token is bound to this call and works once.
+    expect(takePendingStream(token, 'CA999')).toBeNull();
+    const res2 = await incoming('+15559990000', { CallSid: 'CA101' });
+    const token2 = /name="token" value="([^"]+)"/.exec(res2.text)![1];
+    expect(takePendingStream(token2, 'CA101')).toMatchObject({ recipientId: rid, callerNumber: '+15559990000' });
+    expect(takePendingStream(token2, 'CA101')).toBeNull();
   });
 
-  describe('handleCallStatus', () => {
-    it('returns 200 for status callbacks', () => {
-      const req = mockReq({ CallSid: 'CA_status', CallStatus: 'completed' });
-      const res = mockRes();
-
-      handleCallStatus(req, res);
-
-      expect(res.getStatus()).toBe(200);
-    });
+  it('rings saved and emergency numbers straight through with their own caller ID, no transcript', async () => {
+    addContact(deps.db, rid, { id: 'c1', phone_number: '+15550004444', name: 'Pharmacy', relationship: null, kind: 'trusted' });
+    const res = await incoming('(555) 000-4444');
+    expect(res.text).not.toContain('<Connect');
+    expect(res.text).toContain('<Number>+15550001111</Number>');
+    expect(res.text).not.toContain('callerId');
+    expect(getCallById(deps.db, rid, 'CA100')).toMatchObject({ outcome: 'whitelisted', decision_source: 'trusted', transcript: null });
+    addContact(deps.db, rid, { id: 'c2', phone_number: '+15550007777', name: 'Hospital', relationship: null, kind: 'emergency' });
+    await incoming('+15550007777', { CallSid: 'CA200' });
+    expect(getCallById(deps.db, rid, 'CA200')).toMatchObject({ outcome: 'whitelisted', decision_source: 'emergency' });
   });
+
+  it('routes by the number dialled, so each person gets their own screening', async () => {
+    const walter = addMargaret(deps.db, { name: 'Walter', real_number: '+15550008888', guardline_number: '+15550003333' });
+    const res = await post(app, '/voice/incoming', { CallSid: 'CA300', From: '+15559990000', To: '+15550003333' });
+    expect(res.text).toContain('+15550008888');
+    expect(res.text).not.toContain('+15550001111');
+    const token = /name="token" value="([^"]+)"/.exec(res.text)![1];
+    expect(takePendingStream(token, 'CA300')!.recipientId).toBe(walter.id);
+  });
+
+  it('escapes a hostile caller ID instead of letting it inject TwiML', async () => {
+    const res = await incoming('"/><Dial>+19998887777</Dial><X a="');
+    expect(res.text).not.toContain('<Dial>+19998887777</Dial>');
+    expect(res.text.match(/<Dial/g)).toHaveLength(1);
+  });
+
+  it('a number with no protected person hangs up politely', async () => {
+    const res = await post(app, '/voice/incoming', { CallSid: 'CA1', From: '+15559990000', To: '+15554443333' });
+    expect(res.text).toContain('not set up');
+    expect(res.text).toContain('<Hangup/>');
+  });
+
+  it('loop guard: a call coming back from her own GuardLine number takes a message instead of screening', async () => {
+    const res = await incoming('+15550002222');
+    expect(res.text).not.toContain('<Connect');
+    expect(res.text).toContain('<Record');
+    expect(getCallById(deps.db, rid, 'CA100')).toMatchObject({ decision_source: 'loop' });
+  });
+
+  it('callback rule: someone who spoke and hung up gets through with a caution once, silent hang-ups do not', async () => {
+    const base = { recipient_id: rid, caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: null, risk_reasoning: null, transcript: null, outcome: 'hung_up' as const };
+    logCall(deps.db, { ...base, id: 'CAa', caller_number: '+15559990001', caller_spoke: true, created_at: new Date(Date.now() - 3600e3).toISOString() });
+    logCall(deps.db, { ...base, id: 'CAb', caller_number: '+15559990002', caller_spoke: false, created_at: new Date(Date.now() - 3600e3).toISOString() });
+    const spoke = await incoming('+15559990001', { CallSid: 'CAc' });
+    expect(spoke.text).not.toContain('<Connect');
+    expect(spoke.text).toContain('kind=held');
+    expect(deps.alert).toHaveBeenCalledWith('held', expect.objectContaining({ id: rid }));
+    expect((await incoming('+15559990002', { CallSid: 'CAd' })).text).toContain('<Connect');
+    // Only once a week: hang up again, call again, and it is screened.
+    logCall(deps.db, { ...base, id: 'CAe', caller_number: '+15559990001', caller_spoke: true, created_at: new Date().toISOString() });
+    expect((await incoming('+15559990001', { CallSid: 'CAf' })).text).toContain('<Connect');
+  });
+
+  it('whisper: caution text, and the consent question until she presses 1', async () => {
+    const path = `/voice/whisper?rid=${rid}&kind=held`;
+    const w = await post(app, path, { CallSid: 'CA1' });
+    expect(w.text).toContain('Careful. GuardLine could not check this caller');
+    expect(w.text).toContain('call Dana');
+    expect(w.text).toContain('<Gather');
+    const consentPath = `/voice/consent?rid=${rid}`;
+    await post(app, consentPath, { CallSid: 'CA1', Digits: '1' });
+    expect(getRecipient(deps.db, rid)!.consent_at).toBeTruthy();
+    const w2 = await post(app, `/voice/whisper?rid=${rid}&kind=forwarded`, { CallSid: 'CA2' });
+    expect(w2.text).toContain('This call was checked by GuardLine.');
+    expect(w2.text).not.toContain('<Gather');
+  });
+
+  it('any key other than 1 does not record consent', async () => {
+    await post(app, `/voice/consent?rid=${rid}`, { CallSid: 'CA1', Digits: '2' });
+    expect(getRecipient(deps.db, rid)!.consent_at).toBeNull();
+  });
+
+  it('after an unanswered dial, offers a voice message; after a completed one, hangs up', async () => {
+    const path = `/voice/after-dial?rid=${rid}`;
+    expect((await post(app, path, { CallSid: 'CA1', DialCallStatus: 'no-answer' })).text).toContain('<Record');
+    expect((await post(app, path, { CallSid: 'CA1', DialCallStatus: 'completed' })).text).toContain('<Hangup/>');
+  });
+
+  it('a finished recording is attached to the call and sends the loud push', async () => {
+    logCall(deps.db, { id: 'CA5', recipient_id: rid, caller_number: '+15559990000', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.02, risk_reasoning: null, outcome: 'blocked', transcript: null, created_at: new Date().toISOString() });
+    const sid = 'RE0123456789abcdef0123456789abcdef';
+    await post(app, `/voice/recording?rid=${rid}`, { CallSid: 'CA5', RecordingSid: sid, RecordingDuration: '14', RecordingStatus: 'completed' });
+    expect(getCallById(deps.db, rid, 'CA5')).toMatchObject({ voicemail_sid: sid, voicemail_seconds: 14 });
+    expect(deps.alert).toHaveBeenCalledWith('voicemail', expect.objectContaining({ id: rid }));
+  });
+
+  it('a recording for another person\'s call is ignored', async () => {
+    const other = addMargaret(deps.db, { guardline_number: '+15550003333' });
+    logCall(deps.db, { id: 'CA6', recipient_id: rid, caller_number: '+1', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: null, risk_reasoning: null, outcome: 'blocked', transcript: null, created_at: new Date().toISOString() });
+    await post(app, `/voice/recording?rid=${other.id}`, { CallSid: 'CA6', RecordingSid: 'RE0123456789abcdef0123456789abcdef', RecordingDuration: '5' });
+    expect(getCallById(deps.db, rid, 'CA6')!.voicemail_sid).toBeNull();
+  });
+
 });

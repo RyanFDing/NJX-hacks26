@@ -1,18 +1,104 @@
-export function forwardCall(toNumber: string): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Dial>${toNumber}</Dial>
-</Response>`;
+// TwiML builders. Every value is XML-escaped: caller numbers come from the phone network
+// and must never be able to inject verbs (AUDIT S5).
+
+import { LINES, WHISPER } from './core/lines.js';
+
+const VOICE = 'Polly.Joanna';
+
+export function xmlEscape(s: string): string {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 }
 
-export function startScreening(wsUrl: string, callerNumber: string): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Say voice="Polly.Joanna">Hi, please hold while I connect you.</Say>
-  <Connect>
-    <Stream url="${wsUrl}">
-      <Parameter name="callerNumber" value="${callerNumber}" />
-    </Stream>
-  </Connect>
-</Response>`;
+function doc(body: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n${body}\n</Response>`;
+}
+
+const say = (text: string) => `  <Say voice="${VOICE}">${xmlEscape(text)}</Say>`;
+
+export interface DialOptions {
+  to: string;
+  /** Show this number to her (her GuardLine number, saved as "GuardLine call"). Omit to pass the caller's own ID. */
+  callerId?: string;
+  /** URL played only to her before the call joins (whisper). */
+  whisperUrl?: string;
+  /** Where Twilio reports how the dial ended (offers a voice message on no answer). */
+  actionUrl?: string;
+  timeoutSeconds?: number;
+}
+
+export function dialVerb(o: DialOptions): string {
+  const attrs = [
+    o.callerId ? `callerId="${xmlEscape(o.callerId)}"` : '',
+    o.actionUrl ? `action="${xmlEscape(o.actionUrl)}" method="POST"` : '',
+    `timeout="${o.timeoutSeconds ?? 18}"`,
+  ].filter(Boolean).join(' ');
+  const number = o.whisperUrl
+    ? `<Number url="${xmlEscape(o.whisperUrl)}" method="POST">${xmlEscape(o.to)}</Number>`
+    : `<Number>${xmlEscape(o.to)}</Number>`;
+  return `  <Dial ${attrs}>${number}</Dial>`;
+}
+
+/** Saved number: ring her straight through with the caller's own caller ID. */
+export function forwardCall(o: DialOptions, line?: string): string {
+  return doc([line ? say(line) : '', dialVerb(o)].filter(Boolean).join('\n'));
+}
+
+/**
+ * Unknown caller: say the disclosure, stream to the voice assistant, and if the stream ends
+ * without the server taking over the call (crash, dropped socket), dial her: fail open.
+ */
+export function startScreening(o: { wsUrl: string; token: string; fallbackDial: DialOptions }): string {
+  return doc([
+    say(LINES.disclosure),
+    `  <Connect>\n    <Stream url="${xmlEscape(o.wsUrl)}">\n      <Parameter name="token" value="${xmlEscape(o.token)}" />\n    </Stream>\n  </Connect>`,
+    dialVerb(o.fallbackDial),
+  ].join('\n'));
+}
+
+/** Stopped call: say the line and record a short message for the family. */
+export function blockWithVoicemail(o: { line?: string; actionUrl: string; recordingCallbackUrl: string }): string {
+  return doc([
+    say(o.line ?? LINES.block),
+    `  <Record maxLength="60" playBeep="true" timeout="5" action="${xmlEscape(o.actionUrl)}" method="POST" recordingStatusCallback="${xmlEscape(o.recordingCallbackUrl)}" recordingStatusCallbackMethod="POST" />`,
+    say(LINES.voicemailThanks),
+    '  <Hangup/>',
+  ].join('\n'));
+}
+
+export function sayAndHangup(text: string): string {
+  return doc(`${say(text)}\n  <Hangup/>`);
+}
+
+export function hangup(): string {
+  return doc('  <Hangup/>');
+}
+
+/** Whisper played only to her. With `consentUrl`, also asks her to press 1 (no key press still connects). */
+export function whisper(o: { kind: 'forwarded' | 'held'; familyName: string; consentUrl?: string }): string {
+  const line = o.kind === 'held' ? WHISPER.held(o.familyName) : WHISPER.forwarded;
+  if (!o.consentUrl) return doc(say(line));
+  return doc([
+    say(line),
+    `  <Gather numDigits="1" timeout="6" action="${xmlEscape(o.consentUrl)}" method="POST">`,
+    `  ${say(WHISPER.consent)}`,
+    '  </Gather>',
+  ].join('\n'));
+}
+
+export function consentThanks(): string {
+  return doc(say(WHISPER.consentThanks));
+}
+
+/** For the Twilio Console fallback (a TwiML Bin): dial her directly if the server is unreachable. */
+export function fallbackTwiml(realNumber: string, callerId?: string): string {
+  return doc(dialVerb({ to: realNumber, callerId, timeoutSeconds: 25 }));
+}
+
+export function empty(): string {
+  return doc('');
 }
