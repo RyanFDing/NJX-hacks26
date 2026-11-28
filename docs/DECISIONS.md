@@ -4,6 +4,9 @@
 
 Defaults taken while Ryan was away. Each is built to be easy to reverse.
 
+- **Hackathon win wording (relay 1500).** "Won first place at NJX × 1435 Capital" stays in README, site footer, deck slide 1 and VERDICT because HANDOFF states it from your resume. Both 1500 reviewers flagged that nothing in the repo proves it; if a judge could doubt it, change it to "GuardLine started at the NJX × 1435 Capital hackathon (April 2026)".
+- **FTC hook figure (relay 1500).** The $3,000 median (phone-initiated scams, 60+, 2025) is kept, credited to press coverage; ftc.gov cannot be opened from cloud sessions. Open the FTC PDF linked in `docs/research/MARKET-CARRIERS-LEGAL.md` and either cite the page or change the number before presenting.
+
 - **Psychologist agent model.** `.claude/agents/psychologist.md` says `model: fable`, which HANDOFF rule 11 forbids, and the agent type is not loaded in cloud sessions. Every psychologist run uses a general-purpose subagent told to read and follow that file, on `sonnet` (research, reviews) or `opus` (audits of the spec and launch kit).
 - **Spec defaults** (all in `docs/SPEC.md` decision log): blocking needs reject + score ≤ 0.15 + a named red flag; follow-ups capped at 3; 75 s whole-call deadline; disclosure via Twilio `<Say>`; generic rejection line; no hang-up when the caller does not know the name; voice message for blocked callers; pushes only for stopped, warned and hung-up calls.
 - **Auth v1:** one `ADMIN_SECRET` for the whole install plus an optional per-person family code that only sees that person. Reverse by not issuing family codes.

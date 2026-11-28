@@ -43,6 +43,11 @@ Slides 7, 9, 10 and 11 are for questions.
 
 Only if a real test call has worked beforehand: replace 0:45 to 1:10 with a call from a volunteer's phone to the GuardLine number on speaker. If anything fails on stage, say "and when it fails, it rings her anyway" and show the dashboard entry, which should say "Put through with a caution".
 
+### Before you go on stage
+
+- Sign in to the real dashboard once beforehand. Ten wrong passwords within 15 minutes lock sign-in from that address for the rest of those 15 minutes, even with the right one (`src/auth.ts`).
+- Open `https://www.rding.dev/NJX-hacks26/` on your phone and the deck on the projector (`launch/deck/`, arrow keys or space; one slide fills the screen).
+
 ## Claims checklist
 
 | Claim in the scripts | Where it is true |
