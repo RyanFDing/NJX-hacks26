@@ -76,6 +76,8 @@ let flash = ''; // one-time notice for the next page
 const isAdmin = () => !!session && session.role === 'admin';
 let cleanup = null; // function run when leaving a route
 let renderGen = 0;
+let doneGen = 0; // the last render that finished drawing
+let askTimer = null; // the Settings "ask on the phone" poll
 const recCache = new Map();
 
 const alertBox = () => $('#alert');
@@ -136,7 +138,13 @@ async function act(btn, fn) {
   if (btn) btn.disabled = true;
   clearError();
   try { return await fn(); } catch (e) { report(e); return undefined; }
-  finally { if (btn) { btn.disabled = false; if (had && btn.isConnected && !btn.hidden) btn.focus(); } }
+  finally {
+    if (btn) {
+      btn.disabled = false;
+      const lost = document.activeElement === btn || document.activeElement === document.body || !document.activeElement;
+      if (had && lost && btn.isConnected && !btn.hidden) btn.focus();
+    }
+  }
 }
 
 async function getRec(rid, fresh = false) {
@@ -198,7 +206,11 @@ function confirmDialog({ title, body, confirmLabel = 'Confirm', danger = false, 
     const input = typeName ? h('input', { type: 'text', id: `${id}-in`, autocomplete: 'off' }) : null;
     const ok = h('button', { value: 'ok', class: `btn primary${danger ? ' danger' : ''}`, disabled: !!typeName }, confirmLabel);
     const cancel = h('button', { value: 'cancel', class: 'btn', autofocus: true, type: 'submit', formnovalidate: true }, 'Cancel');
-    if (input) input.addEventListener('input', () => { ok.disabled = input.value.trim().toLowerCase() !== typeName.trim().toLowerCase(); });
+    if (input) {
+      input.addEventListener('input', () => { ok.disabled = input.value.trim().toLowerCase() !== typeName.trim().toLowerCase(); });
+      // Enter would press the first button (Cancel): confirm instead when the name matches.
+      input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); if (!ok.disabled) ok.click(); } });
+    }
     const d = h('dialog', { class: 'dlg', 'aria-labelledby': `${id}-t` },
       h('form', { method: 'dialog' },
         h('h2', { id: `${id}-t` }, title),
@@ -283,6 +295,7 @@ const routes = [
 async function render() {
   const gen = ++renderGen;
   if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
+  if (askTimer) { clearInterval(askTimer); askTimer = null; }
   clearError();
   const hash = location.hash || '#/';
   try {
@@ -307,8 +320,15 @@ async function render() {
       renderNav(key);
       const params = m.slice(1).map(decodeURIComponent);
       const c = await fn(...params, gen);
-      if (gen !== renderGen) { if (typeof c === 'function') c(); return; }
+      if (gen !== renderGen) {
+        if (typeof c === 'function') c();
+        // This slow page drew over a newer one that had already finished: draw the newer one again
+        // (DASHBOARD-CODE-REVIEW #2).
+        if (doneGen === renderGen) render();
+        return;
+      }
       if (typeof c === 'function') cleanup = c;
+      doneGen = gen;
       focusTitle();
       return;
     }
@@ -322,6 +342,11 @@ async function render() {
   }
 }
 window.addEventListener('hashchange', render);
+// The skip link moves focus only; as a hash it would be routed away (DASHBOARD-CODE-REVIEW #3).
+document.querySelector('a.skip')?.addEventListener('click', (ev) => {
+  ev.preventDefault();
+  const m = $('#main'); if (m) { m.setAttribute('tabindex', '-1'); m.focus(); }
+});
 
 // ---------- login ----------
 function viewLogin() {
@@ -408,7 +433,7 @@ async function viewPeople() {
   if (!people.length) {
     kids.push(h('div', { class: 'card' },
       h('p', { class: 'lead' }, 'No one protected yet. Add the person you want to protect.'),
-      h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: '#/setup/1' }, 'Add someone and start setup'))));
+      h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: '#/setup/1', onclick: resetWiz }, 'Add someone and start setup'))));
   } else {
     kids.push(h('ul', { class: 'list' }, people.map((p) => {
       const e = encodeURIComponent(p.id);
@@ -420,7 +445,7 @@ async function viewPeople() {
         !p.fallback_set && h('div', { class: 'small' }, notFinishedText(p) + ' (setup step 4)'),
         h('div', { class: 'row' }, h('a', { href: `#/p/${e}`, 'aria-label': `See calls for ${p.name}` }, 'See calls'), h('a', { href: `#/p/${e}/settings`, 'aria-label': `Settings for ${p.name}` }, 'Settings')));
     })));
-    kids.push(h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: '#/setup/1' }, 'Add another person')));
+    kids.push(h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: '#/setup/1', onclick: resetWiz }, 'Add another person')));
   }
   const svc = h('div', { role: 'status' });
   drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id, people.length === 1 ? people[0] : null);
@@ -595,7 +620,7 @@ async function viewHome(rid) {
       stampNow();
       if (sig() !== last) { pending = true; if (data.calls.length > before) announce('A new call came in.'); }
       maybeRedraw();
-    } catch (err) { if (err.status !== 401) showError('GuardLine could not refresh. It will try again in a few seconds.'); }
+    } catch (err) { if (err.status !== 401 && stamp.isConnected) stamp.textContent = 'GuardLine could not refresh. It will try again in a few seconds.'; }
   }, 15000);
   return () => clearInterval(timer);
 }
@@ -785,6 +810,7 @@ async function viewSettings(rid) {
     h('div', { class: 'cta-row' }, save));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    const sm = $('#save-msg'); if (sm) sm.textContent = '';
     await act(save, async () => {
       const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, ...(admin ? { weekly_summary: weekly.checked } : {}), retention_days: Number(ret.value), ...(pickedPreset(form) ? { preset: pickedPreset(form) } : {}) });
       recCache.set(rid, r); announce('Settings saved'); const m = $('#save-msg'); if (m) m.textContent = 'Saved.';
@@ -831,7 +857,13 @@ async function viewSettings(rid) {
       askB.addEventListener('click', () => act(askB, async () => {
         const res = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'visibility' });
         askMsg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`; announce(askMsg.textContent);
-        let n = 0; const t = setInterval(async () => { n++; try { const r = await getRec(rid, true); if (r.visibility === 'all') { clearInterval(t); render(); } } catch { /* ignore */ } if (n > 20 || !askB.isConnected) clearInterval(t); }, 3000);
+        if (askTimer) clearInterval(askTimer);
+        let n = 0;
+        const t = askTimer = setInterval(async () => {
+          n++;
+          if (n > 20 || !askB.isConnected) { clearInterval(t); return; }
+          try { const r = await getRec(rid, true); if (r.visibility === 'all' && askB.isConnected) { clearInterval(t); render(); } } catch { /* ignore */ }
+        }, 3000);
       }));
       visKids.push(h('div', { class: 'cta-row' }, askB), askMsg);
     }
@@ -892,7 +924,9 @@ async function viewSettings(rid) {
         }
         const cd = res.headers.get('content-disposition') || '';
         const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-        const name = (m && m[1] ? decodeURIComponent(m[1]).replace(/[\\/]/g, '_') : '') || 'guardline-backup.db';
+        let raw = m && m[1] ? m[1] : '';
+        try { raw = decodeURIComponent(raw); } catch { /* keep it as sent */ }
+        const name = raw.replace(/[\\/]/g, '_') || 'guardline-backup.db';
         const url = URL.createObjectURL(await res.blob());
         const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -927,6 +961,7 @@ async function viewSettings(rid) {
       if (rec.has_family_code && !(await confirmDialog({ title: 'Make a new family code?', body: 'The old code will stop working.', confirmLabel: 'Make a new code' }))) return;
       await act(mk, async () => {
         const r = await api('POST', `/recipients/${e}/family-code`);
+        rec.has_family_code = true; mk.textContent = 'Make a new family code';
         codeOut.replaceChildren(h('p', {}, 'Give this code to a family member. It is shown only once.'), h('div', { class: 'code bigcode', id: 'family-code' }, r.code), h('div', { class: 'cta-row' }, copyButton(() => r.code, 'Copy code')));
         announce('Family code made');
       });
@@ -995,6 +1030,12 @@ const STEP_TITLES = ['What it costs', 'Talk to them first', 'Who we are protecti
 const storeGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const storeSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* ignore */ } };
 const WL = () => wiz.draft.label || 'your parent';
+// A new person starts from blank, never on top of the last person set up (DASHBOARD-CODE-REVIEW #1).
+function resetWiz() {
+  wiz.rid = null;
+  wiz.draft = { name: '', label: '', real_number: '', family_name: '', family_phone: '', guardline_number: '' };
+  wiz.visibility = 'concerns'; wiz.route = 'A'; wiz.carrier = '';
+}
 
 function wizHref(step) { return step <= 3 || (step === 4 && !wiz.rid) ? `#/setup/${step}` : `#/p/${encodeURIComponent(wiz.rid)}/setup/${step}`; }
 
@@ -1304,10 +1345,14 @@ async function step8() {
   // 3. live status
   const statusEl = h('div', { 'aria-live': 'polite', id: 'step8-status' });
   // 4. turn on
-  const onBtn = nextBtn('Turn on GuardLine', (b) => act(b, async () => {
-    const r = await api('POST', `/recipients/${e}/go-live`, {});
-    recCache.set(rid, r && r.id ? r : { ...rec, live_at: new Date().toISOString() }); announce('GuardLine is on'); await poll(true);
-  }), true, 'step8-status step8-why');
+  const onBtn = nextBtn('Turn on GuardLine', async (b) => {
+    await act(b, async () => {
+      const r = await api('POST', `/recipients/${e}/go-live`, {});
+      recCache.set(rid, r && r.id ? r : { ...rec, live_at: new Date().toISOString() }); announce('GuardLine is on'); await poll(true);
+    });
+    // act() turns the button back on; it stays off once GuardLine is on (DASHBOARD-CODE-REVIEW #5).
+    onBtn.disabled = !rec.consent_at || !!rec.live_at || !!rec.declined_at;
+  }, true, 'step8-status step8-why');
   const why = h('p', { class: 'small', id: 'step8-why' }, `This turns on once ${L} has said yes.`);
   const fallback = h('button', { type: 'button', class: 'linkbtn' }, `I can't call ${L} now. Turn it on and ask on the first call`);
   fallback.addEventListener('click', async () => {
