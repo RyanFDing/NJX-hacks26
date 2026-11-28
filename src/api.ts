@@ -49,8 +49,10 @@ function str(v: unknown, max: number): string | null {
  * choice)." with no number, name, reason or transcript (PRO-BAR M3).
  */
 export function detailsKept(r: RecipientRow, c: CallRecord): boolean {
-  if (r.visibility === 'all' || c.voicemail_sid) return true;
-  return c.outcome === 'blocked' || c.outcome === 'held' || c.outcome === 'hung_up' || c.outcome === 'missed';
+  if (r.visibility === 'all') return true;
+  // A call she did not pick up was one GuardLine had already put through (or a saved number):
+  // under her default, its caller and any message stay private (PSYCH-REVIEW-6 M4).
+  return c.outcome === 'blocked' || c.outcome === 'held' || c.outcome === 'hung_up';
 }
 
 /** Kept for callers that only need yes/no. Every call is listed now; details may be withheld. */
@@ -64,7 +66,7 @@ export function publicCall(c: CallRecord, r?: RecipientRow) {
     return {
       id: c.id, recipient_id: c.recipient_id ?? null, caller_number: null, caller_name: null, stated_purpose: null,
       outcome: c.outcome, decision_source: c.decision_source ?? null, sure: null, risk_reasoning: null, red_flags: [],
-      questions_asked: null, screening_ms: null, transcript: null, has_voicemail: false, voicemail_seconds: null,
+      questions_asked: null, screening_ms: null, transcript: null, has_voicemail: !!c.voicemail_sid, voicemail_seconds: null,
       voicemail_text: null, details_kept: false, created_at: c.created_at,
     };
   }
@@ -302,6 +304,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.get('/recipients/:rid/calls/:id/voicemail', async (req, res) => {
     const c = getCallById(db, req.recipient!.id, String(req.params.id));
     if (!c?.voicemail_sid) return bad(res, 404, 'No message for this call.');
+    if (!detailsKept(req.recipient!, c)) return bad(res, 403, `This message is private by ${req.recipient!.label}'s choice. Nothing is shown unless ${req.recipient!.label} shares it.`);
     try {
       const upstream = await control.fetchRecordingMp3(c.voicemail_sid);
       if (!upstream.ok || !upstream.body) return bad(res, 502, 'Twilio did not return the message. Try again in a minute.');

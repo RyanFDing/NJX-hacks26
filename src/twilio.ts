@@ -216,7 +216,9 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
       const call = getCallBySid(db, callSid);
       if (call && call.recipient_id === r.id && Number.isFinite(seconds) && seconds >= 1) {
         setVoicemail(db, callSid, recSid, seconds);
-        deps.alert('voicemail', r);
+        // A message on a call she did not pick up is hers: no push to the family unless she chose
+        // to let them see every call (PSYCH-REVIEW-6 M4).
+        if (call.outcome !== 'missed' || r.visibility === 'all') deps.alert('voicemail', r);
         if (deps.transcribe) {
           const t = deps.transcribe;
           // Give Twilio a moment to finish the file, then transcribe it for the dashboard.

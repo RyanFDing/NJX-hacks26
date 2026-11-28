@@ -213,6 +213,17 @@ describe('API behaviour', () => {
     expect(all.body.find((c: any) => c.id === 'CAok').caller_name).toBe('Ruth');
   });
 
+  it('under the default, a message left on a call she did not pick up stays private', async () => {
+    const rid = addMargaret(deps.db).id;
+    logCall(deps.db, { id: 'CAmiss', recipient_id: rid, caller_number: '+15559990001', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: null, risk_reasoning: 'x', outcome: 'missed', decision_source: 'loop', transcript: null, created_at: new Date().toISOString() });
+    setVoicemail(deps.db, 'CAmiss', 'RE00000000000000000000000000000009', 7);
+    const { setVoicemailText } = await import('../src/db.js');
+    setVoicemailText(deps.db, 'CAmiss', 'Hi it is Linda from church');
+    const c = (await request(app).get(`/api/recipients/${rid}/calls`).set(auth)).body.find((x: any) => x.id === 'CAmiss');
+    expect(c).toMatchObject({ details_kept: false, has_voicemail: true, voicemail_text: null, caller_number: null });
+    expect((await request(app).get(`/api/recipients/${rid}/calls/CAmiss/voicemail`).set(auth)).status).toBe(403);
+  });
+
   it('refuses numbers that would loop: GuardLine number equal to a real number, here or for another person', async () => {
     const rid = addMargaret(deps.db).id;
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ guardline_number: '+15550001111' })).status).toBe(400);
