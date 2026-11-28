@@ -78,10 +78,10 @@ describe('Twilio webhooks', () => {
     expect(res.text.match(/<Dial/g)).toHaveLength(1);
   });
 
-  it('a number with no protected person hangs up politely', async () => {
+  it('a number with no protected person returns an error so Twilio\'s fallback rings her (fail open)', async () => {
     const res = await post(app, '/voice/incoming', { CallSid: 'CA1', From: '+15559990000', To: '+15554443333' });
-    expect(res.text).toContain('not set up');
-    expect(res.text).toContain('<Hangup/>');
+    expect(res.status).toBe(503);
+    expect(res.text).not.toContain('<Hangup');
   });
 
   it('loop guard: a call coming back from her own GuardLine number takes a message instead of screening', async () => {

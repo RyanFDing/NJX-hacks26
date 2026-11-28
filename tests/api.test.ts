@@ -233,6 +233,22 @@ describe('API behaviour', () => {
     expect((await request(app).post(`/api/recipients/${rid}/calls/CAloop/trust`).set(auth)).status).toBe(400);
   });
 
+  it('the admin can download a backup of the database; a family code cannot', async () => {
+    const rid = addMargaret(deps.db).id;
+    const res = await request(app).get('/api/backup').set(auth).buffer(true).parse((r, cb) => { const chunks: Buffer[] = []; r.on('data', (c: Buffer) => chunks.push(c)); r.on('end', () => cb(null, Buffer.concat(chunks))); });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toMatch(/guardline-backup-/);
+    expect((res.body as Buffer).subarray(0, 15).toString()).toBe('SQLite format 3');
+    updateRecipient(deps.db, rid, { family_code_hash: hashCode('ABCD-EFGH-JKLM-NPQR') });
+    const login = await request(app).post('/api/login').send({ secret: 'ABCD-EFGH-JKLM-NPQR' });
+    expect((await request(app).get('/api/backup').set('Cookie', login.headers['set-cookie'][0].split(';')[0])).status).toBe(403);
+  });
+
+  it('reports whether screening is working', async () => {
+    const res = await request(app).get('/api/service-status').set(auth);
+    expect(res.body).toHaveProperty('ok');
+  });
+
   it('validates settings', async () => {
     const rid = addMargaret(deps.db).id;
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ retention_days: 0 })).status).toBe(400);

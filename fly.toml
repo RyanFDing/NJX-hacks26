@@ -20,6 +20,8 @@ primary_region = "iad"
 [mounts]
   source = "guardline_data"
   destination = "/data"
+  # Fly keeps daily snapshots of the volume; keep two weeks of them. check: key name from memory of Fly docs.
+  snapshot_retention = 14
 
 [http_service]
   internal_port = 8080

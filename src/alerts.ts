@@ -4,7 +4,7 @@
 
 import type { RecipientRow, Outcome } from './types.js';
 
-export type AlertKind = Outcome | 'voicemail' | 'test' | 'declined';
+export type AlertKind = Outcome | 'voicemail' | 'test' | 'declined' | 'service_down';
 
 export interface AlertMessage {
   title: string;
@@ -29,6 +29,8 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
       return r.alert_forwarded ? { title: 'GuardLine: call put through', body: `GuardLine put a call through to ${who}.`, priority: 'default', tags: 'telephone' } : null;
     case 'declined':
       return { title: 'GuardLine: turned off', body: `${who} pressed 2: they do not want GuardLine answering their calls. GuardLine has stopped. Open to see.`, priority: 'high', tags: 'no_entry' };
+    case 'service_down':
+      return { title: 'GuardLine: screening is not working', body: `GuardLine's screening service has not answered for the last few calls. Calls to ${who} still ring through, with a caution. Check the OpenAI account's credit and key. Open to see.`, priority: 'high', tags: 'wrench' };
     case 'test':
       return { title: 'GuardLine: test', body: 'This is a test from GuardLine. Real alerts look like this.', priority: 'high', tags: 'warning' };
     case 'whitelisted':

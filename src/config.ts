@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 
 // Only load .env in non-test environments
 if (process.env.NODE_ENV !== 'test') {
-  dotenv.config();
+  dotenv.config({ quiet: true });
 }
 
 export interface Config {
@@ -38,9 +38,8 @@ export interface Config {
 const REQUIRED_VARS = ['ADMIN_SECRET', 'PUBLIC_BASE_URL', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'OPENAI_API_KEY'] as const;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  for (const varName of REQUIRED_VARS) {
-    if (!env[varName]) throw new Error(`Missing required environment variable: ${varName}`);
-  }
+  const missing = REQUIRED_VARS.filter(v => !env[v]);
+  if (missing.length) throw new Error(`Missing required environment variable${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}. See .env.example.`);
   if (env.ADMIN_SECRET!.length < 12) {
     throw new Error('ADMIN_SECRET must be at least 12 characters');
   }

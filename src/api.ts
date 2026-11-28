@@ -3,6 +3,10 @@
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import crypto from 'crypto';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { serviceStatus } from './service-health.js';
 import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import type { CallControl } from './call-control.js';
@@ -98,6 +102,27 @@ export function createApiRouter(deps: ApiDeps): Router {
   });
 
   router.get('/forwarding-codes', (_req, res) => res.json(FORWARDING_CODES));
+
+  // Whether screening has been failing (shown as a banner on the dashboard).
+  router.get('/service-status', (_req, res) => res.json(serviceStatus()));
+
+  // A copy of the whole database, for the admin to keep somewhere safe. Contains every person's
+  // calls and settings, so admin only, never cached.
+  router.get('/backup', requireAdmin, async (_req, res) => {
+    const file = path.join(os.tmpdir(), `guardline-backup-${crypto.randomUUID()}.db`);
+    try {
+      await db.backup(file);
+      res.setHeader('Content-Type', 'application/vnd.sqlite3');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Disposition', `attachment; filename="guardline-backup-${new Date().toISOString().slice(0, 10)}.db"`);
+      res.send(await fs.readFile(file));
+    } catch (err) {
+      console.error('Backup failed:', err instanceof Error ? err.message : err);
+      bad(res, 500, 'The backup could not be made. Try again in a minute.');
+    } finally {
+      fs.rm(file, { force: true }).catch(() => {});
+    }
+  });
 
   // ── Recipients ──
   router.get('/recipients', (req, res) => {

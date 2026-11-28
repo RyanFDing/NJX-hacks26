@@ -40,8 +40,10 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   const r = getRecipientByGuardlineNumber(db, String(req.body.To || ''));
 
   if (!r) {
-    console.warn(`Incoming call to a number with no protected person (${maskNumber(String(req.body.To || ''))})`);
-    xml(res, sayAndHangup('This number is not set up yet. Goodbye.'));
+    // No person for this number: perhaps the database was lost. Answer with an error so Twilio
+    // runs the number's fallback, which rings her directly (fail open), instead of hanging up.
+    console.warn(`Incoming call to a number with no protected person (${maskNumber(String(req.body.To || ''))}); returning 503 so Twilio's fallback rings through`);
+    res.status(503).type('text/plain').send('No protected person for this number');
     return;
   }
   const rid = encodeURIComponent(r.id);

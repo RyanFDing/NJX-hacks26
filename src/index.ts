@@ -13,6 +13,16 @@ import { screenCall, transcribeAudio, type ScreenInput } from './screener.js';
 import { buildAlert, sendAlert, type AlertKind } from './alerts.js';
 import { runRetention } from './retention.js';
 import type { RecipientRow, ScreeningDecision } from './types.js';
+import { createRequire } from 'module';
+
+const VERSION: string = (() => {
+  // Works from src/ (tsx) and from dist/src/ (the built image).
+  const req = createRequire(import.meta.url);
+  for (const p of ['../package.json', '../../package.json']) {
+    try { return req(p).version as string; } catch { /* try the next */ }
+  }
+  return 'unknown';
+})();
 
 export interface AppDeps {
   db: Database.Database;
@@ -51,7 +61,16 @@ export function createApp(deps?: AppDeps): Express {
   });
 
   app.get('/health', (_req, res) => {
-    res.json({ status: 'ok' });
+    // Touches the database so a lost or read-only volume shows up as unhealthy.
+    if (deps) {
+      try {
+        deps.db.prepare('SELECT 1').get();
+      } catch {
+        res.status(503).json({ status: 'database unavailable' });
+        return;
+      }
+    }
+    res.json({ status: 'ok', version: VERSION });
   });
 
   if (deps) {
@@ -95,9 +114,21 @@ export function createServer_(deps: AppDeps): Server {
 
 async function main() {
   const { loadConfig } = await import('./config.js');
-  const config = loadConfig();
-  const db = new Database(config.dbPath);
-  initDb(db);
+  let config: Config;
+  let db: Database.Database;
+  try {
+    config = loadConfig();
+  } catch (err) {
+    console.error(`GuardLine cannot start: ${err instanceof Error ? err.message : err}`);
+    process.exit(1);
+  }
+  try {
+    db = new Database(config.dbPath);
+    initDb(db);
+  } catch (err) {
+    console.error(`GuardLine cannot open its database at ${config.dbPath}: ${err instanceof Error ? err.message : err}. Check that the folder exists and is writable (on Fly.io: the volume is mounted at /data).`);
+    process.exit(1);
+  }
   const imported = migrateLegacyEnv(db, config.legacy);
   if (imported) console.log('Imported the single-person settings from .env as the first protected person.');
   const deps = defaultDeps(db, config);

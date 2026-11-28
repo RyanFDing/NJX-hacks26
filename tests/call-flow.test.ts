@@ -4,6 +4,9 @@ import { getCallById, addSecurityFact, updateRecipient, getRecipient } from '../
 import { CALL_DEADLINE_MS, SCREENER_TIMEOUT_MS } from '../src/core/decision.js';
 import { LINES, NEVER_SAY } from '../src/core/lines.js';
 import { makeDeps, addMargaret } from './helpers.js';
+import { resetServiceHealth, serviceStatus } from '../src/service-health.js';
+
+beforeEach(() => resetServiceHealth());
 import type { ScreeningDecision } from '../src/types.js';
 
 const approve: ScreeningDecision = { action: 'approve', confidence: 0.93, reasoning: 'Pharmacy about a prescription.', red_flags: [], iteration: 1 };
@@ -189,6 +192,18 @@ describe('CallFlow fails open (slice 4)', () => {
     expect(c.risk_reasoning).toMatch(/could not reach Twilio/);
     expect(deps.alert).toHaveBeenCalledWith('held', expect.anything());
     expect(deps.alert).not.toHaveBeenCalledWith('blocked', expect.anything());
+  });
+
+  it('after 3 screening failures in a row the family gets one "screening is not working" push', async () => {
+    const runs = [];
+    for (let i = 0; i < 4; i++) {
+      const s = setup(async () => { throw new Error('insufficient_quota'); });
+      opening(s.flow);
+      await vi.runAllTimersAsync();
+      runs.push(s.deps.alert.mock.calls.filter(c => c[0] === 'service_down').length);
+    }
+    expect(runs).toEqual([0, 0, 1, 1]);
+    expect(serviceStatus().ok).toBe(false);
   });
 
   it('decides only once', async () => {

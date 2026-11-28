@@ -222,6 +222,8 @@ export function rateLimit(opts: { windowMs: number; max: number; message?: strin
 // ── Twilio webhook signatures ────────────────────────────────────────────────
 
 /** Rejects any /voice request that is not signed by Twilio for exactly our public URL. */
+let lastSignatureWarning = 0;
+
 export function twilioSignature(config: Config) {
   return (req: Request, res: Response, next: NextFunction) => {
     const signature = req.headers['x-twilio-signature'];
@@ -229,6 +231,13 @@ export function twilioSignature(config: Config) {
     const ok = typeof signature === 'string'
       && twilio.validateRequest(config.twilioAuthToken, signature, url, req.body ?? {});
     if (!ok) {
+      // Log (at most once a minute): a wrong PUBLIC_BASE_URL makes every real call fail here,
+      // which silently turns screening off while the fallback still rings her.
+      const now = Date.now();
+      if (now - lastSignatureWarning > 60_000) {
+        lastSignatureWarning = now;
+        console.warn(`Twilio signature check failed for ${url}${typeof signature === 'string' ? '' : ' (no signature header)'}. If this is a real Twilio call, PUBLIC_BASE_URL must be exactly the address set in Twilio.`);
+      }
       res.status(403).type('text/plain').send('Forbidden');
       return;
     }

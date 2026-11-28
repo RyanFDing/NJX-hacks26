@@ -15,6 +15,7 @@ import { LINES } from './core/lines.js';
 import { getSecurityContext, logCall, countCallsFrom } from './db.js';
 import { blockWithVoicemail, forwardCall } from './twiml.js';
 import { maskNumber } from './phone.js';
+import { noteServiceFailure, noteServiceSuccess } from './service-health.js';
 
 export interface FlowDeps {
   db: Database.Database;
@@ -115,7 +116,9 @@ export class CallFlow {
         SCREENER_TIMEOUT_MS + 500,
       );
       gated = applyGates(decision, { followupsAsked: this.followups, hasFacts: facts.length > 0, ruleHits, vaguePurpose: isVaguePurpose(this.transcript), facts, recipientName: r.name });
+      noteServiceSuccess();
     } catch (err) {
+      if (noteServiceFailure(r.id)) this.deps.alert('service_down', r);
       const msg = err instanceof Error ? err.message : String(err);
       const timedOut = /time/i.test(msg) || err instanceof TimeoutError;
       console.error(`[${this.callSid}] screener failed (${msg}); failing open`);
@@ -148,6 +151,7 @@ export class CallFlow {
   onVoiceFailure(reason: string): void {
     if (this.finished) return;
     console.error(`[${this.callSid}] voice assistant failed (${reason}); failing open`);
+    if (noteServiceFailure(this.deps.recipient.id)) this.deps.alert('service_down', this.deps.recipient);
     void this.finish(failOpen('error', 'The voice assistant stopped working, so the call was put through with a caution.', this.round));
   }
 

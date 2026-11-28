@@ -6,6 +6,7 @@ describe('GET /health', () => {
   it('answers without a session and without data', async () => {
     const res = await request(createApp()).get('/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok' });
+    expect(res.body).toMatchObject({ status: 'ok' });
+    expect(Object.keys(res.body).sort()).toEqual(['status', 'version']);
   });
 });
