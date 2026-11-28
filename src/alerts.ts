@@ -28,9 +28,9 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
     case 'forwarded':
       return r.alert_forwarded ? { title: 'GuardLine: call put through', body: `GuardLine put a call through to ${who}.`, priority: 'default', tags: 'telephone' } : null;
     case 'declined':
-      return { title: 'GuardLine: turned off', body: `${who} pressed 2: they do not want GuardLine answering their calls. GuardLine has stopped. Open to see.`, priority: 'high', tags: 'no_entry' };
+      return { title: 'GuardLine: turned off', body: `${who} pressed 2 to say no. GuardLine has stopped and ${who}'s calls ring through as before. Please talk with ${who}. Open to see.`, priority: 'high', tags: 'no_entry' };
     case 'service_down':
-      return { title: 'GuardLine: screening is not working', body: `GuardLine's screening service has not answered for the last few calls. Calls to ${who} still ring through, with a caution. Check the OpenAI account's credit and key. Open to see.`, priority: 'high', tags: 'wrench' };
+      return { title: 'GuardLine: screening is not working', body: `GuardLine could not check the last few calls to ${who}. Those calls still ring through, with a caution. Most often the OpenAI account is out of credit. Open to see.`, priority: 'high', tags: 'wrench' };
     case 'test':
       return { title: 'GuardLine: test', body: 'This is a test from GuardLine. Real alerts look like this.', priority: 'high', tags: 'warning' };
     case 'whitelisted':

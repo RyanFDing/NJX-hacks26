@@ -30,7 +30,7 @@
     calls: [
       call('c1', 'blocked', 60, { caller_name: 'Sam', stated_purpose: 'bail money', risk_reasoning: 'Asked for gift cards and secrecy.', red_flags: ['gift cards', 'secrecy'], transcript: transcript, has_voicemail: true, voicemail_seconds: 12 }),
       call('c2', 'held', 300, { sure: false, risk_reasoning: 'Could not tell who the caller was.', red_flags: ['urgency'], decision_source: 'timeout' }),
-      call('c10', 'missed', 200, { decision_source: 'loop', sure: null, has_voicemail: true, voicemail_seconds: 5, voicemail_text: 'Hi, it is Sam from next door, please call me back when you can.' }),
+      call('c10', 'missed', 200, { caller_number: 'unknown', decision_source: 'loop', sure: null, has_voicemail: true, voicemail_seconds: 5, voicemail_text: 'Hi, it is Sam from next door, please call me back when you can.' }),
       call('c3', 'forwarded', 900, { caller_name: 'Pat from the clinic', stated_purpose: 'appointment' }),
       call('c4', 'whitelisted', 1200, { decision_source: 'trusted', sure: null }),
       call('c5', 'hung_up', 1500, { sure: null, decision_source: 'caller' }),

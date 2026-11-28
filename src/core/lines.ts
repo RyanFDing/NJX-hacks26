@@ -33,7 +33,7 @@ export const WHISPER = {
     return `${who} set up GuardLine to answer calls from numbers you have not saved. If that is all right, press 1. If you do not want it, press 2 and ${who} will be told. To hear this again, press 3.`;
   },
   consentYes: 'Thank you.',
-  consentNo: (familyName: string) => `Thank you. GuardLine will stop answering your calls, and ${familyName.trim() || 'your family'} will be told.`,
+  consentNo: (familyName: string) => `Thank you. GuardLine will stop answering your calls. Your phone will ring as it always did, and ${familyName.trim() || 'your family'} will be told.`,
 };
 
 /** Words that must never be spoken to a caller (they accuse the caller). Checked by tests. */

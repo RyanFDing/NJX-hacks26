@@ -1,26 +1,29 @@
 # Deploying and running GuardLine on Fly.io
 
-GuardLine runs as ONE always-on Fly machine with a 1 GB volume holding the SQLite database. Never scale it to two machines (SQLite has one writer and a volume attaches to one machine). You need accounts at Fly.io (a card is required), Twilio (upgraded from trial, with one number) and OpenAI (with some credit). The script works on macOS and Linux; on Windows, use WSL.
+This takes about 10 to 20 minutes (estimate; not yet timed by a real person). Have these ready before you start: a Fly.io account (it asks for a card), a Twilio account that has been upgraded from the free trial and has one phone number, and an OpenAI account with some credit. You will paste three secret values. Nothing is connected to a real phone until you finish the dashboard steps, so if something stops, nobody's calls are affected.
+
+This script has not yet been run by many people. If a message makes no sense, stop and ask: it is not you.
+
+The script works on macOS and Linux; on Windows, use WSL. You need Node and npm only for the `npm run` shortcut. If you do not have Node installed, run only:  `bash scripts/deploy-fly.sh`
 
 ## 1. Deploy with the script
 
 ```bash
-git clone https://github.com/RyanFDing/NJX-hacks26 && cd NJX-hacks26 && git checkout finish
-npm install            # only needed to run `npm run`; or call the script directly (below)
+git clone https://github.com/RyanFDing/NJX-hacks26 && cd NJX-hacks26 && git checkout finish   # "finish" is the branch with the finished version
 fly auth login         # once; the script checks this for you
 npm run deploy:fly     # same as: bash scripts/deploy-fly.sh
 ```
 
-It asks for an app name, a region (default `iad`), your Twilio Account SID and Auth Token, and your OpenAI key (hidden as you type). To skip questions, set `APP_NAME`, `FLY_REGION`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `OPENAI_API_KEY` in the environment first.
+It asks for an app name (it becomes part of the web address, so do not use your family name; for example `guardline-mom-7f3`), a region (default `iad`), your Twilio Account SID and Auth Token, and your OpenAI key (hidden as you paste; it answers "Got it." after each). To skip questions, set `APP_NAME`, `FLY_REGION`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `OPENAI_API_KEY` in the environment first.
 
 It then creates the app and the volume `guardline_data` if they are missing, makes an admin password (first run only), sets `PUBLIC_BASE_URL`, saves the secrets, deploys, waits for `/health`, and prints:
 
 - the dashboard address,
-- the admin password (first run only: write it down, it is not shown again),
-- the Twilio voice address `https://<app>.fly.dev/voice/incoming`,
+- the admin password (first run only: save it in a password manager or write it on paper; it is not shown again),
+- a reminder that the server is running but not protecting anyone yet,
 - "Next: open the dashboard and follow the 9 setup steps."
 
-It never prints your Twilio token or OpenAI key, and it never edits the committed `fly.toml` (it uses a temporary copy with your app name). Running it again is safe: it rebuilds and redeploys and leaves your secrets and password alone. Lost the admin password? Set a new one: `fly secrets set ADMIN_SECRET='at least 12 characters' --app <app>`.
+It never prints your Twilio token or OpenAI key, and it never edits the committed `fly.toml` (it uses a temporary copy with your app name). A lot of technical text scrolls past during the build; that is normal. Running it again is safe: it rebuilds and redeploys and leaves your secrets and password alone. To upgrade later it reminds you of the exact command (`APP_NAME=<app> npm run deploy:fly`). If you type a different name on a re-run it says it will make a NEW, empty server and waits for Enter; press Ctrl-C and run `fly apps list` if you meant to upgrade. Lost the admin password? Set a new one: `fly secrets set ADMIN_SECRET='at least 12 characters' --app <app>`.
 
 ## 2. Deploy by hand
 
@@ -36,7 +39,7 @@ fly deploy
 curl https://<your-app>.fly.dev/health     # should answer {"status":"ok", ...}
 ```
 
-`PUBLIC_BASE_URL` must be exactly `https://<your-app>.fly.dev`, with no trailing slash and no typo (see section 7). The admin password is whatever you set as `ADMIN_SECRET`; read it back from your own notes, Fly will not show it.
+The Twilio voice address is `https://<your-app>.fly.dev/voice/incoming` (dashboard setup step 4 sets it for you). `PUBLIC_BASE_URL` must be exactly `https://<your-app>.fly.dev`, with no trailing slash and no typo (see section 7). The admin password is whatever you set as `ADMIN_SECRET`; read it back from your own notes, Fly will not show it.
 
 ## 3. Updating to a new version
 
@@ -77,7 +80,7 @@ The server answers `GET https://<app>.fly.dev/health` with `{"status":"ok"}`. An
 
 **Twilio balance.** If your Twilio balance runs out, calls stop being screened and may fail to reach her at all, and the Twilio-hosted fallback stops too. In the Twilio console, open Billing and turn on **auto-recharge**, and keep the card current.
 
-**OpenAI credit.** If your OpenAI credit runs out (or the key is wrong or revoked), GuardLine fails open: calls ring through to her unscreened, and the family gets a push alert, "screening service is not answering". If you get that alert, add credit at platform.openai.com and make a test call. Consider turning on OpenAI's auto-recharge too.
+**OpenAI credit.** If your OpenAI credit runs out (or the key is wrong or revoked), GuardLine fails open: calls ring through to her unscreened, and the family gets a push alert titled "GuardLine: screening is not working". If you get that alert, add credit at platform.openai.com and make a test call. Consider turning on OpenAI's auto-recharge too.
 
 **Wrong `PUBLIC_BASE_URL`.** Twilio signs every webhook with the exact address it called. If `PUBLIC_BASE_URL` does not match (typo, `http` instead of `https`, old app name, trailing slash), every call fails the signature check and is not screened. The server logs it: `Twilio signature check failed for ... PUBLIC_BASE_URL must be exactly the address set in Twilio.` See it with `fly logs --app <app>`. Fix:
 
@@ -88,5 +91,8 @@ fly secrets set PUBLIC_BASE_URL=https://<your-app>.fly.dev --app <app>
 and make sure the number's voice URL in Twilio is `https://<your-app>.fly.dev/voice/incoming`. Re-running `npm run deploy:fly` with the same app name also resets it.
 
 ## Other useful commands
+
+Never scale GuardLine to two machines: it keeps its history in a single database file on a single volume. Run exactly one machine.
+
 
 `fly logs --app <app>` (live log), `fly status --app <app>`, `fly secrets list --app <app>` (names only, values are never shown), `fly ssh console --app <app>`.

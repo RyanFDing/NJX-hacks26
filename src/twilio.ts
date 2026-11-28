@@ -36,7 +36,7 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   const base = config.publicBaseUrl;
   const callSid = String(req.body.CallSid || '');
   const rawFrom = String(req.body.From || '');
-  const from = normalizeNumber(rawFrom) ?? (rawFrom || 'unknown');
+  let from = normalizeNumber(rawFrom) ?? (rawFrom || 'unknown');
   const r = getRecipientByGuardlineNumber(db, String(req.body.To || ''));
 
   if (!r) {
@@ -63,6 +63,11 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
 
   // Loop guard: a call she did not answer, forwarded back by her carrier. Take a message instead.
   if (from === r.guardline_number) {
+    // The carrier shows GuardLine's own number here; the real caller is the one GuardLine just
+    // put through. Use that number if it is clear, otherwise record the caller as unknown.
+    const recent = db.prepare("SELECT caller_number FROM calls WHERE recipient_id = ? AND outcome IN ('forwarded', 'held', 'whitelisted') AND created_at >= ? ORDER BY created_at DESC LIMIT 1")
+      .get(r.id, new Date(Date.now() - 3 * 60_000).toISOString()) as { caller_number: string } | undefined;
+    from = recent?.caller_number ?? 'unknown';
     log('missed', 'loop', 'She did not answer a call GuardLine put through; the caller was offered a voice message.');
     xml(res, blockWithVoicemail({
       line: LINES.notAvailable,

@@ -9,13 +9,15 @@
 #   APP_NAME  FLY_REGION  TWILIO_ACCOUNT_SID  TWILIO_AUTH_TOKEN  OPENAI_API_KEY
 #
 # Written without access to Fly.io: every flag marked "# check:" is from memory of flyctl.
-set -euo pipefail
+set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 say()  { printf '%s\n' "$*"; }
 fail() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
+# Any unexpected flyctl or shell error lands here, in plain words (stderr).
+trap 'say "" >&2; say "Something stopped. Nothing is connected to a real phone yet, so no one is affected. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2' ERR
 
 # 1. flyctl installed and logged in -------------------------------------------------
 if command -v flyctl >/dev/null 2>&1; then
@@ -40,9 +42,17 @@ command -v openssl >/dev/null 2>&1 || fail "openssl is not installed. Install it
 
 # 2. questions ------------------------------------------------------------------------
 APP_NAME="${APP_NAME:-}"
+if [ -z "$APP_NAME" ]; then
+  # check: --json output of apps list has a "Name" field
+  EXISTING="$("$FLY" apps list --json 2>/dev/null | grep -o '"[Nn]ame": *"guardline[^"]*"' | sed 's/.*"\(guardline[^"]*\)"$/\1/' | paste -sd, - | sed 's/,/, /g' || true)"
+  if [ -n "$EXISTING" ]; then
+    say "You already have: ${EXISTING}. To upgrade one, type its name. To make a new, separate server, type a new name."
+  fi
+fi
 while :; do
   if [ -z "$APP_NAME" ]; then
-    read -r -p "Name for your GuardLine server (lowercase letters, digits, dashes; e.g. guardline-smith): " APP_NAME
+    read -r -p "Name for your GuardLine server. Letters, digits and dashes. It becomes part of its web address, so do not use your family name. Example: guardline-k7q2
+> " APP_NAME
   fi
   if [[ "$APP_NAME" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] && [ "${#APP_NAME}" -le 30 ]; then
     break
@@ -71,21 +81,39 @@ if [ "$APP_FOUND" = 1 ]; then
 fi
 has_secret() { printf '%s' "$SECRETS_JSON" | grep -q "\"$1\""; }
 
-ask_secret() { # name, prompt: prompts only when the value is missing from both env and Fly
-  local name="$1" prompt="$2" value="${!1:-}"
-  if [ -z "$value" ] && ! has_secret "$name"; then
-    [ -t 0 ] || fail "$name is needed. Set it in the environment and run again."
-    read -r -s -p "$prompt (typing is hidden): " value
-    printf '\n'
-    [ -n "$value" ] || fail "$name cannot be empty."
+# ask_secret NAME "prompt" REGEX "what to say when the shape is wrong"
+# Prompts only when the value is missing from both the environment and Fly. Trims spaces,
+# re-asks that one value on a wrong shape, and never prints the value.
+ask_secret() {
+  local name="$1" prompt="$2" re="$3" bad="$4" value="${!1:-}"
+  value="${value#"${value%%[![:space:]]*}"}"; value="${value%"${value##*[![:space:]]}"}"
+  if [ -z "$value" ] && has_secret "$name"; then
+    printf -v "$name" '%s' ""
+    return 0
   fi
+  while :; do
+    if [ -z "$value" ]; then
+      [ -t 0 ] || fail "$name is needed. Set it in the environment and run again."
+      read -r -s -p "${prompt} (nothing will appear as you paste; press Enter when you have pasted it): " value
+      printf '\n'
+      value="${value#"${value%%[![:space:]]*}"}"; value="${value%"${value##*[![:space:]]}"}"
+    fi
+    if [ -n "$value" ] && [[ "$value" =~ $re ]]; then
+      say "  Got it (${#value} characters)."
+      break
+    fi
+    say "$bad"
+    [ -t 0 ] || fail "$name has the wrong shape."
+    value=""
+  done
   printf -v "$name" '%s' "$value"
 }
-ask_secret TWILIO_ACCOUNT_SID "Twilio Account SID (starts with AC)"
-ask_secret TWILIO_AUTH_TOKEN  "Twilio Auth Token"
-ask_secret OPENAI_API_KEY     "OpenAI API key (starts with sk-)"
-[ -z "$TWILIO_ACCOUNT_SID" ] || [[ "$TWILIO_ACCOUNT_SID" =~ ^AC[0-9a-fA-F]{32}$ ]] || fail "That Twilio Account SID does not look right. It is AC followed by 32 letters and digits."
-[ -z "$OPENAI_API_KEY" ] || [[ "$OPENAI_API_KEY" == sk-* ]] || fail "That OpenAI key does not look right. It starts with sk-."
+ask_secret TWILIO_ACCOUNT_SID "Twilio Account SID" '^AC[0-9a-fA-F]{32}$' \
+  "That does not look like a Twilio Account SID. It starts with AC and is 34 characters long. Copy it again from the first page of the Twilio Console and paste it here."
+ask_secret TWILIO_AUTH_TOKEN "Twilio Auth Token" '^[0-9a-zA-Z]{20,64}$' \
+  "That does not look like a Twilio Auth Token. Copy it again from the first page of the Twilio Console (click Show) and paste it here."
+ask_secret OPENAI_API_KEY "OpenAI API key" '^sk-[^[:space:]]+$' \
+  "That does not look like an OpenAI key. It starts with sk-. Make a new one at platform.openai.com and paste it here."
 
 # 3. temporary copy of fly.toml with the app name (the committed file is not edited) ----
 WORK="$(mktemp -d)"
@@ -96,8 +124,13 @@ grep -q "^app = \"${APP_NAME}\"" "$FLY_TOML" || fail "Could not write the app na
 
 # 4. app and volume ---------------------------------------------------------------------
 if [ "$APP_FOUND" = 0 ]; then
+  if [ -t 0 ]; then
+    say ""
+    say "There is no server called ${APP_NAME} on your Fly account. This will make a NEW, empty server. If you meant to upgrade the one you made earlier, press Ctrl-C now and run:  fly apps list"
+    read -r -p "Press Enter to make a new server, or Ctrl-C to stop. " _
+  fi
   say "Creating the app ${APP_NAME} ..."
-  "$FLY" apps create "$APP_NAME" || fail "Could not create the app. The name may be taken; try another."
+  "$FLY" apps create "$APP_NAME" || fail "That name is already used by someone on Fly. Run this again and choose another name."
 fi
 
 VOLUMES_JSON="$("$FLY" volumes list --app "$APP_NAME" --json 2>/dev/null || true)" # check: --json on volumes list
@@ -111,7 +144,7 @@ FIRST_RUN=0
 ADMIN_SECRET_NEW=""
 if ! has_secret ADMIN_SECRET; then
   FIRST_RUN=1
-  ADMIN_SECRET_NEW="$(openssl rand -base64 18)"
+  ADMIN_SECRET_NEW="$(openssl rand -hex 12)"
 fi
 
 # shortcut: values go on the command line, so another user on this computer could see them in
@@ -127,32 +160,35 @@ say "Saving settings (they are not shown) ..."
 
 # 6. deploy -------------------------------------------------------------------------------
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
-say "Building and deploying. This takes a few minutes ..."
+say "Building and deploying. A lot of technical text will scroll past; that is normal. This takes a few minutes (not yet timed)."
 # check: --config path outside the repo, --dockerfile absolute path, --build-arg
 "$FLY" deploy --app "$APP_NAME" --config "$FLY_TOML" --dockerfile "$ROOT/Dockerfile" --build-arg "GIT_SHA=${GIT_SHA}" "$ROOT"
 
 # 7. wait for /health -----------------------------------------------------------------------------
-say "Waiting for ${BASE_URL}/health ..."
+say "Waiting for the server to start (up to two minutes) ..."
 OK=0
 for _ in $(seq 1 30); do
   if curl -fsS --max-time 5 "${BASE_URL}/health" 2>/dev/null | grep -q 'ok'; then OK=1; break; fi
   sleep 4
 done
 [ "$OK" = 1 ] || fail "The server did not answer at ${BASE_URL}/health within two minutes.
-  Look at the log:  $FLY logs --app ${APP_NAME}
-  Then run this command again (it is safe)."
+  Wait one minute and run this command again; it is safe. If it stops again, send the last 20 lines of:  $FLY logs --app ${APP_NAME}"
 
 # 8. plain-words finish ---------------------------------------------------------------------------------
 say ""
-say "GuardLine is running."
+say "The server is running. It is not protecting anyone yet: no calls have been changed."
+say "Nothing happens to anyone's phone until you finish the setup steps in the dashboard."
 say ""
-say "Dashboard:         ${BASE_URL}"
+say "Dashboard:        ${BASE_URL}"
 if [ "$FIRST_RUN" = 1 ]; then
-  say "Admin password:    ${ADMIN_SECRET_NEW}"
-  say "                   Write this down; it is not shown again."
+  say "Admin password:   ${ADMIN_SECRET_NEW}"
+  say "                  Save it in your password manager or write it on paper now."
+  say "                  This is the only time it is shown."
+  say "                  If you lose it, you can make a new one with:"
+  say "                    fly secrets set ADMIN_SECRET='at least 12 characters' --app ${APP_NAME}"
 else
-  say "Admin password:    unchanged (this was an upgrade)."
+  say "Admin password:   unchanged (this was an upgrade)."
 fi
-say "Twilio voice URL:  ${BASE_URL}/voice/incoming"
 say ""
-say "Next: open the dashboard and follow the 9 setup steps."
+say "Next: open the dashboard on your phone or computer and follow the 9 setup steps."
+say "To upgrade this server later, run:  APP_NAME=${APP_NAME} npm run deploy:fly"

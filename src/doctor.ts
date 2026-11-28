@@ -35,18 +35,21 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   const f = d.fetchImpl ?? fetch;
   const checks: Check[] = [];
 
-  // Address
+  // Wording reviewed by the psychologist (PSYCH-REVIEW-3, finding 6): the family sees these, so
+  // every problem comes with something they can type or click. Variable names stay in server logs.
   const base = new URL(config.publicBaseUrl);
+  const app = env.FLY_APP_NAME ?? (base.hostname.endsWith('.fly.dev') ? base.hostname.split('.')[0] : '<your-app>');
   const local = ['localhost', '127.0.0.1'].includes(base.hostname);
+  const ADDR = "GuardLine's web address";
   if (base.protocol !== 'https:' && !local) {
-    checks.push(fail('Public address', `PUBLIC_BASE_URL is ${config.publicBaseUrl}, not https.`, 'Use the https address of this server; Twilio and browsers need https.'));
+    checks.push(fail(ADDR, "GuardLine's address starts with http, not https.", `Twilio and browsers need https. In the terminal, run:  fly secrets set PUBLIC_BASE_URL=https://${app}.fly.dev --app ${app}`));
   } else if (env.FLY_APP_NAME && base.hostname !== `${env.FLY_APP_NAME}.fly.dev`) {
-    checks.push(warn('Public address', `PUBLIC_BASE_URL is ${config.publicBaseUrl}, but this Fly app is ${env.FLY_APP_NAME}.fly.dev.`, 'Fine if you use your own domain; otherwise set PUBLIC_BASE_URL to the fly.dev address, or every real call will fail the Twilio signature check.'));
+    checks.push(warn(ADDR, `The address GuardLine uses is ${config.publicBaseUrl}, but this server is ${env.FLY_APP_NAME}.fly.dev.`, `If you did not set up your own web address, calls will not be checked. Run:  fly secrets set PUBLIC_BASE_URL=https://${app}.fly.dev --app ${app}`));
   } else {
-    checks.push(ok('Public address', config.publicBaseUrl));
+    checks.push(ok(ADDR, config.publicBaseUrl));
   }
   if (env.FLY_APP_NAME && !config.trustProxy) {
-    checks.push(warn('Proxy setting', 'TRUST_PROXY is off on Fly.io.', 'Set TRUST_PROXY=1 (fly.toml does this) so rate limits see real visitor addresses.'));
+    console.warn('Doctor: TRUST_PROXY is off on Fly.io; rate limits will see the proxy address. Set TRUST_PROXY=1.');
   }
 
   // Database
@@ -54,51 +57,56 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
     getOrCreateMeta(db, 'doctor_write_test', () => new Date().toISOString());
     db.prepare("UPDATE meta SET value = ? WHERE key = 'doctor_write_test'").run(new Date().toISOString());
     if (env.FLY_APP_NAME && !config.dbPath.startsWith('/data/')) {
-      checks.push(fail('Database', `The database is at ${config.dbPath}, not on the /data volume.`, 'Set DB_PATH=/data/guardline.db, or every call history is lost on the next deploy.'));
+      checks.push(fail('Saved history', 'The history is saved in the wrong place, so it would be lost the next time you upgrade.', `Run:  fly secrets set DB_PATH=/data/guardline.db --app ${app}`));
     } else {
-      checks.push(ok('Database', `Writable at ${config.dbPath}.`));
+      checks.push(ok('Saved history', 'GuardLine can save its history.'));
     }
   } catch (err) {
-    checks.push(fail('Database', `Cannot write the database (${err instanceof Error ? err.message : err}).`, 'Check that the /data volume is mounted and writable, then restart.'));
+    console.error('Doctor: database write failed:', err instanceof Error ? err.message : err);
+    checks.push(fail('Saved history', 'GuardLine cannot save its history.', `Restart the server:  fly machine restart --app ${app}. If it happens again, send the last 20 lines of  fly logs --app ${app}  to whoever is helping you.`));
   }
 
   // Twilio
   const people = listRecipients(db);
   try {
     const type = await control.accountType();
-    if (type === 'full') checks.push(ok('Twilio account', 'Upgraded (not a trial).'));
-    else if (type === 'trial') checks.push(fail('Twilio account', 'This is a Twilio trial account.', 'Upgrade it in the Twilio Console (Billing). On a trial, callers hear a trial message and GuardLine cannot ring her.'));
-    else checks.push(fail('Twilio account', 'Twilio did not answer.', 'Check TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN, and that the account is active.'));
+    const who = people[0]?.label || 'them';
+    if (type === 'full') checks.push(ok('Twilio account', 'Upgraded (not a trial). This check cannot see your balance: open Billing in the Twilio Console and turn on auto-recharge.'));
+    else if (type === 'trial') checks.push(fail('Twilio account', 'This is a Twilio trial account.', `Upgrade it in the Twilio Console (Billing). On a trial, callers hear a trial message and GuardLine cannot ring ${who}.`));
+    else checks.push(fail('Twilio account', 'Twilio did not answer.', 'The Twilio Account SID or Auth Token may be wrong, or the account is closed. Check them in the Twilio Console.'));
     const voiceUrl = `${config.publicBaseUrl}/voice/incoming`;
     for (const r of people) {
       const label = `GuardLine number for ${r.label}`;
       const n = await control.findNumber(r.guardline_number);
       if (!n) { checks.push(fail(label, `${r.guardline_number} is not in this Twilio account.`, 'Check the number in Settings, or buy it in the Twilio Console.')); continue; }
-      if (n.voiceUrl !== voiceUrl) checks.push(fail(label, `Calls to ${r.guardline_number} go to ${n.voiceUrl || 'nowhere'}, not to this server.`, 'Open setup step 4 and press "Connect this number".'));
-      else if (!n.voiceFallbackUrl) checks.push(warn(label, 'Connected, but there is no backup if this server is down.', 'Open setup step 4 and press "Make sure calls reach her if GuardLine stops working".'));
+      if (n.voiceUrl !== voiceUrl) checks.push(fail(label, `Calls to ${r.guardline_number} do not reach GuardLine.`, 'Open setup step 4 and press "Connect this number".'));
+      else if (!n.voiceFallbackUrl) checks.push(warn(label, `Connected, but calls would not reach ${r.label} if GuardLine stopped working.`, `Open setup step 4 and press "Make sure calls reach ${r.label} if GuardLine stops working".`));
       else checks.push(ok(label, 'Connected, with a backup.'));
     }
   } catch (err) {
-    checks.push(fail('Twilio account', `Twilio could not be reached (${err instanceof Error ? err.message : err}).`, 'Check the Twilio keys and this server\'s internet access.'));
+    console.error('Doctor: Twilio check failed:', err instanceof Error ? err.message : err);
+    checks.push(fail('Twilio account', 'Twilio could not be reached.', 'The Twilio Account SID or Auth Token may be wrong, or the account is closed. Check them in the Twilio Console.'));
   }
   if (!people.length) checks.push(warn('Protected people', 'No one is set up yet.', 'Open the dashboard and add the person you want to protect.'));
 
   // OpenAI (or another compatible provider)
   try {
     const res = await f(`${config.openaiBaseUrl}/models`, { headers: { Authorization: `Bearer ${config.openaiApiKey}` }, signal: AbortSignal.timeout(8000) });
+    const OAI = 'OpenAI account';
     if (res.status === 401) {
-      checks.push(fail('Model provider', 'The OpenAI key was not accepted.', 'Make a new key at platform.openai.com and set OPENAI_API_KEY.'));
+      checks.push(fail(OAI, 'OpenAI did not accept the key.', `Make a new key at platform.openai.com, then run:  fly secrets set OPENAI_API_KEY=sk-... --app ${app}`));
     } else if (!res.ok) {
-      checks.push(warn('Model provider', `The provider answered ${res.status}.`, 'Check the account has credit and the key is active.'));
+      checks.push(warn(OAI, `OpenAI answered with an error (${res.status}).`, 'Check the account has credit at platform.openai.com and the key is active.'));
     } else {
       const body = await res.json() as { data?: { id: string }[] };
       const ids = new Set((body.data ?? []).map(m => m.id));
       const missing = [config.screenerModel, config.realtimeModel, config.transcribeModel].filter(m => ids.size && !ids.has(m));
-      if (missing.length) checks.push(fail('Model provider', `The key works, but these models are not available to it: ${missing.join(', ')}.`, 'Set SCREENER_MODEL, REALTIME_MODEL or TRANSCRIBE_MODEL to models your account has (see .env.example).'));
-      else checks.push(ok('Model provider', 'The key works and the models are available.'));
+      if (missing.length) checks.push(fail(OAI, `The key works, but your OpenAI account cannot use: ${missing.join(', ')}.`, 'Ask whoever set up the server to choose models your account has (see .env.example).'));
+      else checks.push(ok(OAI, 'The key is accepted and the models exist. This check cannot see how much credit is left. Look at your balance at platform.openai.com.'));
     }
   } catch (err) {
-    checks.push(fail('Model provider', `Could not reach ${config.openaiBaseUrl} (${err instanceof Error ? err.message : err}).`, 'Check OPENAI_BASE_URL and this server\'s internet access.'));
+    console.error('Doctor: OpenAI check failed:', err instanceof Error ? err.message : err);
+    checks.push(fail('OpenAI account', 'GuardLine could not reach OpenAI.', 'Try again in a minute. If it keeps failing, send the last 20 lines of  fly logs  to whoever is helping you.'));
   }
 
   // ntfy
@@ -106,9 +114,9 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   for (const s of servers) {
     try {
       const res = await f(`${s.replace(/\/+$/, '')}/v1/health`, { signal: AbortSignal.timeout(5000) });
-      checks.push(res.ok ? ok('Alerts (ntfy)', `${s} is reachable.`) : warn('Alerts (ntfy)', `${s} answered ${res.status}.`, 'Send a test alert from Settings to check.'));
+      checks.push(res.ok ? ok('Alerts to your phone', `${s} is reachable.`) : warn('Alerts to your phone', `${s} answered with an error.`, 'Press "Send a test alert" in Settings to check.'));
     } catch {
-      checks.push(warn('Alerts (ntfy)', `Could not reach ${s}.`, 'Check the alert server address in Settings, then send a test alert.'));
+      checks.push(warn('Alerts to your phone', `Could not reach ${s}.`, 'Check the alert address in Settings, then press "Send a test alert".'));
     }
   }
 

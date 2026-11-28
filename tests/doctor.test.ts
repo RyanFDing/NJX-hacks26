@@ -25,14 +25,16 @@ describe('doctor', () => {
     const byName = (n: string) => checks.filter(x => x.name.startsWith(n));
     expect(byName('Twilio account')[0].level).toBe('fail');
     expect(byName('GuardLine number')[0].fix).toMatch(/Connect this number/);
-    expect(byName('Model provider')[0].detail).toMatch(/key was not accepted/);
-    expect(byName('Database')[0].fix).toMatch(/\/data/);
-    expect(byName('Public address')[0].level).toBe('warn');
+    expect(byName('OpenAI account')[0].detail).toMatch(/did not accept the key/);
+    expect(byName('Saved history')[0].fix).toMatch(/fly secrets set DB_PATH=\/data\/guardline.db --app guardline-test/);
+    expect(byName("GuardLine's web address")[0].level).toBe('warn');
+    // No variable names on the family's screen except inside a command to run.
+    for (const c of checks) expect(c.detail).not.toMatch(/PUBLIC_BASE_URL|TRUST_PROXY|DB_PATH|SCREENER_MODEL/);
   });
 
   it('names models the key cannot use', async () => {
     const deps = makeDeps();
     const checks = await runDoctor({ ...deps, fetchImpl: modelsOk(['some-other-model']), env: {} });
-    expect(checks.find(x => x.name === 'Model provider')!.detail).toMatch(/not available/);
+    expect(checks.find(x => x.name === 'OpenAI account')!.detail).toMatch(/cannot use/);
   });
 });

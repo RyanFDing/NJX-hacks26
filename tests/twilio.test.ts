@@ -88,7 +88,11 @@ describe('Twilio webhooks', () => {
     const res = await incoming('+15550002222');
     expect(res.text).not.toContain('<Connect');
     expect(res.text).toContain('<Record');
-    expect(getCallById(deps.db, rid, 'CA100')).toMatchObject({ outcome: 'missed', decision_source: 'loop' });
+    expect(getCallById(deps.db, rid, 'CA100')).toMatchObject({ outcome: 'missed', decision_source: 'loop', caller_number: 'unknown' });
+    // When GuardLine just put a call through, the missed call is attributed to that caller.
+    logCall(deps.db, { id: 'CAfwd', recipient_id: rid, caller_number: '+15559990123', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.9, risk_reasoning: null, outcome: 'forwarded', transcript: null, created_at: new Date().toISOString() });
+    await incoming('+15550002222', { CallSid: 'CA101' });
+    expect(getCallById(deps.db, rid, 'CA101')!.caller_number).toBe('+15559990123');
   });
 
   it('callback rule: someone who spoke and hung up gets through with a caution once, silent hang-ups do not', async () => {
