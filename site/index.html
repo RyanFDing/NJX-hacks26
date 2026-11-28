@@ -94,14 +94,14 @@
               <blockquote class="whisper" id="panel-whisper"></blockquote>
               <div class="panel-split">
                 <p class="label">She says yes first</p>
-                <p class="body-sm">During setup, GuardLine calls her once with you beside her. She presses 1 to turn it on, or 2 to say no.</p>
+                <p class="body-sm">During setup, GuardLine calls her once with you beside her. She presses 1 to turn it on, or 2 to say no. (You can skip this; then it asks her on the first call it puts through.)</p>
               </div>
             </article>
             <article class="panel" aria-labelledby="p-you">
               <h3 class="panel-kicker"><span class="kicker-icon" data-icon="bell"></span><span id="p-you">You see</span></h3>
               <div class="push" id="panel-push"></div>
               <div class="log mini" id="panel-row"></div>
-              <p class="caption">Alerts never contain names, numbers or what was said.</p>
+              <p class="caption">Alerts never contain the caller's name or number, or what was said.</p>
             </article>
           </div>
         </div>
@@ -111,7 +111,7 @@
         <div class="wrap">
           <h2 id="promise-title" class="title center">What GuardLine is built to do</h2>
           <ul class="promises">
-            <li><span class="p-icon" data-icon="user-check"></span><div><strong>Your parent says yes first.</strong><span>GuardLine calls her during setup, with you beside her. Unless you choose to skip it, her number goes live after she presses 1.</span></div></li>
+            <li><span class="p-icon" data-icon="user-check"></span><div><strong>Your parent is asked first.</strong><span>GuardLine calls her during setup, with you beside her, and her number goes live after she presses 1. If you turn it on without that call, it asks her on the first call it puts through.</span></div></li>
             <li><span class="p-icon" data-icon="siren"></span><div><strong>A caller who says it's an emergency is always put through, with a warning to her.</strong></div></li>
             <li><span class="p-icon" data-icon="server"></span><div><strong>If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.</strong><span>Not yet tested on a live phone line.</span></div></li>
             <li><span class="p-icon" data-icon="trash"></span><div><strong>Delete her call history from GuardLine any time.</strong></div></li>
@@ -128,7 +128,7 @@
             </div>
             <div class="start-action">
               <a class="btn" href="#setup">Set it up for a parent</a>
-              <p class="caption">Today you need about an hour and two accounts (phone and AI).</p>
+              <p class="caption">Today you need about an hour and three accounts (phone, AI and a server).</p>
             </div>
           </div>
         </div>
@@ -170,7 +170,7 @@
             <label for="api-key">Your OpenAI API key</label>
             <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-..." aria-describedby="api-key-error api-key-note">
             <p id="api-key-error" class="field-error" hidden>Paste your OpenAI key first, or choose "Just the keyword rules".</p>
-            <p id="api-key-note" class="caption">Kept in this tab's memory only and sent only to api.openai.com. Closing the tab forgets it. Each call costs you a fraction of a cent.</p>
+            <p id="api-key-note" class="caption">Kept in this tab's memory only and sent only to api.openai.com. Closing the tab forgets it. Each call costs you a fraction of a cent (our estimate, unverified; see <a href="https://openai.com/api/pricing/">OpenAI pricing</a>).</p>
             <details>
               <summary>Model settings</summary>
               <label for="api-model">Model</label>
@@ -238,12 +238,12 @@
     <!-- WHAT SETUP TAKES -->
     <section id="view-setup" class="view app" aria-labelledby="setup-title" hidden>
       <h1 id="setup-title" class="h-title">What setup takes</h1>
-      <p class="lead-sm">About an hour the first time: 30 to 45 minutes to make a Twilio account, an OpenAI key and a server, then about 15 minutes of setup screens with her beside you.</p>
+      <p class="lead-sm">About an hour the first time, by our estimate: 30 to 45 minutes to make a Twilio account, an OpenAI key and a server, then about 15 minutes of setup screens with her beside you.</p>
 
       <div class="card notice">
         <span class="p-icon" data-icon="wrench"></span>
         <div>
-          <p><strong>Today this works for technical helpers.</strong> You make two accounts, copy keys and start a server from a terminal. If that isn't you, send the guide to someone who is comfortable with it.</p>
+          <p><strong>Today this works for technical helpers.</strong> You make three accounts (Twilio, OpenAI and Fly.io, which needs a card), copy keys and start a server from a terminal. If that isn't you, send the guide to someone who is comfortable with it.</p>
           <a class="btn" id="mail-guide" href="mailto:?subject=Could%20you%20help%20me%20set%20up%20GuardLine%3F">Send the guide to someone technical</a>
         </div>
       </div>
@@ -272,7 +272,7 @@
             <tr><th scope="row">Server, always on (<a href="https://fly.io/docs/about/pricing/">Fly.io pricing</a>)</th><td>about $4 a month, plus $0.15 for storage</td></tr>
             <tr><th scope="row">A call that is stopped (<a href="https://www.twilio.com/en-us/voice/pricing/us">Twilio</a> and <a href="https://openai.com/api/pricing/">OpenAI pricing</a>)</th><td>about 3 to 4 cents</td></tr>
             <tr><th scope="row">A call put through for 3 minutes (<a href="https://www.twilio.com/en-us/voice/pricing/us">Twilio</a> and <a href="https://openai.com/api/pricing/">OpenAI pricing</a>)</th><td>about 9 to 11 cents</td></tr>
-            <tr class="total"><th scope="row">5 unknown calls a day</th><td>about $15 (a realistic mix) to $21 (all put through) a month</td></tr>
+            <tr class="total"><th scope="row">5 unknown calls a day</th><td>about $15 (if 3 in 5 are stopped, a guess) to $21 (all put through) a month</td></tr>
           </tbody>
         </table>
       </div>
@@ -294,7 +294,7 @@
     <section id="view-stopped" class="view app" aria-labelledby="stopped-title" hidden>
       <h1 id="stopped-title" class="h-title">If GuardLine stopped your call</h1>
       <p class="lead-sm"><strong>Your message was passed to her family. If you know her, reach her another way.</strong></p>
-      <p>If you hung up before the tone, nothing was passed on. Call again, or reach her another way. What you said was transcribed, and her family can delete it.</p>
+      <p>If you hung up before the tone, no message was left, but her family can see that you called and what you said to the assistant. Call again, or reach her another way. Her family can delete it.</p>
       <div class="card">
         <h2 class="heading">What happened</h2>
         <p>The number you called is answered by GuardLine, an automated assistant a family set up for someone they look after. It asks who is calling and why, and puts most calls through.</p>
@@ -308,7 +308,7 @@
     <div class="wrap foot-grid">
       <div class="foot-brand">
         <p class="brand-sm">GuardLine</p>
-        <p class="caption">GuardLine won first place at the NJX × 1435 Capital hackathon in April 2026. This is a free demo with fictional calls. It has not yet answered a real phone call.</p>
+        <p class="caption">GuardLine won first place at the NJX × 1435 Capital hackathon in April 2026. This is a free demo with fictional calls. This version has not yet answered a real phone call.</p>
       </div>
       <nav aria-label="Footer" class="foot-links">
         <a href="#how">How it works</a>

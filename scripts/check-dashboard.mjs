@@ -186,7 +186,7 @@ ok(await page.evaluate(() => { const r = document.querySelector('a.logmain'); co
 ok(t.indexOf('A call came through with a caution') < t.indexOf('Voice messages') && t.indexOf('Voice messages') < t.indexOf('Callers who hung up') && t.indexOf('Callers who hung up') < t.indexOf('This week:'), 'home order: caution, voice messages, hung up, summary');
 ok((await page.locator('a[href="tel:+15555550101"]').count()) >= 1 && !/Call Mom now/.test(t) && !/may still be on the phone/.test(t), 'Call Mom is a tel: link, no urgency wording');
 await page.click('summary:has-text("not finished")');
-ok((await page.locator('details').innerText()).includes('Not finished: if GuardLine stops working, calls will not reach Mom'), 'home setup notice wording');
+ok((await page.locator('details').innerText()).includes("Not finished: if GuardLine's server is down, calls will not reach Mom"), 'home setup notice wording');
 ok(await page.evaluate(() => !document.querySelector('img[src="x"]')), 'API text is escaped (no injected img)');
 ok(t.includes('Transcript not ready yet') && t.includes('No words were found in this message.'), 'voice message transcripts: null, empty');
 ok(t.includes("A caller left Mom a voice message. It stays private unless Mom shares it.") && !t.includes('next door') && !t.includes('555-0142') && !t.includes('Caller not shown'), 'missed call with a message: nothing shown unless she shares it');
@@ -267,7 +267,7 @@ ok(t.includes('https://ntfy.sh/gl-k3x9q2m7') && t.includes('ntfy://ntfy.sh/gl-k3
 ok(/Stop only clear scams \(recommended\)/.test(t) && /Warn on more calls/.test(t) && /Never stop a call, only ask who's calling/.test(t) && await page.locator('input[name=preset][value=clear]').isChecked(), 'settings: three presets from the API, recommended is selected');
 await page.check('input[name=preset][value=warn_more]');
 await page.selectOption('#retention', '90'); await page.uncheck('#weekly-summary'); await page.click('button:has-text("Save settings")'); await page.waitForSelector('text=Saved.');
-ok(await page.evaluate(() => document.activeElement && document.activeElement.textContent === 'Save settings'), 'focus stays on Save settings after saving');
+const ae = await page.evaluate(() => document.activeElement && (document.activeElement.outerHTML || '').slice(0, 80)); ok(/Save settings/.test(ae || ''), 'focus stays on Save settings after saving (' + ae + ')');
 ok(S.people[0].retention_days === 90 && S.people[0].weekly_summary === false && S.people[0].preset === 'warn_more', 'settings patched (retention, weekly summary, preset)');
 ok(/A weekly summary push \(counts only\)/.test(t), 'weekly summary toggle');
 // what the family sees: widening needs her own key press
@@ -357,7 +357,7 @@ ok(await page.locator('button:has-text("Next")').isDisabled(), 'step4 Next stays
 ok((await page.locator('button:has-text("Continue anyway")').isHidden()), 'no "continue anyway" for a trial account');
 t = await look('step4-trial', { shot: true });
 ok(/callers would hear Twilio's trial message and GuardLine could not ring Grandma\./.test(t) && /Billing/.test(t), 'step4 trial wording');
-ok(t.includes('Make sure calls reach Grandma if GuardLine stops working') && !/TwiML Bin/.test(t), 'step4 primary action, no manual steps yet');
+ok(t.includes("Turn on the backup for when GuardLine's server is down") && !/TwiML Bin/.test(t), 'step4 primary action, no manual steps yet');
 ok(S.people.at(-1).visibility === 'concerns' && S.people.at(-1).id === 'r3' && S.people.at(-1).live_at === null, 'recipient created with default visibility, not live');
 ok(t.includes("If GuardLine's server is down, calls ring straight to Grandma once the backup is on. Your dashboard shows whether it is."), 'step4 promise wording');
 await page.click('button:has-text("Check again")'); await page.waitForSelector('text=The number is connected to GuardLine.');
@@ -365,7 +365,7 @@ S.expectHttp = true; await page.click('#auto-fallback'); await page.waitForSelec
 ok(/Twilio did not accept the automatic setup/.test(await alertText()), 'auto-fallback failure shown plainly');
 t = await look('step4-manual', { shot: true });
 ok(/Name it GuardLine fallback/.test(t) && /Primary handler fails/.test(t) && /<Response><Dial>/.test(t) && /Open Develop, then TwiML Bins|open Develop, then TwiML Bins/.test(t), 'manual steps after failure');
-await page.click('#auto-fallback'); await page.waitForSelector('text=The safety line is set.');
+await page.click('#auto-fallback'); await page.waitForSelector('text=The backup is on.');
 await look('step4-ok');
 ok(!(await page.locator('button:has-text("Next")').isDisabled()), 'step4 Next enabled once the account is full');
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 5 of 9');
@@ -452,7 +452,7 @@ const r2 = S.people.find((x) => x.id === 'r2'); r2.fallback_set = false; r2.cons
 await go('#/p/r2/setup/4'); await page.waitForTimeout(300); ok(page.url().endsWith('#/p/r2'), 'family cannot open setup routes');
 await page.reload(); await page.waitForSelector('text=GuardLine has not checked any calls this week.'); await page.click('summary:has-text("not finished")');
 ok((await page.locator('a[href*="/setup/"]').count()) === 0, 'family sees no links into setup');
-t = await page.innerText('body'); ok(/ask the person who set up GuardLine to make a test call/.test(t) && /Not finished: if GuardLine stops working/.test(t), 'family gets plain text instead of setup links');
+t = await page.innerText('body'); ok(/ask the person who set up GuardLine to make a test call/.test(t) && /Not finished: if GuardLine's server is down/.test(t), 'family gets plain text instead of setup links');
 // dark theme screenshot
 if (SHOTS) { await page.emulateMedia({ colorScheme: 'dark' }); await go('#/p/r1'); await page.waitForSelector('text=All calls'); await look('home-dark', { shot: true }); }
 // keyboard: tab reaches a call link with visible focus

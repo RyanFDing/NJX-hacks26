@@ -1,4 +1,4 @@
-# Design note: weekly "calls we stopped" summary (not built)
+# Design note: weekly "calls we stopped" summary (built: see src/weekly-summary.ts)
 
 **Why.** Alerts are quiet by design, so in a calm week the family hears nothing and may wonder whether GuardLine still works (psych review m7). A weekly summary proves it is alive without adding pushes.
 

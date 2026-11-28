@@ -1,6 +1,6 @@
 # GuardLine
 
-**It answers the phone for your mom.** Calls from numbers she hasn't saved are answered by an automated assistant first. It says it is automated, asks who is calling and why, and then puts the call through, puts it through with a short spoken caution to her and an alert to you, or stops it and takes a message for you. Her saved contacts ring straight through. If GuardLine is down, slow or unsure, her phone still rings.
+**It answers the phone for your mom.** Calls from numbers she hasn't saved are answered by an automated assistant first. It says it is automated, asks who is calling and why, and then puts the call through, puts it through with a short spoken caution to her and an alert to you, or stops it and takes a message for you. Her saved contacts ring straight through. If GuardLine is slow or unsure, her phone still rings. If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.
 
 **Try the demo:** https://www.rding.dev/NJX-hacks26/ (sample data, nothing to install; "Be the caller" runs the real decision rules). The family dashboard and the 9-step setup are there too, on fictional data: https://www.rding.dev/NJX-hacks26/dashboard/
 
@@ -18,16 +18,16 @@ GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). Thi
 ## What it does
 
 - **Works without an app.** Her carrier forwards calls she doesn't answer to the GuardLine number, and her smartphone silences numbers she hasn't saved, so strangers reach GuardLine first. Flip phones and landlines usually cannot silence unsaved numbers, so there GuardLine only gets the calls she lets ring out; for full coverage give her a new number that only GuardLine answers.
-- **Three polite questions.** "Who are you calling for?", "And what is your name?", "What is it about, in a few words?" At most one or two follow-ups. A real caller is put through in under a minute.
+- **Three polite questions.** "Who are you calling for?", "And what is your name?", "What is it about, in a few words?" At most three follow-ups. In scripted tests a real caller is put through in about 40 seconds (an estimate; not yet timed on a real call).
 - **The model proposes, code decides.** A screening model reads the conversation. Deterministic rules decide: a call is only stopped when the model is near-certain *and* names a reason. A caller who says it's an emergency is always put through, with a warning to her.
 - **She gets the warning.** When GuardLine isn't sure, she hears before the call connects: "Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call {your name}."
-- **You see what was stopped.** A web dashboard shows stopped and cautioned calls with what was said and why, voice messages from stopped callers, and one tap to always let a number through. Push alerts (via the free ntfy app) contain no names, numbers or what was said.
+- **You see what was stopped.** A web dashboard shows stopped and cautioned calls with what was said and why, voice messages from stopped callers, and one tap to always let a number through. Push alerts (via the free ntfy app) never contain the caller's name or number, or what was said.
 - **She says yes first.** Before her number goes live, GuardLine calls her (with you beside her) and asks; she presses 1 to turn it on or 2 to keep it off. By default you see only calls that were stopped or came with a caution; calls that went through cleanly keep no details: not the number, not what was said. Calls from saved numbers keep only which saved number called. Delete her call history from GuardLine any time.
 - **Built to fail open.** Screening model slow (8 s) or down, voice model drops, our server crashes mid-call, Twilio refuses an instruction: her phone rings; each path has an automated test. If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is. (The server-down path has not yet been tested on a real phone line.)
 
 ## Protect someone
 
-**Time:** about an hour the first time: 30 to 45 minutes to make three accounts and deploy, then 15 minutes of setup screens with her beside you. **Cost:** about $15 to $21 a month for 5 unknown calls a day (estimate; see [Costs](#costs)).
+**Time:** about an hour the first time (our estimate): 30 to 45 minutes to make three accounts and deploy, then 15 minutes of setup screens with her beside you. **Cost:** about $15 to $21 a month for 5 unknown calls a day (estimate; see [Costs](#costs)).
 
 You need:
 
@@ -59,9 +59,9 @@ fly deploy --ha=false   # exactly one machine
 Then open `https://<your-app>.fly.dev`, sign in with your `ADMIN_SECRET`, and follow the 9 setup steps:
 
 1. What it costs.
-2. Talk to them first (three sentences to say, and her choice of what you see).
+2. Talk to them first (four sentences to say, and what you will and won't see).
 3. Who we are protecting: her first name, a word for alerts like "Mom", her real number, your first name.
-4. The GuardLine number: paste the Twilio number and press "Connect this number", then press "Make sure calls reach Mom if GuardLine stops working" to set up a Twilio-hosted backup that rings her if your server is ever down (or follow the shown manual steps). The dashboard warns until the backup is set.
+4. The GuardLine number: paste the Twilio number and press "Connect this number", then press "Turn on the backup for when GuardLine's server is down" to set up a Twilio-hosted backup that rings her if your server is ever down (or follow the shown manual steps). The dashboard warns until the backup is set.
 5. How calls reach GuardLine: the forwarding code for her carrier, then on her phone: first save the GuardLine number in her contacts as "GuardLine call", then turn on the setting that silences unsaved numbers.
 6. People who always get through: the pharmacy, the doctor's office, her closest people, and hospital/emergency numbers.
 7. Alerts: install ntfy, subscribe to her (random) topic and send a test; choose how strict GuardLine is.
@@ -81,11 +81,11 @@ Estimated from Twilio, OpenAI and Fly.io list prices read through search summari
 | Phone number + always-on server + storage | about $5 a month |
 | A call that is stopped | about 3 to 4 cents |
 | A call put through for 3 minutes | about 9 to 11 cents |
-| One person, 5 unknown calls a day, all put through | about $19 to $21 a month (about $15 with a realistic mix) |
+| One person, 5 unknown calls a day, all put through | about $19 to $21 a month (about $15 if 3 in 5 are stopped, a guess) |
 
 ## Honest limits
 
-- The finished product has not yet taken a real phone call; the hackathon version did. Real-phone tests are listed in [docs/DECISIONS.md](docs/DECISIONS.md) under "Needs Ryan".
+- The finished product has not yet taken a real phone call. Real-phone tests are listed in [docs/DECISIONS.md](docs/DECISIONS.md) under "Needs Ryan".
 - There is no measured catch rate. The red-team set ([docs/REDTEAM.md](docs/REDTEAM.md)) is scripted and runs without a real model.
 - Skilled scams will mostly be put through with a caution rather than stopped. That is on purpose: blocking a real hospital would be worse.
 - Some real callers hang up on any automated assistant. Save the numbers that matter.

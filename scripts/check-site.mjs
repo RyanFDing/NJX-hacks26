@@ -70,8 +70,8 @@ await page.waitForSelector('#panel-row .row');
     "If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.",
     'Delete her call history from GuardLine any time.',
     "A caller who says it's an emergency is always put through, with a warning to her.",
-    'Your parent says yes first.',
-    'Today you need about an hour and two accounts (phone and AI).',
+    'Your parent is asked first.',
+    'Today you need about an hour and three accounts (phone, AI and a server).',
   ]) if (!home.text.includes(line)) fail(`landing: missing promise line "${line}"`);
   if (!/Set it up for a parent/.test(home.text)) fail('landing: missing "Set it up for a parent"');
   for (const t of ['The caller hears', 'Mom hears', 'You see']) if (!home.text.includes(t)) fail(`landing: missing panel "${t}"`);
@@ -131,7 +131,9 @@ await page.waitForSelector('#call-list .row');
       return { first: v.firstElementChild?.className || '', text: v.innerText, transcript: v.querySelectorAll('.bubble').length, callMom: [...v.querySelectorAll('button')].some(b => /Call Mom/.test(b.textContent)) };
     });
     if (!/verdict/.test(d.first)) fail(`${href}: verdict block is not first`);
-    if (!/\(fictional\)/.test(d.text)) fail(`${href}: number not marked (fictional)`);
+    // A clean call keeps no number at all (her default), so there is nothing to mark.
+    if (/o-forwarded/.test(cls) && /\(\d{3}\) \d{3}-\d{4}/.test(d.text)) fail(`${href}: cleanly put-through call shows a number`);
+    else if (!/o-forwarded/.test(cls) && !/\(fictional\)/.test(d.text)) fail(`${href}: number not marked (fictional)`);
     if (/o-forwarded/.test(cls) && (d.transcript || !/kept \(her choice\)\./.test(d.text))) fail(`${href}: cleanly put-through call shows a transcript (M3)`);
     if (/o-held/.test(cls) !== d.callMom) fail(`${href}: "Call Mom" must appear on caution calls only (M4)`);
     if (d.callMom && !/Ask how she is first\./.test(d.text)) fail(`${href}: "Call Mom" without the hint`);

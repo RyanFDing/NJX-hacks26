@@ -9,7 +9,7 @@ You need: a Twilio account **upgraded from trial**, one Twilio number, an OpenAI
 1. Follow README "Protect someone" to `fly deploy`. Open `https://<app>.fly.dev/health`: expect `{"status":"ok","version":"..."}`.
 2. `fly logs` in a second terminal for the whole test.
 3. Sign in to the dashboard with `ADMIN_SECRET`. Run setup steps 1 to 4 with phone A's number as "her real number" and the Twilio number as the GuardLine number.
-4. Step 4: press the automatic fallback button. **Check:** it says calls will reach her if GuardLine stops working. If it fails, do the manual TwiML Bin steps it shows, then "Check again". Note which one worked (the Studio flow definition is unverified).
+4. Step 4: press the automatic fallback button. **Check:** it says the backup is on. If it fails, do the manual TwiML Bin steps it shows, then "Check again". Note which one worked (the Studio flow definition is unverified).
 
 ## 1. A stranger is screened (route B, simplest)
 
@@ -73,7 +73,7 @@ From `docs/reviews/FAIL-OPEN-REVIEW.md` ("Needs a real-call test"). The code han
 - **F5. Out of OpenAI credit** (or a wrong `REALTIME_MODEL`): the caller should hear the disclosure, then be put through with a caution within about 5 seconds, and after 3 such calls the family gets "screening is not working".
 - **F6. Follow-up question while "Still checking" plays**: the follow-up must be spoken; otherwise the call waits for the 75 s deadline.
 - **F7. Route A saved-number loop**: call from a saved number and let it ring out; repeat while she is on another call. She should ring once and the caller should be offered a message. Note whether `ForwardedFrom` arrives.
-- **F8. Server down, route A**: after pressing "Make sure calls reach Mom if GuardLine stops working" again in step 4 (the fallback now rings from the GuardLine number), call her real number from an unknown phone with the server stopped. Her phone should ring showing "GuardLine call"; if she doesn't answer, the caller hears that she can't take the call.
+- **F8. Server down, route A**: after pressing "Turn on the backup for when GuardLine's server is down" again in step 4 (the fallback now rings from the GuardLine number), call her real number from an unknown phone with the server stopped. Her phone should ring showing "GuardLine call"; if she doesn't answer, the caller hears that she can't take the call.
 - **F9. Deploy mid-call**: run `fly deploy` during the questions; her phone should ring at once.
 
 ## Results

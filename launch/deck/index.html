@@ -73,7 +73,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
   <p class="kicker">GuardLine</p>
   <h1>It answers the phone for your mom.</h1>
   <p class="muted">Strangers get three polite questions. Likely scams are stopped, or ring through with a spoken caution. Real callers get through.</p>
-  <p class="small muted">Won first place at NJX × 1435 Capital, April 2026. Since then: audited our own winning build, closed its open dashboard and forgeable webhooks, and made every failure ring her phone. This deck describes the finished product; it has not yet taken a real call.</p>
+  <p class="small muted">Won first place at NJX × 1435 Capital, April 2026. Since then: audited our own winning build, closed its open dashboard and forgeable webhooks, and made screening failures ring her phone. This deck describes the finished product; it has not yet taken a real call.</p>
   <span class="n">1</span>
 </section>
 
@@ -108,7 +108,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
       <span class="badge stop">Stopped, message for family</span>
     </div>
   </div>
-  <p style="margin-top:18px"><strong>She says yes first.</strong> Before her number goes live, GuardLine calls her, with her daughter beside her: 1 turns it on, 2 keeps it off.</p>
+  <p style="margin-top:18px"><strong>She is asked first.</strong> During setup GuardLine calls her, with her daughter beside her: 1 turns it on, 2 keeps it off. (If the family skips that call, it asks on the first call it puts through.)</p>
   <p class="small muted">Saved numbers ring straight through. Smartphones: forwarding plus "silence unknown callers". Flip phones and landlines: a new GuardLine number, or forwarding for the calls she lets ring. Forwarding on real carriers is not yet tested.</p>
   <span class="n">3</span>
 </section>
@@ -121,7 +121,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     <tr><td>Flip phone or landline</td><td>No</td><td>Some</td><td>Yes, with a new number (or forwarding)</td></tr>
     <tr><td>Family sees stopped calls</td><td>No</td><td>Yes</td><td>Yes, plus voice messages</td></tr>
     <tr><td>She hears a warning before a doubtful call</td><td>No</td><td>Not found</td><td>Yes</td></tr>
-    <tr><td>She confirms it herself</td><td>n/a</td><td>Not found</td><td>Yes, presses 1</td></tr>
+    <tr><td>She confirms it herself</td><td>n/a</td><td>Not found</td><td>Yes, presses 1 (setup call, or her first put-through call)</td></tr>
     <tr><td>Rules you can read</td><td>No</td><td>No</td><td>Open source</td></tr>
   </table>
   <p class="small muted">Competitor features from public product pages and press, read through search summaries; not tested by us.</p>
@@ -162,7 +162,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
       <ul class="tight">
         <li>A caller who says it's an emergency is <strong>always put through</strong>, with a warning to her: a real nurse and a scammer sound the same, so we choose the nurse.</li>
         <li>Blocking needs a near-certain score <em>and</em> a named reason.</li>
-        <li>Innocent callers hear three polite questions. They never hear the word scam (tested).</li>
+        <li>Innocent callers hear three polite questions. GuardLine's own lines never use the word scam, and the voice model is told never to (tested).</li>
         <li>A careful scammer may still be put through, with the caution.</li>
       </ul>
     </div>
@@ -184,7 +184,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 
 <section class="slide" aria-label="Slide 8">
   <p class="kicker">Fail open</p>
-  <h2>If anything breaks, her phone still rings</h2>
+  <h2>When screening fails, her phone still rings</h2>
   <table>
     <tr><th>What fails</th><th>What happens</th></tr>
     <tr><td>Screening model slow or down</td><td>Put through with a caution after 8 s</td></tr>
@@ -193,7 +193,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     <tr><td>Our server is down</td><td>Calls ring straight to her once the backup is on; the dashboard shows whether it is</td></tr>
     <tr><td>Twilio rejects our instruction</td><td>Stream dropped, so Twilio rings her</td></tr>
   </table>
-  <p class="small muted">Each path has an automated test. Two still need a real-phone test.</p>
+  <p class="small muted">Each path has an automated test. None has been tried on a real phone line yet.</p>
   <span class="n">8</span>
 </section>
 
@@ -214,7 +214,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
   <table>
     <tr><td>A call that is stopped</td><td>about 3 to 4 cents</td></tr>
     <tr><td>A call put through for 3 minutes</td><td>about 9 to 11 cents</td></tr>
-    <tr><td>One person, 5 unknown calls a day</td><td>about $15 (realistic mix) to $21 (all put through) a month</td></tr>
+    <tr><td>One person, 5 unknown calls a day</td><td>about $15 (if 3 in 5 are stopped, a guess) to $21 (all put through) a month</td></tr>
     <tr><td>Comparable family service (Protect &amp; Assist)</td><td>$49.99 a month, list price</td></tr>
   </table>
   <p>Business model to test in the pilot: a hosted plan for families whose parent has a flip phone or landline. The bar: 10 families pre-pay above our ~$21 cost.</p>
@@ -225,7 +225,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 <section class="slide" aria-label="Slide 11">
   <p class="kicker">Why now</p>
   <ul class="tight">
-    <li>Real-time voice models now cost cents a call, and talk naturally enough to ask three questions.</li>
+    <li>Real-time voice models now cost a few cents a call (our estimate from list prices, not yet checked), and talk naturally enough to ask three questions.</li>
     <li>Phones screen for their owners now, for free, with no family view; flip phones and landlines get nothing.</li>
     <li>Scams that start with a phone call cost older people the most per victim.</li>
   </ul>

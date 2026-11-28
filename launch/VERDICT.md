@@ -19,7 +19,7 @@ No, not as it stands. Finished, GuardLine is a good open-source tool that a hand
 | one stopped call | about $0.03 to $0.04 |
 | one call put through (3 minutes) | about $0.09 to $0.11 |
 | fixed per install (number, server, volume) | about $4.99 a month |
-| one person, 5 unknown calls a day, realistic mix | about $15 a month |
+| one person, 5 unknown calls a day, if 3 in 5 are stopped (a guess) | about $15 a month |
 | one person, 5 unknown calls a day, all put through | about $19 to $21 a month |
 | ten people on one install | about $180 a month, about $18 each |
 
@@ -62,10 +62,10 @@ All from search summaries, unverified; links as given in `docs/research/MARKET-C
 
 - **Any phone.** It works through the carrier's call forwarding or a new number, so it can cover a flip phone or a landline. None of the phone-maker features can do that. There is a catch. On a phone with no "silence unknown callers" setting, her phone rings first and GuardLine only gets the calls she lets ring out, unless the family uses a new number (route B).
 - **The family can see what happened.** The family gets a dashboard of stopped and cautioned calls, push alerts with no names or numbers in them, and voice messages from stopped callers. None of the OS features or carrier suites offer a family view. The startups claim to, so this is only better than the free options.
-- **Fail open, written as rules in code.** A call goes through if the server is down, once the Twilio-hosted backup is on or the voice model drops (`<Dial>` after `<Connect>`). The same happens if the screener errors or takes more than 8 s, if 3 follow-up questions are used up, or if 75 s pass with no decision. Emergency claims are never blocked. Blocking needs a near-certain score and a named red flag (`src/core/decision.ts`). Tests cover these paths. None has been seen on a real call.
+- **Fail open, written as rules in code.** A call goes through if the voice model drops or fails to start (within about 5 s), if our server crashes mid-call (`<Dial>` after `<Connect>`), and, once the Twilio-hosted backup is on, if the server is down. The same happens if the screener errors or takes more than 8 s, if 3 follow-up questions are used up, or if 75 s pass with no decision. Emergency claims are never blocked. Blocking needs a near-certain score and a named red flag (`src/core/decision.ts`). Tests cover these paths. None has been seen on a real call.
 - **The caution whisper.** When GuardLine is unsure, she hears "Careful..." before the call connects. The warning reaches the person on the line, not just a relative's phone.
 - **Open source and self-hosted.** Records stay on the family's own server, nobody else's database holds them, and anyone can read the rules that decide a call.
-- **Her own consent.** Before her number goes live, GuardLine calls her and she presses 1 (or 2 to keep it off). Until she does, nothing is screened. The default family view hides transcripts of calls that went through cleanly. None of the competitors were found to do this.
+- **Her own consent.** Before her number goes live, GuardLine calls her and she presses 1 (or 2 to keep it off). The family can skip that call and turn it on anyway; GuardLine then asks her on the first call it puts through cleanly, so calls before that are screened without her yes. The default family view keeps nothing about calls that went through cleanly. None of the competitors were found to do this.
 
 ## Where GuardLine is actually worse
 

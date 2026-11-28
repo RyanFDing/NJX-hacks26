@@ -404,7 +404,7 @@ function declinedNotice(rec, onDone, { withAsk = true } = {}) {
 }
 let peopleNote = '';
 const pendingText = (n) => (n > 0 ? ` ${n} voice ${n === 1 ? 'message' : 'messages'} could not be deleted from Twilio yet; GuardLine will keep trying every hour.` : '');
-const notFinishedText = (rec) => `Not finished: if GuardLine stops working, calls will not reach ${lab(rec)}`;
+const notFinishedText = (rec) => `Not finished: if GuardLine's server is down, calls will not reach ${lab(rec)}`;
 
 // ---------- service status (is screening working?) ----------
 const getServiceStatus = () => api('GET', '/service-status').catch((e) => (e.status === 401 ? null : null));
@@ -880,7 +880,7 @@ async function viewSettings(rid) {
   testBtn.addEventListener('click', () => act(testBtn, async () => { await api('POST', `/recipients/${e}/alerts/test`); const m = $('#test-msg'); m.textContent = 'Test alert sent. It should arrive on your phone within a few seconds.'; announce('Test alert sent'); }));
   const ntfySec = h('section', { class: 'card', 'aria-labelledby': 'alerts-h' },
     h('h2', { id: 'alerts-h', style: 'margin-top:4px' }, 'Alerts on your phone'),
-    h('p', {}, 'GuardLine sends alerts through ntfy, a free app that shows messages on your phone. Alerts never contain names, numbers or what was said.'),
+    h('p', {}, 'GuardLine sends alerts through ntfy, a free app that shows messages on your phone. Alerts never contain the caller\'s name or number, or what was said.'),
     h('p', {}, 'Subscribe to this topic in the ntfy app: ', h('a', { href: topicUrl, target: '_blank', rel: 'noopener' }, topicUrl)),
     h('p', { class: 'small muted' }, 'With the ntfy app installed, this link opens it directly: ', h('a', { href: ntfyLink }, ntfyLink)),
     h('div', { class: 'cta-row' }, testBtn), h('p', { id: 'test-msg', class: 'small', role: 'status' }));
@@ -1153,7 +1153,7 @@ function statusPanel(st, { manual = false, onAuto, onManual } = {}) {
   else if (!st.voice_url_ok) items.push(h('div', { class: 'notice warn' }, h('p', {}, 'The number is not pointed at GuardLine yet. Press "Connect this number".')));
   else items.push(h('div', { class: 'notice ok' }, h('p', {}, 'The number is connected to GuardLine.')));
   const manualSteps = h('div', {},
-    h('p', {}, `This one-time step makes calls ring straight through to ${L} if GuardLine ever stops working.`),
+    h('p', {}, `This one-time step turns on the backup: if GuardLine's server is down, calls ring straight to ${L}.`),
     h('ol', { class: 'steps' },
       h('li', {}, 'In Twilio, open Develop, then TwiML Bins, then Create.'),
       h('li', {}, 'Name it GuardLine fallback.'),
@@ -1161,9 +1161,9 @@ function statusPanel(st, { manual = false, onAuto, onManual } = {}) {
       h('li', {}, 'Save.'),
       h('li', {}, 'Open the phone number, find "If the primary handler fails" (Primary handler fails), choose the bin, and Save.')),
     h('p', {}, 'Then press "Check again".'));
-  if (st.fallback_set) items.push(h('div', { class: 'notice ok' }, h('p', {}, `The safety line is set. If GuardLine ever stops working, calls ring straight through to ${L}.`)));
+  if (st.fallback_set) items.push(h('div', { class: 'notice ok' }, h('p', {}, `The backup is on. If GuardLine's server is down, calls ring straight to ${L}. This has not yet been tested on a live phone line.`)));
   else {
-    const auto = h('button', { type: 'button', class: 'btn primary', id: 'auto-fallback' }, `Make sure calls reach ${L} if GuardLine stops working`);
+    const auto = h('button', { type: 'button', class: 'btn primary', id: 'auto-fallback' }, `Turn on the backup for when GuardLine's server is down`);
     auto.addEventListener('click', () => onAuto && onAuto(auto));
     const hand = h('button', { type: 'button', class: 'linkbtn' }, 'Do it by hand instead');
     hand.addEventListener('click', () => onManual && onManual());
@@ -1304,7 +1304,7 @@ async function step7() {
   const msg = h('p', { role: 'status', class: 'small' });
   test.addEventListener('click', () => act(test, async () => { await api('POST', `/recipients/${encodeURIComponent(wiz.rid)}/alerts/test`); msg.textContent = 'Test alert sent. It should arrive on your phone within a few seconds. If it did not, check you subscribed to the topic below.'; announce('Test alert sent'); }));
   const body7 = h('div', {},
-    h('p', { class: 'lead' }, 'GuardLine tells you about calls through ntfy, a free app that shows alerts on your phone. Alerts never contain names, numbers or what was said.'),
+    h('p', { class: 'lead' }, 'GuardLine tells you about calls through ntfy, a free app that shows alerts on your phone. Alerts never contain the caller\'s name or number, or what was said.'),
     h('ol', { class: 'steps' },
       h('li', {}, 'Install ntfy on your phone: ', h('a', { href: 'https://apps.apple.com/app/ntfy/id1625396347', target: '_blank', rel: 'noopener' }, 'App Store (iPhone)'), ' or ', h('a', { href: 'https://play.google.com/store/apps/details?id=io.heckel.ntfy', target: '_blank', rel: 'noopener' }, 'Google Play (Android)'), '.'),
       h('li', {}, 'Subscribe to your private topic: tap ', h('a', { href: topicUrl, target: '_blank', rel: 'noopener' }, topicUrl), ' on your phone, or add the topic name ', h('span', { class: 'code' }, rec.ntfy_topic), ' in the app.'),

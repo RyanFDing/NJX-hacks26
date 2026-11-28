@@ -36,7 +36,7 @@ Assumptions: 60 seconds of screening (the caller talks about 35 s, the assistant
 | Twilio outbound to her (3 min) | 3 × $0.0140 | $0.0420 |
 | **Forwarded call total** | 0.0294 AI + 0.0340 + 0.0420 | **about $0.11** |
 
-Without the context cushion the totals are about $0.025 and $0.09; the range used on the site ("about 3 cents", "9 to 12 cents") covers both.
+Without the context cushion the totals are about $0.025 and $0.09; the range used on the site ("about 3 to 4 cents", "9 to 11 cents") rounds both.
 
 ## A month for one person
 
@@ -49,7 +49,7 @@ Five unknown calls a day, 150 a month. With route A, calls from her saved contac
 | Lean worst case (no cushion) | 150 × $0.09 = $13.50, + $4.99 | **about $19** |
 | A plausible mix: 60% stopped, 40% put through | 90 × $0.04 + 60 × $0.11 = $10.20, + $4.99 | **about $15** |
 
-The site and pitch say "about $19 a month" for 5 unknown calls a day, all put through; this table shows that is the lean figure and the cushioned one is about $21.
+The site and pitch say "about $15 to $21 a month": the low end is the 60/40 guess above, the high end the cushioned all-put-through case.
 
 ## Several people on one install
 
