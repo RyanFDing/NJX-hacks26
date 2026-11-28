@@ -12,6 +12,7 @@
   <meta property="og:url" content="https://www.rding.dev/NJX-hacks26/">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.openai.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <link rel="stylesheet" href="style.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 46'%3E%3Cpath d='M20 2 4 8v13c0 11 7 19 16 23 9-4 16-12 16-23V8z' fill='%231f5fbf'/%3E%3C/svg%3E">
 </head>
@@ -169,11 +170,9 @@
             <label for="api-key">Your OpenAI API key</label>
             <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-..." aria-describedby="api-key-error api-key-note">
             <p id="api-key-error" class="field-error" hidden>Paste your OpenAI key first, or choose "Just the keyword rules".</p>
-            <p id="api-key-note" class="caption">Kept in this tab's memory only and sent only to the address below. Closing the tab forgets it. Each call costs you a fraction of a cent.</p>
+            <p id="api-key-note" class="caption">Kept in this tab's memory only and sent only to api.openai.com. Closing the tab forgets it. Each call costs you a fraction of a cent.</p>
             <details>
               <summary>Model settings</summary>
-              <label for="api-base">API address</label>
-              <input id="api-base" type="url" value="https://api.openai.com/v1">
               <label for="api-model">Model</label>
               <input id="api-model" type="text" value="gpt-4o-mini">
             </details>
@@ -195,10 +194,11 @@
       <div class="phone" aria-live="polite" id="player-log"></div>
       <form id="reply-form" class="reply" hidden>
         <label for="reply-input" class="visually-hidden">Your reply as the caller</label>
-        <input id="reply-input" type="text" autocomplete="off" placeholder="Type what you would say">
+        <input id="reply-input" type="text" autocomplete="off" placeholder="Type what you would say" aria-describedby="reply-error">
         <button class="btn primary" type="submit">Say it</button>
+        <p id="reply-error" class="field-error" role="alert" hidden>Type what the caller says, then press Say it.</p>
       </form>
-      <div id="player-result" role="status"></div>
+      <div id="player-result"></div>
     </section>
 
     <!-- HOW IT WORKS -->

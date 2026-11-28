@@ -107,7 +107,7 @@ function bubbleHtml(you, e) {
 }
 
 /** The decision card: what GuardLine decided after one screening round, and the checks behind it. */
-function decisionHtml(round, { offline = false } = {}) {
+function decisionHtml(round, { offline = false, typed = false } = {}) {
   const g = round.gated;
   const d = round.decision;
   const emergency = g.source === 'emergency_claim';
@@ -121,7 +121,7 @@ function decisionHtml(round, { offline = false } = {}) {
     <dl>
       <div><dt>${offline ? 'Keyword rules (no model)' : 'Model'}</dt><dd>${esc(model)}</dd></div>
       <div><dt>Keyword checks</dt><dd>${n} found</dd></div>
-      <div><dt>Emergency mentioned</dt><dd>${emergency ? 'yes' : 'no'}</dd></div>
+      ${typed ? '' : `<div><dt>Emergency mentioned</dt><dd>${emergency ? 'yes' : 'no'}</dd></div>`}
       ${g.gate && !emergency ? `<div><dt>Rule applied</dt><dd>${esc(g.gate)}</dd></div>` : ''}
     </dl>
   </div>`;
@@ -262,6 +262,8 @@ const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').mat
 /* ── Optional read-aloud with the browser's own voices ── */
 const synth = window.speechSynthesis;
 function speakOn() { return !!synth && $('#speak')?.checked; }
+// Unticking "Read it aloud" stops the line being read now, too.
+$('#speak')?.addEventListener('change', (e) => { if (!e.target.checked) synth?.cancel(); });
 function speak(role, text) {
   if (!speakOn()) return Promise.resolve();
   return new Promise((resolve) => {
@@ -303,6 +305,7 @@ async function playScenario(id) {
   const s = DEMO_SCENARIOS.find(x => x.id === id);
   if (!s) { location.hash = '#try'; return; }
   const token = ++playToken;
+  synth?.cancel();
   $('#player-title').textContent = s.title;
   $('#player-label').textContent = `Scripted sample run: caller lines and model answers are pre-written; the decision rules are the real ones.${speakOn() ? '' : ' Playing as text. Tick Read it aloud to hear it.'}`;
   $('#player-log').innerHTML = '';
@@ -348,9 +351,8 @@ function judgeMode() { return document.querySelector('input[name=judge]:checked'
 async function liveJudge({ transcript, round, ruleHits }) {
   const key = $('#api-key').value.trim();
   if (!key) throw new Error('no API key entered');
-  const base = $('#api-base').value.trim().replace(/\/+$/, '');
-  // Never send a key over plain http (security review L10).
-  if (!/^https:\/\//i.test(base)) throw new Error('the API address must start with https://');
+  // The key goes to OpenAI and nowhere else (SITE-CODE-REVIEW #1).
+  const base = 'https://api.openai.com/v1';
   const model = $('#api-model').value.trim() || 'gpt-4o-mini';
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), SCREENER_TIMEOUT_MS);
@@ -394,6 +396,11 @@ function startOwn() {
 function renderOwnStart() {
   if (!own) { location.hash = '#try'; return; }
   ++playToken;
+  synth?.cancel();
+  $('#skip-play').hidden = true;
+  // Back or Forward to #own starts a fresh call, never the old transcript (SITE-CODE-REVIEW #7).
+  own = { mode: own.mode, transcript: [], step: 0, followups: 0, round: 0, busy: false };
+  $('#reply-form').querySelector('button').disabled = false;
   $('#player-title').textContent = 'Your call to Margaret';
   $('#player-label').textContent = own.mode === 'live'
     ? 'Live: your replies are judged by the real screener prompt using your key. The decision rules are the real ones.'
@@ -420,11 +427,12 @@ async function onReply(ev) {
   const text = $('#reply-input').value.trim();
   if (!text) {
     $('#reply-input').setAttribute('aria-invalid', 'true');
-    $('#reply-input').placeholder = 'Type what the caller says, then press Say it';
+    $('#reply-error').hidden = false;
     $('#reply-input').focus();
     return;
   }
   $('#reply-input').removeAttribute('aria-invalid');
+  $('#reply-error').hidden = true;
   $('#reply-input').value = '';
   own.transcript.push({ role: 'caller', text, timestamp: new Date().toISOString() });
   addBubble('caller', text);
@@ -436,6 +444,8 @@ async function onReply(ev) {
 }
 
 async function screenRound() {
+  const token = playToken;
+  const call = own;
   own.busy = true;
   $('#reply-form').querySelector('button').disabled = true;
   own.round++;
@@ -444,19 +454,22 @@ async function screenRound() {
   let gated, decision;
   try {
     if (emergencyClaim) {
-      decision = { action: 'hold_for_review', confidence: 0.5, reasoning: 'You mentioned an emergency. GuardLine never stops these calls; it puts them through at once with a caution.', red_flags: ruleHits.map(h => h.label), iteration: own.round };
+      decision = { action: 'hold_for_review', confidence: 0.5, reasoning: 'GuardLine puts this kind of call through at once, with a caution to Margaret.', red_flags: ruleHits.map(h => h.label), iteration: own.round };
       gated = applyGates(decision, { followupsAsked: own.followups, hasFacts: false, ruleHits, emergencyClaim });
     } else {
       decision = await (own.mode === 'live' ? liveJudge : offlineJudge)({ transcript: own.transcript, round: own.round, ruleHits, recipientName: RECIPIENT, facts: [], callerNumber: '+15550100199' });
       gated = applyGates(decision, { followupsAsked: own.followups, hasFacts: false, ruleHits, vaguePurpose: isVaguePurpose(own.transcript), recipientName: RECIPIENT });
     }
   } catch (err) {
-    const why = err.name === 'AbortError' ? 'it took too long' : /fetch|network/i.test(err.message) ? 'the provider could not be reached' : err.message;
+    const known = /^(no API key|your key|the model provider)/.test(err.message);
+    const why = err.name === 'AbortError' ? 'it took too long' : /fetch|network/i.test(err.message) ? 'the provider could not be reached' : known ? err.message : 'its answer could not be read';
     gated = failOpen('error', `The screener did not answer (${why}), so the call is put through with a caution. That is what GuardLine does on a real call too.`, own.round);
     decision = gated.decision;
   }
-  addHtml(decisionHtml({ decision, gated, ruleHits }, { offline: own.mode !== 'live' }));
-  own.busy = false;
+  // The visitor left this call while it was being judged: write nothing into the new page.
+  call.busy = false;
+  if (token !== playToken || call !== own) return;
+  addHtml(decisionHtml({ decision, gated, ruleHits }, { offline: own.mode !== 'live', typed: true }));
   $('#reply-form').querySelector('button').disabled = false;
   if (gated.action === 'ask') {
     own.followups++;
@@ -466,7 +479,7 @@ async function screenRound() {
   }
   say(spokenLineFor(gated.action));
   $('#reply-form').hidden = true;
-  showResult(gated, { questions: 3 + own.followups, offline: true });
+  showResult(gated, { questions: 3 + own.followups, offline: own.mode !== 'live' });
 }
 
 /* ── Phone menu sheet: aria-expanded, focus trap, Escape ── */
@@ -529,6 +542,8 @@ function show(view) {
 
 function route() {
   const h = location.hash.replace(/^#/, '');
+  // The skip link: move focus to the content, leave the view (and any call) alone.
+  if (h === 'main') { const m = $('#main'); m.setAttribute('tabindex', '-1'); m.focus(); return; }
   const [view, arg] = h.split('/');
   if (view === 'calls') { show('calls'); renderCalls(); }
   else if (view === 'call') { show('call'); renderCallDetail(arg); }

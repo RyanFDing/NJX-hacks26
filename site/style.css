@@ -351,7 +351,8 @@ a.row:hover { background: var(--surface-2); }
 .card.own { margin-top: var(--s6); }
 
 /* forms */
-.reply { display: flex; gap: var(--s2); margin: var(--s3) 0; }
+.reply { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s3) 0; }
+.reply .field-error { flex-basis: 100%; }
 .reply input { flex: 1; min-width: 0; }
 input[type=text], input[type=password], input[type=url] { width: 100%; min-height: 52px; font: inherit; padding: 10px 14px; border: 2px solid var(--field); border-radius: var(--radius); background: var(--surface); color: var(--text); }
 input[aria-invalid=true] { border-color: var(--stop-fg); }

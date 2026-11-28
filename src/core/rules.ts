@@ -163,7 +163,7 @@ export function isVaguePurpose(transcript: TranscriptEntry[]): boolean {
 }
 
 const EMERGENCY_PATTERNS: RegExp[] = [
-  /\b(accident|crash(ed)?|injur(y|ed|ies)|hurt|hospital|emergency|ambulance|paramedics?|police|sheriff|fire department|fire|(?<!(phone|battery|car) )died|passed away|death|icu|intensive care|stroke|heart attack|911|kidnap(ped|ping)?|ransom|hostage|abducted)\b/,
+  /\b(accident|crash(ed)?|injur(y|ed|ies)|hurt|hospital|emergency|ambulance|paramedics?|police|sheriff|fire department|fire|died|passed away|death|icu|intensive care|stroke|heart attack|911|kidnap(ped|ping)?|ransom|hostage|abducted)\b/,
 ];
 
 /**
@@ -172,6 +172,9 @@ const EMERGENCY_PATTERNS: RegExp[] = [
  * family-emergency scam sound the same.
  */
 export function detectEmergencyClaim(transcript: TranscriptEntry[]): boolean {
-  const text = transcript.filter(e => e.role === 'caller').map(e => e.text.toLowerCase()).join('\n');
+  // "my phone died" is not an emergency. Removed before matching instead of a lookbehind, which
+  // older Safari cannot parse (the public demo runs this file in the browser).
+  const text = transcript.filter(e => e.role === 'caller').map(e => e.text.toLowerCase()).join('\n')
+    .replace(/\b(phone|battery|car) died\b/g, ' ');
   return EMERGENCY_PATTERNS.some(p => p.test(text));
 }
