@@ -23,6 +23,8 @@ export interface CallRecord {
   voicemail_seconds?: number | null;
   /** Written transcript of the voice message, for family members who cannot listen. */
   voicemail_text?: string | null;
+  /** The family's own setup test call: kept out of the caution banner and the week's counts. */
+  is_test?: number | boolean;
   created_at: string;
 }
 

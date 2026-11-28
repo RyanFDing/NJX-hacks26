@@ -127,9 +127,10 @@
       }
       return reply(200, mine().map(function (c) { return view(r2, c); }));
     }
-    var cm = /^calls\/([^/]+)(\/voicemail|\/trust)?$/.exec(rest);
+    var cm = /^calls\/([^/]+)(\/voicemail|\/trust|\/test)?$/.exec(rest);
     if (cm) {
       if (cm[2] === '/voicemail') { var vc = S.calls.filter(function (x) { return x.id === cm[1]; })[0]; if (vc && view(r2, vc).details_kept === false) return reply(403, { error: 'It stays private unless they share it.' }); return reply(404, { error: 'Sample: there is no real recording.' }); }
+      if (cm[2] === '/test') { S.calls.forEach(function (x) { if (x.id === cm[1]) x.is_test = true; }); return reply(200, { ok: true }); }
       if (cm[2] === '/trust') {
         var src = S.calls.filter(function (x) { return x.id === cm[1]; })[0];
         var c0 = { id: 'k' + (++S.seq), phone_number: src ? src.caller_number : '+15555550200', name: (body && body.name) || (src && src.caller_name) || 'Saved caller', kind: 'trusted', relationship: null };

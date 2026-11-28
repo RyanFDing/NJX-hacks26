@@ -71,6 +71,7 @@ export function initDb(db: DB): void {
   addColumn(db, 'calls', 'voicemail_seconds INTEGER');
   addColumn(db, 'calls', 'voicemail_text TEXT');
   addColumn(db, 'calls', 'answered INTEGER NOT NULL DEFAULT 0');
+  addColumn(db, 'calls', 'is_test INTEGER NOT NULL DEFAULT 0');
   db.exec('CREATE INDEX IF NOT EXISTS calls_recipient_time ON calls (recipient_id, created_at)');
 
   // The old whitelist had UNIQUE(phone_number) across everyone; v2 is unique per person.
@@ -377,6 +378,11 @@ export function getCallBySid(db: DB, id: string): CallRecord | null {
   return r ? rowToCall(r) : null;
 }
 
+/** Mark the family's own setup test call (PSYCH-SETUP-WALK M4b). */
+export function markTestCall(db: DB, recipientId: string, callId: string): boolean {
+  return db.prepare('UPDATE calls SET is_test = 1 WHERE id = ? AND recipient_id = ?').run(callId, recipientId).changes > 0;
+}
+
 /** She picked up a call that was rung through (kept only as a flag, for the saved-number loop guard). */
 export function markAnswered(db: DB, callSid: string, recipientId: string): void {
   db.prepare('UPDATE calls SET answered = 1 WHERE id = ? AND recipient_id = ?').run(callSid, recipientId);
@@ -423,7 +429,7 @@ export interface WeekSummary { checked: number; stopped: number; caution: number
 /** `allVisible`: she chose to let the family see every call; otherwise messages on calls put through stay private and are not counted. */
 export function getSummary(db: DB, recipientId: string, now = Date.now(), allVisible = false): { week: WeekSummary; last_call_at: string | null } {
   const since = new Date(now - 7 * 86400e3).toISOString();
-  const rows = db.prepare("SELECT outcome, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL AND (? OR outcome IN ('blocked', 'held', 'hung_up'))) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome NOT IN ('whitelisted', 'missed') GROUP BY outcome").all(allVisible ? 1 : 0, recipientId, since) as { outcome: string; n: number; vm: number }[];
+  const rows = db.prepare("SELECT outcome, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL AND (? OR outcome IN ('blocked', 'held', 'hung_up'))) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome NOT IN ('whitelisted', 'missed') AND is_test = 0 GROUP BY outcome").all(allVisible ? 1 : 0, recipientId, since) as { outcome: string; n: number; vm: number }[];
   const week: WeekSummary = { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 };
   for (const r of rows) {
     week.checked += r.n;

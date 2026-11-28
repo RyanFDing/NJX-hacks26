@@ -83,6 +83,7 @@ interface Call {
 |---|---|---|
 | GET | `/api/recipients/:rid/calls?limit=50&since=ISO` | newest first, `limit` 1..200. With visibility `concerns`, calls put through cleanly or from saved numbers are listed with `details_kept: false` and no number, name, reason or transcript ("Put through. No details kept (her choice)."). |
 | GET | `/api/recipients/:rid/calls/:id` | |
+| POST | `/api/recipients/:rid/calls/:id/test` | admin: mark the family's own setup test call (left out of the caution banner and the week's counts) |
 | GET | `/api/recipients/:rid/calls/:id/voicemail` | `audio/mpeg` stream, proxied from Twilio |
 | POST | `/api/recipients/:rid/calls/:id/trust` | `{ name? }` adds the caller's number to the saved list → `201 Contact` |
 | GET | `/api/recipients/:rid/summary` | `{ week: { checked, stopped, caution, put_through, hung_up, messages }, last_call_at }` (last 7 days; `messages` counts only messages the family may hear) |

@@ -16,7 +16,7 @@ import type { CallRecord, RecipientRow } from './types.js';
 import {
   addContact, addSecurityFact, createRecipient, deleteRecipient, deleteRecipientData, getCallById, getCallHistory, getContacts,
   getRecipient, getSecurityContext, getSummary, hashCode, listRecipients, newId, removeContact, removeSecurityFact,
-  toPublicRecipient, updateRecipient, queueRecordingDelete, type RecipientUpdate,
+  toPublicRecipient, updateRecipient, queueRecordingDelete, markTestCall, type RecipientUpdate,
 } from './db.js';
 import { buildAlert, sendAlert } from './alerts.js';
 import { authBlocked, canAccess, cookieHeader, login, makeSessionToken, noteAuthFailure, requireAdmin, requireSession } from './auth.js';
@@ -71,7 +71,7 @@ export function publicCall(c: CallRecord, r?: RecipientRow) {
       id: c.id, recipient_id: c.recipient_id ?? null, caller_number: null, caller_name: null, stated_purpose: null,
       outcome: c.outcome, decision_source: null, sure: null, risk_reasoning: null, red_flags: [],
       questions_asked: null, screening_ms: null, transcript: null, has_voicemail: !!c.voicemail_sid, voicemail_seconds: null,
-      voicemail_text: null, details_kept: false, created_at: c.created_at,
+      voicemail_text: null, details_kept: false, is_test: !!c.is_test, created_at: c.created_at,
     };
   }
   let transcript = null;
@@ -94,6 +94,7 @@ export function publicCall(c: CallRecord, r?: RecipientRow) {
     has_voicemail: !!c.voicemail_sid,
     voicemail_seconds: c.voicemail_seconds ?? null,
     voicemail_text: c.voicemail_text ?? null,
+    is_test: !!c.is_test,
     created_at: c.created_at,
   };
 }
@@ -314,6 +315,12 @@ export function createApiRouter(deps: ApiDeps): Router {
     const c = getCallById(db, req.recipient!.id, String(req.params.id));
     if (!c) return bad(res, 404, 'Call not found.');
     res.json(publicCall(c, req.recipient!));
+  });
+
+  // The family's own setup test call (step 8): kept out of the caution banner and week counts.
+  router.post('/recipients/:rid/calls/:id/test', requireAdmin, (req, res) => {
+    if (!markTestCall(db, req.recipient!.id, String(req.params.id))) return bad(res, 404, 'Call not found.');
+    res.json({ ok: true });
   });
 
   router.get('/recipients/:rid/calls/:id/voicemail', async (req, res) => {

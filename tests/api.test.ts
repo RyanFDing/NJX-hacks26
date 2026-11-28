@@ -284,6 +284,15 @@ describe('API behaviour', () => {
     expect((await request(app).post(`/api/recipients/${r.id}/setup/call-her`).set(auth).send({ purpose: 'visibility' })).status).toBe(409);
   });
 
+  it('the family\'s own test call is marked and left out of the week\'s counts', async () => {
+    const rid = addMargaret(deps.db).id;
+    logCall(deps.db, { id: 'CAtest', recipient_id: rid, caller_number: '+15559990000', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.5, risk_reasoning: 'x', outcome: 'held', transcript: null, created_at: new Date().toISOString() });
+    expect((await request(app).get(`/api/recipients/${rid}/summary`).set(auth)).body.week.caution).toBe(1);
+    expect((await request(app).post(`/api/recipients/${rid}/calls/CAtest/test`).set(auth)).status).toBe(200);
+    expect((await request(app).get(`/api/recipients/${rid}/summary`).set(auth)).body.week.caution).toBe(0);
+    expect((await request(app).get(`/api/recipients/${rid}/calls/CAtest`).set(auth)).body.is_test).toBe(true);
+  });
+
   it('validates settings', async () => {
     const rid = addMargaret(deps.db).id;
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ retention_days: 0 })).status).toBe(400);

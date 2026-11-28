@@ -522,7 +522,7 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
   const L = lab(curRec);
   const kept = c.details_kept !== false;
   const st = kept ? sureText(c) : '';
-  let t1 = outcomeLabel(c.outcome); const t2 = [];
+  let t1 = outcomeLabel(c.outcome); const t2 = c.is_test ? [h('span', {}, 'Your test call')] : [];
   if (!kept) {
     const choice = curRec && curRec.consent_at ? ` (${L}'s choice)` : '';
     if (c.outcome === 'missed') { t1 = missedText(c, L); }
@@ -565,7 +565,7 @@ async function viewHome(rid) {
     const L = lab(rec);
     const vms = calls.filter((c) => c.has_voicemail && c.details_kept !== false);
     const hung = calls.filter((c) => c.outcome === 'hung_up');
-    const recent = calls.filter((c) => c.outcome === 'held' && Date.now() - new Date(c.created_at).getTime() < 86400000).slice(0, 3);
+    const recent = calls.filter((c) => c.outcome === 'held' && !c.is_test && Date.now() - new Date(c.created_at).getTime() < 86400000).slice(0, 3);
     const issues = [];
     if (!rec.fallback_set) issues.push(h('div', { class: 'notice stop' }, h('p', {}, h('strong', {}, notFinishedText(rec)), ' (setup step 4).'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/4` }, 'Open setup step 4'))));
     if (rec.live_at && !rec.consent_at && !rec.declined_at) issues.push(h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `${L} has not said yes or no yet`), '. GuardLine will ask on the first call it puts through cleanly: press 1 for yes, 2 for no.')));
@@ -1489,6 +1489,7 @@ async function step8() {
         if (calls.length && !shown) {
           shown = true; wiz.testSeen[rid] = true;
           const c = calls[0];
+          if (isAdmin()) api('POST', `/recipients/${e}/calls/${encodeURIComponent(c.id)}/test`).catch(() => undefined);
           landed.replaceChildren(h('div', { class: 'notice ok' }, h('p', {}, h('strong', {}, 'The test call arrived.')), h('p', {}, outcomeBadge(c.outcome), c.caller_number ? ` from ${fmtPhone(c.caller_number)}, ${dayTime(c.created_at)}` : ` ${dayTime(c.created_at)}`),
             c.outcome === 'held' && h('p', {}, 'It was put through with a caution. That is fine for a test.'),
             h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))));
