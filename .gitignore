@@ -5,3 +5,4 @@ dist/
 node_modules/
 site/core/
 site/launch/
+site/dashboard/

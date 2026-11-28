@@ -1,0 +1,183 @@
+// Sample-mode fake of the GuardLine server API (docs/API.md), running in this tab only.
+// Replaces window.fetch for any path containing /api/..., whatever prefix the site is served under.
+// All people, numbers and calls are fictional (555 numbers). Nothing is sent anywhere.
+(function () {
+  'use strict';
+  var realFetch = window.fetch.bind(window);
+  var iso = function (minAgo) { return new Date(Date.now() - minAgo * 60000).toISOString(); };
+  var digits = function (s) { return String(s || '').replace(/\D/g, ''); };
+  var e164 = function (s) { return '+1' + digits(s).slice(-10); };
+  var rec = function (o) {
+    return Object.assign({ id: 'r1', name: 'Margaret', label: 'Mom', family_name: 'Dana', real_number: '+15555550101', guardline_number: '+15555550142', route: 'A', carrier: 'verizon',
+      visibility: 'concerns', alert_forwarded: false, retention_days: 30, ntfy_server: 'https://ntfy.sh', ntfy_topic: 'gl-sample7k2m', has_ntfy_token: false,
+      consent_at: null, declined_at: null, fallback_set: false, has_family_code: false, created_at: iso(9000) }, o);
+  };
+  var call = function (id, outcome, min, o) {
+    return Object.assign({ id: id, recipient_id: 'r1', caller_number: '+15555550' + (200 + Number(id.slice(1))), caller_name: null, stated_purpose: null, outcome: outcome,
+      decision_source: 'screener', sure: true, risk_reasoning: null, red_flags: [], questions_asked: 2, screening_ms: 21000, transcript: null, has_voicemail: false,
+      voicemail_seconds: null, voicemail_text: null, created_at: iso(min) }, o || {});
+  };
+  var transcript = [
+    { role: 'receptionist', text: 'Who are you calling for?', timestamp: iso(60) },
+    { role: 'caller', text: "My name is Sam. I am Margaret's grandson and I need bail money right now.", timestamp: iso(60) },
+    { role: 'receptionist', text: 'What is it about, in a few words?', timestamp: iso(60) },
+    { role: 'caller', text: 'Please do not tell anyone. Buy gift cards.', timestamp: iso(59) }];
+  var S = {
+    people: [
+      rec({}),
+      rec({ id: 'r2', name: 'Walter', label: 'Dad', consent_at: iso(500), fallback_set: true, guardline_number: '+15555550143', has_family_code: true }),
+      rec({ id: 'r4', name: 'Harold', label: 'Grandpa', declined_at: iso(100), fallback_set: true, guardline_number: '+15555550144' })],
+    calls: [
+      call('c1', 'blocked', 60, { caller_name: 'Sam', stated_purpose: 'bail money', risk_reasoning: 'Asked for gift cards and secrecy.', red_flags: ['gift cards', 'secrecy'], transcript: transcript, has_voicemail: true, voicemail_seconds: 12 }),
+      call('c2', 'held', 300, { sure: false, risk_reasoning: 'Could not tell who the caller was.', red_flags: ['urgency'], decision_source: 'timeout' }),
+      call('c10', 'missed', 200, { decision_source: 'loop', sure: null, has_voicemail: true, voicemail_seconds: 5, voicemail_text: 'Hi, it is Sam from next door, please call me back when you can.' }),
+      call('c3', 'forwarded', 900, { caller_name: 'Pat from the clinic', stated_purpose: 'appointment' }),
+      call('c4', 'whitelisted', 1200, { decision_source: 'trusted', sure: null }),
+      call('c5', 'hung_up', 1500, { sure: null, decision_source: 'caller' }),
+      call('c6', 'blocked', 2000, { has_voicemail: true, voicemail_seconds: 8, voicemail_text: '' }),
+      call('c7', 'held', 3000, { decision_source: 'emergency_claim', sure: false }),
+      call('c8', 'forwarded', 4000, { sure: true })],
+    contacts: { r1: [{ id: 'k1', phone_number: '+15555550311', name: 'Corner Pharmacy', kind: 'trusted', relationship: 'pharmacy' }, { id: 'k2', phone_number: '+15555550312', name: 'St. Mary Hospital', kind: 'emergency', relationship: null }] },
+    facts: { r1: [{ id: 'f1', fact: 'The first dog was called Biscuit', created_at: iso(900) }] },
+    seq: 10, role: 'admin', testSeen: {}
+  };
+  var CODES = { verizon: { on: '*71 + the GuardLine number', off: '*73', source: 'https://www.verizon.com/support/call-forwarding-faqs/', verified: false },
+    att: { on: '*004*GuardLine number#', off: '##004#', source: 'https://www.att.com/support/article/wireless/KM1008820/', verified: false },
+    tmobile: { on: '**004*GuardLine number#', off: '##004#', source: 'https://www.t-mobile.com/support/plans-features/call-forwarding', verified: false } };
+
+  function reply(status, body) { return new Response(JSON.stringify(body), { status: status, headers: { 'Content-Type': 'application/json' } }); }
+  function status(r) {
+    return { twilio_account: 'full', number_found: true, voice_url_ok: true, fallback_set: !!r.fallback_set,
+      fallback_twiml: '<Response><Dial>' + r.real_number + '</Dial></Response>', voice_url: 'https://sample.invalid/voice/incoming',
+      contacts: (S.contacts[r.id] || []).length, consent_at: r.consent_at, last_call_at: null };
+  }
+
+  function handle(path, m, u, body) {
+    if (path === '/login') { S.loggedIn = true; return reply(200, { role: 'admin' }); }
+    if (path === '/logout') { S.loggedIn = false; return reply(200, { ok: true }); }
+    if (!S.loggedIn) return reply(401, { error: 'Sign in first.' });
+    if (path === '/me') return reply(200, { role: 'admin' });
+    if (path === '/forwarding-codes') return reply(200, CODES);
+    if (path === '/service-status') return reply(200, { ok: true, consecutive_failures: 0, last_failure_at: null, last_success_at: iso(1) });
+    if (path === '/backup') return reply(404, { error: 'Sample: there is no real database to download.' });
+    if (path === '/doctor') return reply(200, { checks: [
+      { name: 'Sample: server is up', level: 'ok', detail: 'Sample check. Nothing was tested.' },
+      { name: 'Sample: Twilio keys', level: 'ok', detail: 'Sample check. Nothing was tested.' },
+      { name: 'Sample: model key', level: 'ok', detail: 'Sample check. Nothing was tested.' },
+      { name: 'Sample: alerts', level: 'ok', detail: 'Sample check. Nothing was tested.' },
+      { name: 'Sample: database backup', level: 'warn', detail: 'Sample warning: no backup has been downloaded yet.', fix: 'Sample: in a real install, download a backup from Settings.' }] });
+    if (path === '/recipients' && m === 'GET') return reply(200, S.people);
+    if (path === '/recipients' && m === 'POST') {
+      var last4 = digits(body.guardline_number).slice(-4);
+      if (S.people.some(function (x) { return x.guardline_number.slice(-4) === last4; })) return reply(409, { error: 'That GuardLine number is already protecting someone.' });
+      var r = rec({ name: body.name, label: body.label, family_name: body.family_name, real_number: e164(body.real_number), guardline_number: e164(body.guardline_number),
+        id: 'r' + (++S.seq), carrier: body.carrier || null, route: body.route || 'A', consent_at: null, fallback_set: false, created_at: iso(0) });
+      S.people.push(r); return reply(201, r);
+    }
+    var mm = /^\/recipients\/([^/]+)(?:\/(.*))?$/.exec(path);
+    if (!mm) return reply(404, { error: 'Not found.' });
+    var rid = decodeURIComponent(mm[1]), rest = mm[2];
+    var r2 = S.people.filter(function (x) { return x.id === rid; })[0];
+    if (!r2) return reply(404, { error: 'Not found.' });
+    var mine = function () { return S.calls.filter(function (c) { return c.recipient_id === rid; }); };
+    if (!rest) {
+      if (m === 'PATCH') {
+        Object.keys(body).forEach(function (k) { if (k === 'ntfy_token') r2.has_ntfy_token = !!body[k]; else if (k === 'real_number' || k === 'guardline_number') r2[k] = e164(body[k]); else r2[k] = body[k]; });
+        return reply(200, r2);
+      }
+      if (m === 'DELETE') { S.people = S.people.filter(function (x) { return x !== r2; }); return reply(200, { ok: true, recordings: 0, recordings_pending: 0, fallback_removed: true }); }
+      return reply(200, r2);
+    }
+    if (rest === 'summary') {
+      var cs = mine();
+      var cnt = function (f) { return cs.filter(f).length; };
+      return reply(200, { week: { checked: cs.length, stopped: cnt(function (c) { return c.outcome === 'blocked'; }), caution: cnt(function (c) { return c.outcome === 'held'; }),
+        put_through: cnt(function (c) { return c.outcome === 'forwarded' || c.outcome === 'whitelisted'; }), hung_up: cnt(function (c) { return c.outcome === 'hung_up'; }), messages: cnt(function (c) { return c.has_voicemail; }) },
+        last_call_at: cs.length ? cs[0].created_at : null });
+    }
+    if (rest === 'calls' && m === 'GET') {
+      var since = u.searchParams.get('since');
+      if (since) {
+        // Step 8 test call: a fake call appears about 4 seconds after the step opened.
+        var key = rid + '|' + since, t0 = S.testSeen[key];
+        if (!t0) { S.testSeen[key] = Date.now(); return reply(200, []); }
+        if (Date.now() - t0 < 4000) return reply(200, []);
+        var id = 'ct' + rid;
+        var existing = S.calls.filter(function (c) { return c.id === id; })[0];
+        if (!existing) { existing = call('c9', 'held', 0, { id: id, recipient_id: rid, caller_number: '+15555550999', caller_name: 'Dana (test call)', stated_purpose: 'a test call', sure: false }); existing.id = id; S.calls.unshift(existing); }
+        return reply(200, [existing]);
+      }
+      return reply(200, mine().filter(function (c) { return r2.visibility === 'all' || ['forwarded', 'whitelisted'].indexOf(c.outcome) < 0 || c.has_voicemail; }));
+    }
+    var cm = /^calls\/([^/]+)(\/voicemail|\/trust)?$/.exec(rest);
+    if (cm) {
+      if (cm[2] === '/voicemail') return reply(404, { error: 'Sample: there is no real recording.' });
+      if (cm[2] === '/trust') {
+        var src = S.calls.filter(function (x) { return x.id === cm[1]; })[0];
+        var c0 = { id: 'k' + (++S.seq), phone_number: src ? src.caller_number : '+15555550200', name: (body && body.name) || (src && src.caller_name) || 'Saved caller', kind: 'trusted', relationship: null };
+        (S.contacts[rid] = S.contacts[rid] || []).push(c0); return reply(201, c0);
+      }
+      var c = mine().filter(function (x) { return x.id === cm[1]; })[0];
+      return c ? reply(200, c) : reply(404, { error: 'No such call.' });
+    }
+    var list = function (store) { return (store[rid] = store[rid] || []); };
+    if (rest === 'contacts') {
+      if (m === 'POST') {
+        var ph = e164(body.phone_number);
+        if (list(S.contacts).some(function (x) { return x.phone_number === ph; })) return reply(409, { error: 'That number is already saved.' });
+        var k = { id: 'k' + (++S.seq), phone_number: ph, name: body.name, kind: body.kind || 'trusted', relationship: body.relationship || null };
+        list(S.contacts).push(k); return reply(201, k);
+      }
+      return reply(200, list(S.contacts));
+    }
+    if ((cm = /^contacts\/([^/]+)$/.exec(rest))) { S.contacts[rid] = list(S.contacts).filter(function (x) { return x.id !== cm[1]; }); return reply(200, { ok: true }); }
+    if (rest === 'facts') {
+      if (m === 'POST') { var f = { id: 'f' + (++S.seq), fact: body.fact, created_at: iso(0) }; list(S.facts).push(f); return reply(201, f); }
+      return reply(200, list(S.facts));
+    }
+    if ((cm = /^facts\/([^/]+)$/.exec(rest))) { S.facts[rid] = list(S.facts).filter(function (x) { return x.id !== cm[1]; }); return reply(200, { ok: true }); }
+    if (rest === 'alerts/test') return reply(200, { ok: true });
+    if (rest === 'delete-data') { var n = mine().length; S.calls = S.calls.filter(function (c) { return c.recipient_id !== rid; }); S.contacts[rid] = []; S.facts[rid] = []; return reply(200, { deleted: { calls: n, contacts: 0, facts: 0, recordings: 0 }, recordings_pending: 0 }); }
+    if (rest === 'family-code') { if (m === 'DELETE') { r2.has_family_code = false; return reply(200, { ok: true }); } r2.has_family_code = true; return reply(200, { code: 'SAMPLE-7KQ2-9XTR' }); }
+    if (rest === 'setup/auto-fallback') { r2.fallback_set = true; return reply(200, status(r2)); }
+    if (rest === 'setup/status' || rest === 'setup/connect-number') return reply(200, status(r2));
+    return reply(404, { error: 'Not found.' });
+  }
+
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var u;
+    try { u = new URL(url, location.href); } catch (e) { return realFetch(input, init); }
+    var am = /\/api(\/.*)$/.exec(u.pathname);
+    if (!am) return realFetch(input, init);
+    var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    var body = {};
+    try { if (init && typeof init.body === 'string') body = JSON.parse(init.body); } catch (e) { body = {}; }
+    return Promise.resolve().then(function () { return handle(am[1], method, u, body); });
+  };
+
+  // <audio src="/api/.../voicemail"> would hit the static host and log a 404. Point it at a tiny
+  // undecodable data URL instead: the player still raises its error event, and the page then asks
+  // the (mocked) fetch for the plain-words reason.
+  var NOAUDIO = 'data:audio/mpeg;base64,AAAA';
+  var swap = function (v) { return /\/api\//.test(String(v)) ? NOAUDIO : v; };
+  var setAttr = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function (n, v) { return setAttr.call(this, n, this instanceof HTMLMediaElement && n === 'src' ? swap(v) : v); };
+  var desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+  if (desc && desc.set) Object.defineProperty(HTMLMediaElement.prototype, 'src', { get: desc.get, set: function (v) { desc.set.call(this, swap(v)); }, configurable: true });
+
+  // "Sample: any password works" note above the sign-in field, and room under the fixed banner.
+  function space() { var b = document.querySelector('.sample-banner'); if (b && document.body) document.body.style.paddingTop = b.offsetHeight + 'px'; }
+  window.addEventListener('DOMContentLoaded', function () {
+    space();
+    new MutationObserver(function () {
+      var input = document.getElementById('secret');
+      if (input && !document.getElementById('sample-login-note')) {
+        var p = document.createElement('p'); p.id = 'sample-login-note'; p.className = 'sample-note';
+        p.textContent = 'Sample: any password works. Type anything and press Sign in.';
+        var form = input.form; if (form) form.insertBefore(p, form.firstChild);
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  window.addEventListener('resize', space);
+})();

@@ -2,7 +2,16 @@
 
 **It answers the phone for your mom.** Calls from numbers she hasn't saved are answered by an automated assistant first. It says it is automated, asks who is calling and why, and then puts the call through, puts it through with a short spoken caution to her and an alert to you, or stops it and takes a message for you. Her saved contacts ring straight through. If GuardLine is down, slow or unsure, her phone still rings.
 
-**Try the demo:** https://www.rding.dev/NJX-hacks26/ (sample data, nothing to install; "Be the caller" runs the real decision rules).
+**Try the demo:** https://www.rding.dev/NJX-hacks26/ (sample data, nothing to install; "Be the caller" runs the real decision rules). The family dashboard and the 9-step setup are there too, on fictional data: https://www.rding.dev/NJX-hacks26/dashboard/
+
+<p>
+  <img src="docs/img/demo-home.png" alt="The demo's first screen on a phone: a sample-data banner, 'A phone line that answers strangers for your mom or dad', and a button 'Watch a scam call get stopped'." width="220">
+  <img src="docs/img/demo-scam-stopped.png" alt="A sample grandson-in-jail scam call as chat bubbles, ending in a red 'Stopped' result with its warning signs." width="220">
+  <img src="docs/img/dashboard-home.png" alt="The family dashboard on sample calls: this week's counts and a list of stopped and cautioned calls." width="220">
+  <img src="docs/img/dashboard-setup.png" alt="Setup step 5: how calls reach GuardLine, keeping her number or giving her a new one." width="220">
+</p>
+
+<sub>All screenshots use fictional sample data.</sub>
 
 GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). This branch is the finished product: several protected people per install, a family dashboard with guided setup, login, fail-open call handling and a public demo.
 

@@ -1,0 +1,4 @@
+.sample-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; box-sizing: border-box; padding: 8px 16px; background: #fff3c4; color: #3d2f00; border-bottom: 2px solid #c79a00; font: 600 15px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; }
+.sample-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #fff3c4; color: #3d2f00; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .sample-banner, .sample-note { background: #4a3b00; color: #ffecb0; border-color: #c79a00; } }
+@media print { .sample-banner { position: static; } }
