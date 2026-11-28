@@ -17,7 +17,7 @@ export const LINES = {
   /** Said to a caller whose call came back from her own phone unanswered (loop guard). */
   notAvailable: "They aren't able to answer right now. Please leave your name, your number and what it's about after the tone, and it will be passed on.",
   /** GuardLine is off for her, and the call went unanswered: nothing is recorded. */
-  notAvailableNoMessage: "They aren't able to answer right now. Please try again later. Goodbye.",
+  notAvailableNoMessage: "They aren't able to take this call right now, and no message can be left. Please try again later. Goodbye.",
   fallbackQuestion: 'Could you tell me a little more about why you are calling?',
 } as const;
 
@@ -61,7 +61,7 @@ export const SETUP_CALL = {
   visibility: (family: string): string[] => {
     const who = family.trim() || 'Your family';
     return [
-      `This is GuardLine. ${who} asks to see every call GuardLine checks, even the ordinary ones. That means who called and what was said, including calls from the last few weeks.`,
+      `This is GuardLine. ${who} asks to see every call GuardLine checks, even the ordinary ones. That means who called and what was said on new calls. It also shows the numbers of calls from the last few weeks, and any messages callers left.`,
       `If you would rather ${who} only sees stopped calls and warnings, press 2.`,
       `If you are happy for ${who} to see every call, press 1.`,
       `If you press nothing, ${who} only sees stopped calls and warnings. Press 3 to hear this again.`,

@@ -371,7 +371,7 @@ function declinedNotice(rec, onDone, { withAsk = true } = {}) {
     b.addEventListener('click', async () => {
       const ok = await confirmDialog({ title: `Ask ${L} again?`, confirmLabel: 'Call now', body: [`Only do this if ${L} says it is all right to be asked again, and ${L} is with you.`, `GuardLine will ring ${L}'s phone and ask again: press 1 for yes, press 2 for no.`] });
       if (!ok) return;
-      await act(b, async () => { const res = await api('POST', `/recipients/${encodeURIComponent(rec.id)}/setup/call-her`, { purpose: 'consent' }); msg.textContent = res && res.sample ? `Sample: no phone is called. In a few seconds ${L} "presses 1".` : `GuardLine is calling ${L}'s phone now.`; announce(msg.textContent); });
+      await act(b, async () => { const res = await api('POST', `/recipients/${encodeURIComponent(rec.id)}/setup/call-her`, { purpose: 'consent' }); msg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone now.`; announce(msg.textContent); });
     });
     kids.push(h('details', {}, h('summary', {}, `If ${L} changes their mind`), h('div', { class: 'cta-row' }, b), msg));
   }
@@ -547,7 +547,7 @@ async function viewHome(rid) {
     body.replaceChildren(...[
       rec.declined_at && declinedNotice(rec, () => render(), { withAsk: false }),
       !rec.live_at && !rec.declined_at && (rec.consent_at
-        ? h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is paused.`), ` Calls from numbers ${L} has not saved go straight to ${L}'s phone with no questions.`), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/settings` }, 'Turn it back on in Settings')))
+        ? h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is paused.`), ` Calls from numbers ${L} has not saved ring ${L}'s phone with no checking.`), isAdmin() ? h('p', {}, h('a', { href: `#/p/${e}/settings` }, 'Turn it back on in Settings')) : h('p', { class: 'small' }, 'Ask the person who set up GuardLine to turn it back on.'))
         : h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `GuardLine is not answering ${L}'s calls yet.`), ' Finish setup step 8.'), isAdmin() && h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8')))),
       recent.length && h('section', { class: 'notice warn', 'aria-labelledby': 'caution-h' },
         h('h2', { id: 'caution-h', style: 'margin-top:0' }, 'A call came through with a caution'),
@@ -799,13 +799,14 @@ async function viewSettings(rid) {
     if (admin) {
       const pause = h('button', { type: 'button', class: 'btn' }, 'Pause GuardLine');
       pause.addEventListener('click', async () => {
-        if (!(await confirmDialog({ title: 'Pause GuardLine?', confirmLabel: 'Pause GuardLine', body: `Calls from numbers ${L} has not saved will be passed straight to ${L}'s phone, with no questions, showing as "GuardLine call". Nothing about them is kept. This lasts until you turn it back on.` }))) return;
+        if (!(await confirmDialog({ title: 'Pause GuardLine?', confirmLabel: 'Pause GuardLine', body: `While paused, calls from numbers ${L} has not saved ring ${L}'s phone as "GuardLine call". Nobody checks them and nothing is kept. They stay this way until you turn it back on.` }))) return;
         await act(pause, async () => { const r = await api('PATCH', `/recipients/${e}`, { live: false }); recCache.set(rid, r); announce('GuardLine is paused'); render(); });
       });
       statusKids.push(h('div', { class: 'cta-row' }, pause));
     }
   } else if (!rec.declined_at) {
-    statusKids.push(h('p', {}, `No. Calls from numbers ${L} has not saved are passed straight to ${L}'s phone, with no questions, and nothing about them is kept.`));
+    statusKids.push(h('p', {}, `No. GuardLine is paused. Calls from numbers ${L} has not saved ring ${L}'s phone unchecked, and nothing is kept.`));
+    if (!admin) statusKids.push(h('p', { class: 'small' }, 'Ask the person who set up GuardLine to turn it back on.'));
     if (admin) {
       const on = h('button', { type: 'button', class: 'btn primary' }, 'Turn back on');
       on.addEventListener('click', () => act(on, async () => { const r = await api('POST', `/recipients/${e}/go-live`, {}); recCache.set(rid, r && r.id ? r : { ...rec, live_at: new Date().toISOString() }); announce('GuardLine is on'); render(); }));
@@ -829,7 +830,7 @@ async function viewSettings(rid) {
       const askMsg = h('p', { class: 'small', role: 'status' });
       askB.addEventListener('click', () => act(askB, async () => {
         const res = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'visibility' });
-        askMsg.textContent = res && res.sample ? `Sample: no phone is called. In a few seconds ${L} "presses 1".` : `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`; announce(askMsg.textContent);
+        askMsg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`; announce(askMsg.textContent);
         let n = 0; const t = setInterval(async () => { n++; try { const r = await getRec(rid, true); if (r.visibility === 'all') { clearInterval(t); render(); } } catch { /* ignore */ } if (n > 20 || !askB.isConnected) clearInterval(t); }, 3000);
       }));
       visKids.push(h('div', { class: 'cta-row' }, askB), askMsg);
@@ -1293,7 +1294,7 @@ async function step8() {
   const callMsg = h('p', { class: 'small', role: 'status' });
   callBtn.addEventListener('click', () => act(callBtn, async () => {
     const r = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'consent' });
-    callMsg.textContent = r && r.sample ? `Sample: no phone is called. In a few seconds ${L} "presses 1".` : `GuardLine is calling ${L}'s phone. Have ${L} answer with you beside them. They press 1 for yes or 2 for no.`; announce(callMsg.textContent);
+    callMsg.textContent = r && r.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. Have ${L} answer with you beside them. They press 1 for yes or 2 for no.`; announce(callMsg.textContent);
   }));
   // 3. live status
   const statusEl = h('div', { 'aria-live': 'polite', id: 'step8-status' });

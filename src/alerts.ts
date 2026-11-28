@@ -29,7 +29,7 @@ export function buildSummary(r: Pick<RecipientRow, 'label'>, w: WeekCounts): Ale
     w.stopped ? `${w.stopped} stopped` : '',
     w.caution ? `${w.caution} with a caution` : '',
     w.put_through ? `${w.put_through} put through` : '',
-    w.hung_up ? `${w.hung_up} hung up` : '',
+    w.hung_up ? `${w.hung_up} caller${w.hung_up === 1 ? '' : 's'} hung up` : '',
     w.messages ? `${w.messages} message${w.messages === 1 ? '' : 's'} left` : '',
   ].filter(Boolean);
   return { title: `GuardLine: this week for ${who}`, body: `${parts.join(' · ')}. Open to see.`, priority: 'low', tags: 'calendar' };
