@@ -244,7 +244,7 @@ await page.click('#menu-btn');
 }
 
 if (process.argv.includes('--shots')) {
-  for (const [hash, name] of [['', 'home'], ['#calls', 'calls'], ['#call/1', 'call'], ['#try', 'try'], ['#how', 'how'], ['#setup', 'setup'], ['#stopped', 'stopped']]) {
+  for (const [hash, name] of [['', 'home'], ['#calls', 'calls'], ['#call/1', 'call'], ['#try', 'try'], ['#how', 'how'], ['#setup', 'setup'], ['#stopped', 'stopped'], ['#parent', 'parent']]) {
     await page.goto(base + hash);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${process.env.SHOTS_DIR || '.'}/site-${name}.png`, fullPage: true });

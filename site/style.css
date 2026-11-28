@@ -424,3 +424,10 @@ details.advanced { margin: 0 0 var(--s4); }
 
 /* A11Y-REVIEW-2 m1, m11 */
 input::placeholder { color: var(--muted); opacity: 1; }
+
+/* The parent's page: larger, calmer text */
+.parent-page p, .parent-page li { font-size: 1.15em; line-height: 1.6; }
+.parent-list { padding-left: 1.2em; }
+.parent-list li { margin: 10px 0; }
+.link-cards.audience { margin-top: var(--s5); }
+@media (min-width: 840px) { .link-cards.audience { grid-template-columns: 1fr 1fr 1fr; } }

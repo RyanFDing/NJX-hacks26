@@ -51,6 +51,7 @@
       <a href="#try" data-nav="try">Be the caller</a>
       <a href="#setup" data-nav="setup">What setup takes</a>
       <a href="dashboard/#/p/r1">Family dashboard (sample)</a>
+      <a href="#parent" data-nav="parent">For the person whose phone it is</a>
       <a href="#stopped" data-nav="stopped">If GuardLine stopped your call</a>
     </nav>
   </div>
@@ -130,6 +131,11 @@
               <a class="btn" href="#setup">Set it up for a parent</a>
               <p class="caption">Today you need about an hour and three accounts (phone, AI and a server).</p>
             </div>
+          </div>
+          <div class="link-cards audience" aria-label="Who is this for">
+            <a class="link-card" href="#setup"><strong>For families</strong><span>What setup takes, what it costs, and how to ask.</span></a>
+            <a class="link-card" href="#parent"><strong>For the person whose phone it is</strong><span>Your phone, your choice: what GuardLine does, what your family sees, and how to say no.</span></a>
+            <a class="link-card" href="#stopped"><strong>If GuardLine answered your call</strong><span>What happened, and how to reach her.</span></a>
           </div>
         </div>
       </section>
@@ -302,6 +308,38 @@
         <p>If you left your name and number after the tone, her family has it. They can let your number ring straight through from now on.</p>
       </div>
     </section>
+
+    <!-- FOR THE PARENT (PRO-BAR feature 2: the parent's page matters most) -->
+    <section id="view-parent" class="view app parent-page" aria-labelledby="parent-title" hidden>
+      <h1 id="parent-title" class="h-title">It's your phone. Here is what GuardLine does.</h1>
+      <p class="lead-sm">Your family has asked about GuardLine for your phone. Whether to use it is up to you.</p>
+      <div class="card">
+        <h2 class="heading">People you know ring as always</h2>
+        <p>Numbers you have saved ring just as they do now.</p>
+      </div>
+      <div class="card">
+        <h2 class="heading">When a number you haven't saved calls</h2>
+        <p>A computer voice called GuardLine answers first. It asks who is calling and why. Then:</p>
+        <ul class="parent-list">
+          <li><strong>The call comes through.</strong> Your phone shows "GuardLine call". You may hear: "GuardLine spoke to this caller first."</li>
+          <li><strong>It comes through with a warning.</strong> You hear: "Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call your daughter." A caller who says it's an emergency always comes through, with a warning.</li>
+          <li><strong>It is stopped.</strong> Your phone does not ring. The caller can leave a message, and your family gets it. GuardLine can be wrong. If someone says they couldn't reach you, tell your family. They can let that number ring through.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2 class="heading">What your family sees</h2>
+        <p>Only calls GuardLine stopped or warned you about, and callers who hung up on it. Not your friends' calls. Not your ordinary calls. They see every call only if you choose that, by pressing 1 when GuardLine asks you.</p>
+      </div>
+      <div class="card">
+        <h2 class="heading">You decide</h2>
+        <p>GuardLine asks you on a phone call. Press 1 to try it, or 2 for no. Your family is told your answer. To turn it off later, tell your family. Your phone then rings as it always did. You can ask them to delete your call history at any time.</p>
+      </div>
+      <div class="card">
+        <h2 class="heading">It is not perfect</h2>
+        <p>GuardLine will not catch every scam. If anyone asks for money, gift cards or bank details, hang up and call your family.</p>
+      </div>
+      <p class="caption">For families: show your parent this page, or print it, before the setup call. Let them read it in their own time, and let them press the key themselves.</p>
+    </section>
   </main>
 
   <footer class="foot">
@@ -313,6 +351,7 @@
       <nav aria-label="Footer" class="foot-links">
         <a href="#how">How it works</a>
         <a href="#setup">What setup takes</a>
+        <a href="#parent">For the person whose phone it is</a>
         <a href="#stopped">If GuardLine stopped your call</a>
         <a href="launch/">Pitch deck and launch kit</a>
         <a href="https://github.com/RyanFDing/NJX-hacks26/tree/finish">Source code</a>

@@ -531,6 +531,7 @@ const TITLES = {
   calls: 'Sample calls · GuardLine', call: 'Sample call · GuardLine', try: 'Be the caller · GuardLine',
   player: 'Calling Margaret · GuardLine', how: 'How it works · GuardLine', setup: 'What setup takes · GuardLine',
   stopped: 'If GuardLine stopped your call · GuardLine',
+  parent: "It's your phone · GuardLine",
 };
 let current = null;
 function show(view) {
@@ -563,7 +564,7 @@ function route() {
   }
   else if (view === 'play') { show('player'); playScenario(arg); }
   else if (view === 'own') { show('player'); renderOwnStart(); }
-  else if (['how', 'setup', 'stopped'].includes(view)) { show(view); }
+  else if (['how', 'setup', 'stopped', 'parent'].includes(view)) { show(view); }
   else { show('home'); }
   if (view !== 'play' && view !== 'own') { ++playToken; synth?.cancel(); }
   const heading = document.querySelector('.view:not([hidden]) h1');
