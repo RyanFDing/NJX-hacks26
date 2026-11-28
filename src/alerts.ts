@@ -20,7 +20,7 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
     case 'held':
       return { title: 'GuardLine: call with a caution', body: `GuardLine put a call through to ${who} with a caution. If ${who} is on the phone now, call. Open to see.`, priority: 'high', tags: 'warning' };
     case 'voicemail':
-      return { title: 'GuardLine: message left', body: `GuardLine stopped a call to ${who} and the caller left a message. Open to listen.`, priority: 'high', tags: 'speech_balloon' };
+      return { title: 'GuardLine: message left', body: `A stopped caller left a message for ${who}. Listen in case it's real.`, priority: 'high', tags: 'speech_balloon' };
     case 'blocked':
       return { title: 'GuardLine: call stopped', body: `GuardLine stopped a call to ${who}. Open to see.`, priority: 'low', tags: 'shield' };
     case 'hung_up':

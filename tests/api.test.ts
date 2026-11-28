@@ -202,7 +202,7 @@ describe('API behaviour', () => {
     expect((await request(app).get(`/api/recipients/${rid}/calls/CAok`).set(auth)).status).toBe(404);
     const sum = await request(app).get(`/api/recipients/${rid}/summary`).set(auth);
     expect(sum.body.week.put_through).toBe(1);
-    await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ visibility: 'all' });
+    updateRecipient(deps.db, rid, { visibility: 'all' });
     expect((await request(app).get(`/api/recipients/${rid}/calls`).set(auth)).body).toHaveLength(4);
   });
 
@@ -249,12 +249,24 @@ describe('API behaviour', () => {
     expect(res.body).toHaveProperty('ok');
   });
 
+  it('setup: call her to ask, then go live; going live without her yes needs an explicit fallback', async () => {
+    const r = addMargaret(deps.db, { live: false });
+    const call = await request(app).post(`/api/recipients/${r.id}/setup/call-her`).set(auth).send({ purpose: 'consent' });
+    expect(call.status).toBe(200);
+    expect(deps.control.placeCall).toHaveBeenCalledWith(expect.objectContaining({ to: '+15550001111', from: '+15550002222', url: expect.stringContaining('/voice/setup-call?') }));
+    expect((await request(app).post(`/api/recipients/${r.id}/go-live`).set(auth).send({})).status).toBe(409);
+    const live = await request(app).post(`/api/recipients/${r.id}/go-live`).set(auth).send({ without_consent: true });
+    expect(live.body.live_at).toBeTruthy();
+  });
+
   it('validates settings', async () => {
     const rid = addMargaret(deps.db).id;
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ retention_days: 0 })).status).toBe(400);
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ ntfy_server: 'http://plain.test' })).status).toBe(400);
-    const ok = await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ retention_days: 90, visibility: 'all', ntfy_token: 'tk_x' });
-    expect(ok.body).toMatchObject({ retention_days: 90, visibility: 'all', has_ntfy_token: true });
+    const ok = await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ retention_days: 90, ntfy_token: 'tk_x' });
+    expect(ok.body).toMatchObject({ retention_days: 90, has_ntfy_token: true });
+    // Even the admin cannot widen to every call: only her key press on a call can (PRO-BAR M3).
+    expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ visibility: 'all' })).status).toBe(403);
   });
 
   it('a family code is shown once and works for login', async () => {

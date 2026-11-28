@@ -189,14 +189,19 @@ export function createApiRouter(deps: ApiDeps): Router {
       }
       if (b.ntfy_token !== undefined) patch.ntfy_token = typeof b.ntfy_token === 'string' && b.ntfy_token.trim() ? b.ntfy_token.trim().slice(0, 200) : null;
     }
-    // Visibility is the parent's choice: a family session may narrow it, only the admin may widen it.
+    // Visibility is the parent's choice: anyone may narrow it, but only her own key press on a
+    // call (setup/call-her with purpose 'visibility') can widen it to every call (PRO-BAR M3).
     if (b.visibility !== undefined) {
       const v = b.visibility === 'all' ? 'all' : 'concerns';
-      if (v === 'all' && !admin) return bad(res, 403, 'Only the admin can show every call. Ask the parent first.');
+      if (v === 'all' && req.recipient!.visibility !== 'all') {
+        return bad(res, 403, `Only ${req.recipient!.label} can choose that, by pressing 1 on a call. Use "Ask on the phone" in Settings.`);
+      }
       patch.visibility = v;
     }
     // Resume after she said no (only once the family has talked with her; the dashboard says so).
     if (admin && b.declined_at === null) { patch.declined_at = null; }
+    // Pausing is allowed to anyone who manages her; resuming goes through go-live.
+    if (b.live === false) patch.live_at = null;
     if (b.alert_forwarded !== undefined) patch.alert_forwarded = b.alert_forwarded ? 1 : 0;
     if (b.retention_days !== undefined) {
       const d = Number(b.retention_days);
@@ -388,6 +393,35 @@ export function createApiRouter(deps: ApiDeps): Router {
       return bad(res, 502, 'Twilio did not accept the change. Check the Twilio keys on the server and try again.');
     }
     res.json(await setupStatus(getRecipient(db, r.id)!));
+  });
+
+  // Ring her from her GuardLine number to ask (with the family member beside her). purpose:
+  // 'consent' (before the number goes live) or 'visibility' (before the family may see every call).
+  router.post('/recipients/:rid/setup/call-her', requireAdmin, async (req, res) => {
+    const r = req.recipient!;
+    const purpose = req.body?.purpose === 'visibility' ? 'visibility' : 'consent';
+    try {
+      await control.placeCall({
+        to: r.real_number,
+        from: r.guardline_number,
+        url: `${config.publicBaseUrl}/voice/setup-call?rid=${encodeURIComponent(r.id)}&purpose=${purpose}`,
+      });
+    } catch (err) {
+      console.error('setup call failed:', err instanceof Error ? err.message : err);
+      return bad(res, 502, 'Twilio could not place the call. Finish step 4 (connect the number) first, and check the Twilio account is upgraded.');
+    }
+    res.json({ ok: true, purpose });
+  });
+
+  // Turn screening on. Normally after she said yes on the setup call; `without_consent` is the
+  // fallback: GuardLine then asks her on the first call it puts through cleanly.
+  router.post('/recipients/:rid/go-live', requireAdmin, (req, res) => {
+    const r = req.recipient!;
+    if (r.declined_at) return bad(res, 409, `${r.label} said no. Talk with ${r.label} first, then turn GuardLine back on in Settings.`);
+    if (!r.consent_at && req.body?.without_consent !== true) {
+      return bad(res, 409, `${r.label} has not said yes yet. Use "Call ${r.label} now" in setup, or go live and let GuardLine ask on the first call.`);
+    }
+    res.json(toPublicRecipient(updateRecipient(db, r.id, { live_at: r.live_at ?? new Date().toISOString() })!));
   });
 
   router.post('/recipients/:rid/setup/auto-fallback', requireAdmin, async (req, res) => {

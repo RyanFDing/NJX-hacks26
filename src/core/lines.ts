@@ -33,7 +33,30 @@ export const WHISPER = {
     return `${who} set up GuardLine to answer calls from numbers you have not saved. If that is all right, press 1. If you do not want it, press 2 and ${who} will be told. To hear this again, press 3.`;
   },
   consentYes: 'Thank you.',
-  consentNo: (familyName: string) => `Thank you. GuardLine will stop answering your calls. Your phone will ring as it always did, and ${familyName.trim() || 'your family'} will be told.`,
+  consentNo: (familyName: string) => `Thank you. GuardLine is off. Your phone will ring as it always did. ${familyName.trim() || 'Your family'} will get a note that it's off.`,
+};
+
+/**
+ * The setup call: GuardLine rings her, with the family member beside her, before her number goes
+ * live, so she says yes first (PRO-BAR B1). Also used to ask before the family may see every call.
+ */
+export const SETUP_CALL = {
+  consent: (name: string, family: string) => {
+    const who = family.trim() || 'Your family';
+    return `Hello${name.trim() ? ` ${name.trim()}` : ''}. This is GuardLine, calling because ${who} is setting it up with you. ` +
+      'When a number you have not saved calls, GuardLine will answer first and ask who is calling. ' +
+      'People you have saved will ring straight through, as always. You can turn it off any time. ' +
+      'If that is all right with you, press 1. If you do not want it, press 2. To hear this again, press 3.';
+  },
+  consentYes: 'Thank you. GuardLine is now on. Goodbye.',
+  visibility: (family: string) => {
+    const who = family.trim() || 'Your family';
+    return `This is GuardLine. ${who} would like to see every call GuardLine checks for you, including calls that were put through without a problem. ` +
+      `If that is all right, press 1. To keep it to calls that were stopped or came with a warning, press 2.`;
+  },
+  visibilityAll: (family: string) => `Thank you. ${family.trim() || 'Your family'} will see every call GuardLine checks. Goodbye.`,
+  visibilityConcerns: (family: string) => `Thank you. ${family.trim() || 'Your family'} will only see calls that were stopped or came with a warning. Goodbye.`,
+  noKey: 'No key was pressed, so nothing has changed. Goodbye.',
 };
 
 /** Words that must never be spoken to a caller (they accuse the caller). Checked by tests. */

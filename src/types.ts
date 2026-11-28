@@ -61,6 +61,8 @@ export interface RecipientRow {
   ntfy_token: string | null;
   consent_at: string | null;
   declined_at: string | null;
+  /** When screening started. Null until she said yes on the setup call (or the admin chose the first-call fallback). */
+  live_at: string | null;
   fallback_set: number;
   fallback_flow_sid: string | null;
   family_code_hash: string | null;
@@ -85,6 +87,7 @@ export interface Recipient {
   has_ntfy_token: boolean;
   consent_at: string | null;
   declined_at: string | null;
+  live_at: string | null;
   fallback_set: boolean;
   has_family_code: boolean;
   created_at: string;

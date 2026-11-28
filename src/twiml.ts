@@ -1,7 +1,7 @@
 // TwiML builders. Every value is XML-escaped: caller numbers come from the phone network
 // and must never be able to inject verbs (AUDIT S5).
 
-import { LINES, WHISPER } from './core/lines.js';
+import { LINES, WHISPER, SETUP_CALL } from './core/lines.js';
 
 const VOICE = 'Polly.Joanna';
 
@@ -100,6 +100,18 @@ export function consentAnswer(o: { answer: 'yes' | 'no' | 'repeat'; familyName: 
     `  <Gather numDigits="1" timeout="6" action="${xmlEscape(o.consentUrl)}" method="POST">`,
     `  ${say(WHISPER.consent(o.familyName))}`,
     '  </Gather>',
+  ].join('\n'));
+}
+
+/** The setup call: one question, a key press, then goodbye. No key: nothing changes. */
+export function setupCall(o: { question: string; actionUrl: string }): string {
+  return doc([
+    `  <Pause length="1"/>`,
+    `  <Gather numDigits="1" timeout="8" action="${xmlEscape(o.actionUrl)}" method="POST">`,
+    `  ${say(o.question)}`,
+    '  </Gather>',
+    say(SETUP_CALL.noKey),
+    '  <Hangup/>',
   ].join('\n'));
 }
 

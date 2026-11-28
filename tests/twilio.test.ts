@@ -131,13 +131,56 @@ describe('Twilio webhooks', () => {
 
   it('consent: 2 means no, tells the family, and GuardLine stops answering her calls', async () => {
     const res = await post(app, `/voice/consent?rid=${rid}`, { CallSid: 'CA1', Digits: '2' });
-    expect(res.text).toContain('will be told');
+    expect(res.text).toContain('will get a note that it&apos;s off');
     expect(getRecipient(deps.db, rid)!.declined_at).toBeTruthy();
     expect(deps.alert).toHaveBeenCalledWith('declined', expect.objectContaining({ id: rid }));
     const call = await incoming('+15559990000', { CallSid: 'CA9' });
     expect(call.text).not.toContain('<Connect');
     expect(call.text).toContain('<Number>+15550001111</Number>');
     expect(getCallById(deps.db, rid, 'CA9')).toBeNull();
+  });
+
+  it('a number that is not live yet rings her directly: no screening, nothing kept (she says yes first)', async () => {
+    const d2 = makeDeps();
+    const app2 = createApp(d2);
+    const r2 = addMargaret(d2.db, { live: false });
+    const res = await post(app2, '/voice/incoming', { CallSid: 'CAx', From: '+15559990000', To: '+15550002222' });
+    expect(res.text).not.toContain('<Connect');
+    expect(res.text).toContain('<Number>+15550001111</Number>');
+    expect(getCallById(d2.db, r2.id, 'CAx')).toBeNull();
+  });
+
+  it('setup call: asks her, 1 records her yes and turns screening on, then says goodbye', async () => {
+    const d2 = makeDeps();
+    const app2 = createApp(d2);
+    const r2 = addMargaret(d2.db, { live: false });
+    const q = await post(app2, `/voice/setup-call?rid=${r2.id}&purpose=consent`, { CallSid: 'CAs' });
+    expect(q.text).toContain('Dana is setting it up with you');
+    expect(q.text).toContain('press 1');
+    expect(q.text).toContain('via=setup');
+    const yes = await post(app2, `/voice/consent?rid=${r2.id}&via=setup`, { CallSid: 'CAs', Digits: '1' });
+    expect(yes.text).toContain('GuardLine is now on');
+    expect(yes.text).toContain('<Hangup/>');
+    const after = getRecipient(d2.db, r2.id)!;
+    expect(after.consent_at).toBeTruthy();
+    expect(after.live_at).toBeTruthy();
+  });
+
+  it('setup call: 2 keeps it off and tells the family it is off', async () => {
+    const d2 = makeDeps();
+    const app2 = createApp(d2);
+    const r2 = addMargaret(d2.db, { live: false });
+    const no = await post(app2, `/voice/consent?rid=${r2.id}&via=setup`, { CallSid: 'CAs', Digits: '2' });
+    expect(no.text).toContain('Your phone will ring as it always did. Dana will get a note that it&apos;s off.');
+    expect(getRecipient(d2.db, r2.id)!.live_at).toBeNull();
+    expect(d2.alert).toHaveBeenCalledWith('declined', expect.anything());
+  });
+
+  it('only her key press can widen what the family sees', async () => {
+    const q = await post(app, `/voice/setup-call?rid=${rid}&purpose=visibility`, { CallSid: 'CAv' });
+    expect(q.text).toContain('would like to see every call');
+    await post(app, `/voice/visibility?rid=${rid}`, { CallSid: 'CAv', Digits: '1' });
+    expect(getRecipient(deps.db, rid)!.visibility).toBe('all');
   });
 
   it('consent: 3 repeats the question', async () => {

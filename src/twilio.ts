@@ -7,10 +7,10 @@ import type { RecipientRow } from './types.js';
 import type { AlertKind } from './alerts.js';
 import type { CallControl } from './call-control.js';
 import { queueRecordingDelete, setVoicemailText, findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
-import { blockWithVoicemail, consentAnswer, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
+import { blockWithVoicemail, consentAnswer, setupCall, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
 import { registerPendingStream } from './pending.js';
 import { normalizeNumber, maskNumber } from './phone.js';
-import { LINES } from './core/lines.js';
+import { LINES, SETUP_CALL } from './core/lines.js';
 
 export interface VoiceDeps {
   db: Database.Database;
@@ -48,8 +48,9 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   }
   const rid = encodeURIComponent(r.id);
 
-  // She said no on her phone: GuardLine steps aside. Ring her directly, keep no record.
-  if (r.declined_at) {
+  // She said no, or has not said yes yet (the number is not live): GuardLine steps aside.
+  // Ring her directly and keep no record (PRO-BAR B1: she says yes first).
+  if (r.declined_at || !r.live_at) {
     xml(res, forwardCall({ to: r.real_number, timeoutSeconds: 25 }));
     return;
   }
@@ -123,7 +124,9 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
     if (!r) return xml(res, empty());
     const kind = req.query.kind === 'held' ? 'held' : req.query.kind === 'emergency' ? 'emergency' : 'forwarded';
     // Ask for her consent only on a call put through cleanly, never after a caution (psych M2).
-    const ask = kind === 'forwarded' && !r.consent_at && !r.declined_at;
+    // Normally she said yes on the setup call; this live prompt is only the fallback for a number
+    // the family put live without that call (PRO-BAR B1).
+    const ask = kind === 'forwarded' && !!r.live_at && !r.consent_at && !r.declined_at;
     const consentUrl = ask ? `${config.publicBaseUrl}/voice/consent?rid=${encodeURIComponent(r.id)}` : undefined;
     xml(res, whisper({ kind, familyName: r.family_name, consentUrl }));
   });
@@ -132,19 +135,54 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
     const r = recipientFrom(req);
     if (!r) return xml(res, empty());
     const digit = String(req.body.Digits || '');
-    const consentUrl = `${config.publicBaseUrl}/voice/consent?rid=${encodeURIComponent(r.id)}`;
+    const viaSetup = req.query.via === 'setup';
+    const consentUrl = `${config.publicBaseUrl}/voice/consent?rid=${encodeURIComponent(r.id)}${viaSetup ? '&via=setup' : ''}`;
+    const now = new Date().toISOString();
     if (digit === '1') {
-      updateRecipient(db, r.id, { consent_at: new Date().toISOString(), declined_at: null });
+      // Her yes turns screening on (if it was not already on through the fallback).
+      updateRecipient(db, r.id, { consent_at: now, declined_at: null, live_at: r.live_at ?? now });
+      if (viaSetup) return xml(res, sayAndHangup(SETUP_CALL.consentYes));
       return xml(res, consentAnswer({ answer: 'yes', familyName: r.family_name, consentUrl }));
     }
     if (digit === '2') {
       // She said no: GuardLine stops answering her calls until the family talks with her and resumes it.
-      updateRecipient(db, r.id, { declined_at: new Date().toISOString(), consent_at: null });
+      updateRecipient(db, r.id, { declined_at: now, consent_at: null, live_at: null });
       deps.alert('declined', r);
-      return xml(res, consentAnswer({ answer: 'no', familyName: r.family_name, consentUrl }));
+      const answer = consentAnswer({ answer: 'no', familyName: r.family_name, consentUrl });
+      return xml(res, viaSetup ? answer.replace('</Response>', '  <Hangup/>\n</Response>') : answer);
     }
-    if (digit === '3') return xml(res, consentAnswer({ answer: 'repeat', familyName: r.family_name, consentUrl }));
-    xml(res, empty());
+    if (digit === '3') {
+      if (viaSetup) return xml(res, setupCall({ question: SETUP_CALL.consent(r.name, r.family_name), actionUrl: consentUrl }));
+      return xml(res, consentAnswer({ answer: 'repeat', familyName: r.family_name, consentUrl }));
+    }
+    xml(res, viaSetup ? sayAndHangup(SETUP_CALL.noKey) : empty());
+  });
+
+  // The setup call GuardLine places to her phone (from the dashboard), before her number goes live.
+  router.post('/setup-call', (req, res) => {
+    const r = recipientFrom(req);
+    if (!r) return xml(res, hangup());
+    const rid = encodeURIComponent(r.id);
+    if (req.query.purpose === 'visibility') {
+      return xml(res, setupCall({ question: SETUP_CALL.visibility(r.family_name), actionUrl: `${config.publicBaseUrl}/voice/visibility?rid=${rid}` }));
+    }
+    xml(res, setupCall({ question: SETUP_CALL.consent(r.name, r.family_name), actionUrl: `${config.publicBaseUrl}/voice/consent?rid=${rid}&via=setup` }));
+  });
+
+  // Her answer to "may the family see every call?": only she can widen it (PRO-BAR M3).
+  router.post('/visibility', (req, res) => {
+    const r = recipientFrom(req);
+    if (!r) return xml(res, hangup());
+    const digit = String(req.body.Digits || '');
+    if (digit === '1') {
+      updateRecipient(db, r.id, { visibility: 'all' });
+      return xml(res, sayAndHangup(SETUP_CALL.visibilityAll(r.family_name)));
+    }
+    if (digit === '2') {
+      updateRecipient(db, r.id, { visibility: 'concerns' });
+      return xml(res, sayAndHangup(SETUP_CALL.visibilityConcerns(r.family_name)));
+    }
+    xml(res, sayAndHangup(SETUP_CALL.noKey));
   });
 
   // After ringing her: if she did not answer, take a message for the family.

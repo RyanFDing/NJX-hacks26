@@ -18,6 +18,8 @@ export interface CallControl {
   accountType(): Promise<'full' | 'trial' | 'unknown'>;
   findNumber(e164: string): Promise<NumberInfo | null>;
   setVoiceUrl(numberSid: string, voiceUrl: string): Promise<void>;
+  /** Ring her from her GuardLine number; Twilio fetches `url` for what to say. */
+  placeCall(o: { to: string; from: string; url: string }): Promise<void>;
   /**
    * Make a Twilio-hosted fallback that rings her if this server is unreachable, and set it as the
    * number's fallback URL. Returns the fallback URL.
@@ -81,6 +83,9 @@ export function twilioCallControl(config: Config): CallControl {
       const list = await client.incomingPhoneNumbers.list({ phoneNumber: e164, limit: 1 });
       const n = list[0];
       return n ? { sid: n.sid, voiceUrl: n.voiceUrl || null, voiceFallbackUrl: n.voiceFallbackUrl || null } : null;
+    },
+    async placeCall({ to, from, url }) {
+      await client.calls.create({ to, from, url, method: 'POST', timeout: 30 });
     },
     async setVoiceUrl(numberSid, voiceUrl) {
       await client.incomingPhoneNumbers(numberSid).update({ voiceUrl, voiceMethod: 'POST' });

@@ -115,6 +115,11 @@ export function initDb(db: DB): void {
   addColumn(db, 'security_context', 'recipient_id TEXT');
   addColumn(db, 'recipients', 'declined_at TEXT');
   addColumn(db, 'recipients', 'fallback_flow_sid TEXT');
+  if (!columns(db, 'recipients').includes('live_at')) {
+    // People who existed before setup calls were screened already: keep them live.
+    db.exec('ALTER TABLE recipients ADD COLUMN live_at TEXT');
+    db.exec('UPDATE recipients SET live_at = COALESCE(consent_at, created_at) WHERE declined_at IS NULL');
+  }
   db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   // Voice messages whose deletion in Twilio failed; retried by the retention sweep.
   db.exec("CREATE TABLE IF NOT EXISTS pending_recording_deletes (sid TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))");
@@ -133,8 +138,8 @@ export function migrateLegacyEnv(db: DB, legacy: Config['legacy']): string | nul
 
   const id = newId();
   db.transaction(() => {
-    db.prepare(`INSERT INTO recipients (id, name, label, real_number, guardline_number, ntfy_topic, visibility)
-                VALUES (?, ?, 'Mom', ?, ?, ?, 'all')`)
+    db.prepare(`INSERT INTO recipients (id, name, label, real_number, guardline_number, ntfy_topic, visibility, live_at)
+                VALUES (?, ?, 'Mom', ?, ?, ?, 'all', strftime('%Y-%m-%dT%H:%M:%fZ','now'))`)
       .run(id, legacy.recipientName || 'them', real, guardline, legacy.ntfyTopic || randomTopic());
     db.prepare('UPDATE calls SET recipient_id = ? WHERE recipient_id IS NULL').run(id);
     db.prepare('UPDATE whitelist SET recipient_id = ? WHERE recipient_id IS NULL').run(id);
@@ -208,6 +213,7 @@ export function toPublicRecipient(r: RecipientRow): Recipient {
     has_ntfy_token: !!r.ntfy_token,
     consent_at: r.consent_at,
     declined_at: r.declined_at,
+    live_at: r.live_at,
     fallback_set: !!r.fallback_set,
     has_family_code: !!r.family_code_hash,
     created_at: r.created_at,
@@ -246,7 +252,7 @@ export function createRecipient(db: DB, input: NewRecipient): RecipientRow {
 }
 
 const UPDATABLE = ['name', 'label', 'family_name', 'real_number', 'guardline_number', 'route', 'carrier', 'visibility',
-  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'declined_at', 'fallback_set', 'fallback_flow_sid', 'family_code_hash'] as const;
+  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'declined_at', 'live_at', 'fallback_set', 'fallback_flow_sid', 'family_code_hash'] as const;
 export type RecipientUpdate = Partial<Record<(typeof UPDATABLE)[number], string | number | null>>;
 
 export function updateRecipient(db: DB, id: string, patch: RecipientUpdate): RecipientRow | null {

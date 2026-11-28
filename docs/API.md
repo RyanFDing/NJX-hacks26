@@ -34,6 +34,7 @@ interface Recipient {
   has_ntfy_token: boolean;   // the token itself is never returned
   consent_at: string | null; // set when she pressed 1 on her phone
   declined_at: string | null; // set when she pressed 2: GuardLine stops answering her calls until an admin resumes it
+  live_at: string | null;     // screening is on. Null until she says yes on the setup call (or the admin goes live with the first-call fallback); calls to a number that is not live ring her directly and are not kept
   fallback_set: boolean;     // last setup check found a fallback URL on the number
   has_family_code: boolean;
   created_at: string;
@@ -45,7 +46,7 @@ interface Recipient {
 | GET | `/api/recipients` | admin: all; family: own | `Recipient[]` |
 | POST | `/api/recipients` | admin | `{ name, label, family_name, real_number, guardline_number, route?, carrier? }` → `201 Recipient`. Numbers may be typed in any US format; they are normalised. `409` if the GuardLine number is already used. |
 | GET | `/api/recipients/:rid` | both | `Recipient` |
-| PATCH | `/api/recipients/:rid` | admin (all fields); family (`visibility`, `alert_forwarded`, `retention_days`) | any subset of the create fields plus `visibility`, `alert_forwarded`, `retention_days`, `ntfy_server`, `ntfy_token` (send `""` to clear); admin may send `declined_at: null` to resume after she said no |
+| PATCH | `/api/recipients/:rid` | admin (all fields); family (`visibility`, `alert_forwarded`, `retention_days`) | any subset of the create fields plus `visibility` (`'concerns'` only: widening to `'all'` needs her key press via setup/call-her), `live: false` (pause), `alert_forwarded`, `retention_days`, `ntfy_server`, `ntfy_token` (send `""` to clear); admin may send `declined_at: null` to resume after she said no |
 | DELETE | `/api/recipients/:rid` | admin | Removes the person and all their data, including voice messages in Twilio and the Twilio fallback flow. `200 { ok, recordings, recordings_pending, fallback_removed }` |
 | POST | `/api/recipients/:rid/delete-data` | both | Deletes all calls, voice messages (also in Twilio), saved numbers and facts for this person; keeps the settings. `200 { deleted: { calls, contacts, facts, recordings }, recordings_pending }` where `recordings_pending` counts voice messages Twilio did not delete yet (retried hourly). |
 | POST | `/api/recipients/:rid/family-code` | admin | Makes a new family code (shown once): `200 { code }`. Replaces any old one. |
@@ -106,6 +107,8 @@ interface Fact { id: string; fact: string; created_at: string; }
 | POST | `/api/recipients/:rid/alerts/test` | Sends the loud test push. `200 { ok: true }` or `502 { error }` if ntfy refused. |
 | GET | `/api/recipients/:rid/setup/status` | `{ twilio_account: 'full' \| 'trial' \| 'unknown', number_found: boolean, voice_url_ok: boolean, fallback_set: boolean, fallback_twiml: string, voice_url: string, contacts: number, consent_at, last_call_at }` |
 | POST | `/api/recipients/:rid/setup/connect-number` | Points the Twilio number's voice URL at this server (needs the number to be in the server's Twilio account). `200 status` as above, or `400 { error }` with a plain reason. |
+| POST | `/api/recipients/:rid/setup/call-her` | admin. `{ purpose: 'consent' \| 'visibility' }`. GuardLine rings her real number from her GuardLine number and asks: consent (1 yes turns screening on, 2 no keeps it off and tells the family, 3 repeats), or visibility (1 lets the family see every call, 2 keeps it to stopped and cautioned calls). `200 { ok, purpose }` or `502 { error }`. |
+| POST | `/api/recipients/:rid/go-live` | admin. Turns screening on. Needs her yes (`consent_at`); with `{ without_consent: true }` it goes live and GuardLine asks her on the first call it puts through cleanly (fallback). `409` if she said no or has not said yes. |
 | POST | `/api/recipients/:rid/setup/auto-fallback` | admin. Creates a Twilio-hosted Studio flow that rings her and sets it as the number's fallback URL, so calls still reach her if this server is down. `200 status`, or `502 { error }` saying to use the manual TwiML Bin steps. |
 | GET | `/api/doctor` | admin. `{ checks: { name, level: 'ok' \| 'warn' \| 'fail', detail, fix? }[] }`: plain-language checks of the address, database, Twilio, the model provider and ntfy. Read-only. |
 | GET | `/api/service-status` | any session. `{ ok, consecutive_failures, last_failure_at, last_success_at }`: `ok` is false after 3 screening failures in a row (the family also gets one push). |
