@@ -573,7 +573,7 @@ async function viewHome(rid) {
     // Nothing open: say plainly that it is on and that there is nothing to do (PSYCH-SETUP-WALK M4).
     // Route A: calls reach GuardLine only once her phone is set up; the first call logged after it
     // went live shows that it is (PSYCH review of 577c7e3).
-    const reaching = rec.route !== 'A' || calls.some((c) => c.created_at >= rec.live_at);
+    const reaching = rec.route !== 'A' || calls.length > 0;
     const allQuiet = rec.live_at && !rec.declined_at && reaching && !issues.length && !recent.length;
     body.replaceChildren(...[
       rec.live_at && !rec.declined_at && !reaching && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `Calls don't reach GuardLine yet.`), ` Still to do: set up ${L}'s phone and make a test call.`), isAdmin() ? h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8')) : h('p', { class: 'small' }, 'Ask the person who set up GuardLine to finish step 8.')),
@@ -838,6 +838,8 @@ async function viewSettings(rid) {
       });
       statusKids.push(h('div', { class: 'cta-row' }, pause));
     }
+  } else if (rec.declined_at) {
+    statusKids.push(h('p', {}, `No. ${L} said no, so GuardLine is off.`));
   } else if (!rec.declined_at) {
     statusKids.push(h('p', {}, `No. GuardLine is paused. Calls from numbers ${L} has not saved ring ${L}'s phone unchecked, and nothing is kept.`));
     if (!admin) statusKids.push(h('p', { class: 'small' }, 'Ask the person who set up GuardLine to turn it back on.'));
@@ -864,7 +866,9 @@ async function viewSettings(rid) {
     visKids.push(h('p', { class: 'small muted' }, `Only ${L} can choose to share every call, by pressing 1 when GuardLine rings their phone.`));
     const declinedRecently = rec.visibility_declined_at && Date.now() - Date.parse(rec.visibility_declined_at) < 30 * 86400e3;
     const hour = new Date().getHours();
-    if (admin && declinedRecently) {
+    if (rec.declined_at) {
+      // She said no to GuardLine itself: no asking about sharing calls.
+    } else if (admin && declinedRecently) {
       visKids.push(h('p', {}, `${L} chose to keep it as it is on ${fullDate(rec.visibility_declined_at)}. You can ask again after 30 days.`));
     } else if (admin && (hour >= 21 || hour < 9)) {
       visKids.push(h('p', { class: 'small' }, `It's late for a call. Try after 9 AM.`));
@@ -876,7 +880,8 @@ async function viewSettings(rid) {
           body: [`Ask ${L} in person first. GuardLine will ring ${L}'s phone now. ${L} presses 1 to share every call, or 2 to keep it as it is.`, `Only call if ${L} is expecting it.`] });
         if (!ok) return;
         await act(askB, async () => {
-        const res = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'visibility' });
+        let res;
+        try { res = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'visibility' }); } catch (err) { if (err.status === 409) { recCache.delete(rid); setTimeout(() => render(), 1500); } throw err; }
         askMsg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`;
         if (askTimer) clearInterval(askTimer);
         let n = 0;
@@ -1039,7 +1044,7 @@ async function viewCard(rid) {
     ? h('p', {}, `GuardLine only answers calls to the new number, so there is nothing to turn off on the phone. Call ${F} and say you want it off.`)
     : h('div', {},
       h('p', {}, h('strong', {}, 'If you want it off: '), `tell ${F}. Or do it yourself:`),
-      h('ol', {}, h('li', {}, off && off.off ? h('span', {}, 'Dial ', codeView(off.off, rec.guardline_number), ' and press call after each.') : 'Ask your phone company to cancel call forwarding.'),
+      h('ol', {}, h('li', {}, off && off.off ? h('span', {}, 'Dial ', codeView(off.off, rec.guardline_number), / and /.test(off.off) ? ' and press call after each.' : ' and press call.') : 'Ask your phone company to cancel call forwarding.'),
         h('li', {}, 'Turn off "Screen Unknown Callers" in the phone\'s settings. (On Android: stop blocking numbers that are not in your contacts.)')));
   // The card helps during a call and says what the family sees (PSYCH-SETUP-WALK M7).
   const sees = rec.visibility === 'all'
@@ -1273,7 +1278,7 @@ function phoneSteps(L, code, guardlineNumber) {
     h('ol', { class: 'steps' },
       h('li', {}, h('strong', {}, `Check that the doctor, the pharmacy and ${L}'s closest people are saved in ${L}'s contacts.`), ' Saved numbers keep ringing as normal.'),
       h('li', {}, h('strong', {}, 'Save the GuardLine number in the contacts as "GuardLine call"'), ' if it is not there yet: ', h('span', { class: 'code' }, fmtPhone(guardlineNumber)), '.'),
-      h('li', {}, h('strong', {}, 'Turn on forwarding: '), code ? h('span', {}, 'dial ', codeView(code.on, guardlineNumber), ' and press call after each.') : 'ask the carrier to forward calls that are not answered, or when the line is busy, to the GuardLine number.'),
+      h('li', {}, h('strong', {}, 'Turn on forwarding: '), code ? h('span', {}, 'dial ', codeView(code.on, guardlineNumber), / and /.test(code.on) ? ' and press call after each.' : ' and press call.') : 'ask the carrier to forward calls that are not answered, or when the line is busy, to the GuardLine number.'),
       h('li', {}, h('strong', {}, 'Then set the phone to silence callers who are not in its contacts.'), ' Unknown callers then go straight to GuardLine.')),
     h('h3', {}, 'iPhone'), h('p', {}, 'Settings, Apps, Phone, Screen Unknown Callers, Silence.'), h('p', { class: 'small muted' }, 'These steps are for iOS 18 and newer. On older iPhones: Settings, Phone, Silence Unknown Callers.'),
     h('h3', {}, 'Android'), h('p', {}, 'Open the Phone app, then the three dots, then Settings, and look for blocking numbers that are not in contacts.'), h('p', { class: 'small muted' }, 'The names differ by phone maker. If you cannot find it, search the web for your phone\'s make and "silence unknown callers".'),
@@ -1371,7 +1376,7 @@ async function step8() {
   const L = lab(rec);
   curRec = rec;
   const key = `gl-test-${rid}`;
-  let since = wiz.stepStart[rid] || storeGet(key);
+  let since = wiz.stepStart[rid] || storeGet(key) || rec.live_at;
   if (!since) { since = new Date().toISOString(); storeSet(key, since); }
   wiz.stepStart[rid] = since;
   const target = rec.route === 'B' ? rec.guardline_number : rec.real_number;
@@ -1504,11 +1509,11 @@ async function step9() {
   const off = await pauseCodes(rec);
   // A test is done when any call was logged after it went live (kept by the server, not just this tab).
   let testDone = !!wiz.testSeen[rid];
-  if (!testDone && rec.live_at) { try { testDone = (await api('GET', `/recipients/${e}/calls?since=${encodeURIComponent(rec.live_at)}&limit=1`)).length > 0; } catch { /* show the to-do */ } }
+  if (!testDone && rec.live_at) { try { testDone = (await api('GET', `/recipients/${e}/calls?limit=1`)).length > 0; } catch { /* show the to-do */ } }
   const missing = [];
   if (!rec.live_at && !rec.declined_at) missing.push([`GuardLine is not turned on yet`, wizHref(8)]);
   if (!rec.fallback_set) missing.push(["Backup for when GuardLine's server is down: not set", wizHref(4)]);
-  if (!testDone) missing.push(['Test call: not done', wizHref(8)]);
+  if (!testDone && !rec.declined_at) missing.push(['Test call: not done', wizHref(8)]);
   if (wiz.alertsFailed[rid]) missing.push(['Alerts are not working yet', wizHref(7)]);
   if (!rec.consent_at && !rec.declined_at) missing.push([`${L}'s yes on the phone: not heard yet`, wizHref(8)]);
   const finished = !missing.length && !rec.declined_at;

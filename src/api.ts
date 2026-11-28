@@ -435,6 +435,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     const r = req.recipient!;
     const purpose = req.body?.purpose === 'visibility' ? 'visibility' : 'consent';
     // Asking to see every call is not repeated for 30 days after she kept it as it is (PSYCH-SETUP-WALK M6).
+    if (purpose === 'visibility' && r.declined_at) return bad(res, 409, `${r.label} said no to GuardLine, so there is nothing to share.`);
     if (purpose === 'visibility' && r.visibility_declined_at && Date.now() - Date.parse(r.visibility_declined_at) < 30 * 86400e3) {
       return bad(res, 409, `${r.label} chose to keep it as it is. You can ask again 30 days after that.`);
     }
