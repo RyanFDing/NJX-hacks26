@@ -18,7 +18,7 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <div class="sample-banner" role="note">
+  <div class="sample-banner" role="region" aria-label="Demo notice">
     <div class="wrap"><strong>Demo with sample data.</strong> Every call on this site is fictional. No real phone calls are made here.</div>
   </div>
 
@@ -82,12 +82,12 @@
           <p class="sub center">The exact words each person hears, and what you see afterwards.</p>
           <div class="panels">
             <article class="panel" aria-labelledby="p-caller">
-              <p class="panel-kicker"><span class="kicker-icon" data-icon="phone"></span><span id="p-caller">The caller hears</span></p>
+              <h3 class="panel-kicker"><span class="kicker-icon" data-icon="phone"></span><span id="p-caller">The caller hears</span></h3>
               <div class="mini-call" id="panel-caller"></div>
               <p class="caption">Saved numbers skip this and ring straight through.</p>
             </article>
             <article class="panel" aria-labelledby="p-mom">
-              <p class="panel-kicker"><span class="kicker-icon" data-icon="ear"></span><span id="p-mom">Mom hears</span></p>
+              <h3 class="panel-kicker"><span class="kicker-icon" data-icon="ear"></span><span id="p-mom">Mom hears</span></h3>
               <p class="label">When a call is put through:</p>
               <blockquote class="whisper calm" id="panel-whisper-ok"></blockquote>
               <p class="label">When GuardLine is unsure, before the call joins:</p>
@@ -98,7 +98,7 @@
               </div>
             </article>
             <article class="panel" aria-labelledby="p-you">
-              <p class="panel-kicker"><span class="kicker-icon" data-icon="bell"></span><span id="p-you">You see</span></p>
+              <h3 class="panel-kicker"><span class="kicker-icon" data-icon="bell"></span><span id="p-you">You see</span></h3>
               <div class="push" id="panel-push"></div>
               <div class="log mini" id="panel-row"></div>
               <p class="caption">Alerts never contain names, numbers or what was said.</p>
@@ -196,7 +196,7 @@
         <label for="reply-input" class="visually-hidden">Your reply as the caller</label>
         <input id="reply-input" type="text" autocomplete="off" placeholder="Type what you would say" aria-describedby="reply-error">
         <button class="btn primary" type="submit">Say it</button>
-        <p id="reply-error" class="field-error" role="alert" hidden>Type what the caller says, then press Say it.</p>
+        <p id="reply-error" class="field-error" hidden>Type what the caller says, then press Say it.</p>
       </form>
       <div id="player-result"></div>
     </section>

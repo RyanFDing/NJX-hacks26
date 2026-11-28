@@ -198,9 +198,8 @@
   if (desc && desc.set) Object.defineProperty(HTMLMediaElement.prototype, 'src', { get: desc.get, set: function (v) { desc.set.call(this, swap(v)); }, configurable: true });
 
   // "Sample: any password works" note above the sign-in field, and room under the fixed banner.
-  function space() { var b = document.querySelector('.sample-banner'); if (b && document.body) document.body.style.paddingTop = b.offsetHeight + 'px'; }
+  // The banner sits in the page flow (not fixed), so it never covers a focused control (A11Y-REVIEW-2 M1).
   window.addEventListener('DOMContentLoaded', function () {
-    space();
     new MutationObserver(function () {
       var input = document.getElementById('secret');
       if (input && !document.getElementById('sample-login-note')) {
@@ -210,5 +209,4 @@
       }
     }).observe(document.body, { childList: true, subtree: true });
   });
-  window.addEventListener('resize', space);
 })();

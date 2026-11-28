@@ -128,6 +128,7 @@ function decisionHtml(round, { offline = false, typed = false } = {}) {
 }
 
 function chipsHtml(flags) {
+  flags = [...new Set(flags)];
   if (!flags.length) return '';
   return `<p class="chips-title">Warning signs</p><ul class="chips">${flags.map(f => `<li class="chip">${icon('triangle', 16)}${esc(f)}</li>`).join('')}</ul>`;
 }
@@ -184,6 +185,7 @@ function renderCallDetail(id) {
   const o = outcomeOf(c);
   const O = OUTCOME[o];
   const when = `${dayOf(c.at)}, ${timeOf(c.at)}`;
+  document.title = `${O.verdict}: sample call, ${when} · GuardLine`;
   const number = c.trusted ? c.number : c.scenario.callerNumber;
   const numberRow = `<div><dt>Number</dt><dd><span class="num">${esc(fmtNumber(number))}</span> <span class="caption">(fictional)</span></dd></div>`;
   const trust = `<div class="action"><button class="btn small" type="button" aria-disabled="true" aria-describedby="sample-actions">Always let this number through</button></div>`;
@@ -192,7 +194,7 @@ function renderCallDetail(id) {
   if (c.trusted) {
     $('#call-detail').innerHTML = `
       <div class="verdict o-${o}">
-        <div class="verdict-head">${oIcon(o, 26)}<div><h1 id="call-title" class="verdict-title">${O.verdict}</h1><p class="caption">${when}</p></div></div>
+        <div class="verdict-head">${oIcon(o, 26)}<div><h1 id="call-title" class="verdict-title">${O.verdict}<span class="visually-hidden">: sample call, ${esc(when)}</span></h1><p class="caption">${when}</p></div></div>
         <p class="verdict-why">This number is on Margaret's saved list, so it rang straight through. GuardLine did not answer, ask anything or keep a transcript.</p>
       </div>
       <dl class="facts-list"><div><dt>Saved as</dt><dd>${esc(c.trusted)}</dd></div>${numberRow}</dl>`;
@@ -203,7 +205,7 @@ function renderCallDetail(id) {
   if (isClean(c)) {
     $('#call-detail').innerHTML = `
       <div class="verdict o-${o}">
-        <div class="verdict-head">${oIcon(o, 26)}<div><h1 id="call-title" class="verdict-title">${O.verdict}</h1><p class="caption">${when}</p></div></div>
+        <div class="verdict-head">${oIcon(o, 26)}<div><h1 id="call-title" class="verdict-title">${O.verdict}<span class="visually-hidden">: sample call, ${esc(when)}</span></h1><p class="caption">${when}</p></div></div>
         <p class="verdict-why">Put through. No transcript, name or reason kept (her choice).</p>
       </div>
       <dl class="facts-list">${numberRow}</dl>
@@ -218,7 +220,7 @@ function renderCallDetail(id) {
   const whisper = isHeld ? (r.final.source === 'emergency_claim' ? WHISPER.emergency(FAMILY) : WHISPER.held(FAMILY)) : '';
   $('#call-detail').innerHTML = `
     <div class="verdict o-${o}">
-      <div class="verdict-head">${oIcon(o, 26)}<div><h1 id="call-title" class="verdict-title">${O.verdict}</h1><p class="caption">${when} · ${r.questionsAsked} questions · about ${r.estimatedSeconds} s (estimate)</p></div></div>
+      <div class="verdict-head">${oIcon(o, 26)}<div><h1 id="call-title" class="verdict-title">${O.verdict}<span class="visually-hidden">: sample call, ${esc(when)}</span></h1><p class="caption">${when} · ${r.questionsAsked} questions · about ${r.estimatedSeconds} s (estimate)</p></div></div>
       <p class="verdict-why">${esc(firstSentence(d.reasoning))}</p>
       ${chipsHtml(d.red_flags)}
       ${isHeld ? `<p class="whisper-note"><strong>Margaret heard first:</strong> “${esc(whisper)}”</p>` : ''}
@@ -290,7 +292,7 @@ function showResult(final, { questions, seconds, offline = false } = {}) {
   const O = OUTCOME[outcome];
   const whisper = outcome === 'held' ? (final.source === 'emergency_claim' ? WHISPER.emergency(FAMILY) : WHISPER.held(FAMILY)) : '';
   $('#player-result').innerHTML = `<div class="verdict result o-${outcome}">
-    <div class="verdict-head">${oIcon(outcome, 26)}<div><p class="verdict-title">${O.verdict}</p><p class="caption">${questions} questions${seconds ? ` · about ${seconds} s (estimate)` : ''}${offline ? ` (at most ${3 + MAX_FOLLOWUPS})` : ''}</p></div></div>
+    <div class="verdict-head">${oIcon(outcome, 26)}<div><h2 class="verdict-title">${O.verdict}</h2><p class="caption">${questions} questions${seconds ? ` · about ${seconds} s (estimate)` : ''}${offline ? ` (at most ${3 + MAX_FOLLOWUPS})` : ''}</p></div></div>
     <p class="verdict-why"><strong>${esc(O.say)}</strong> ${esc(offline ? final.decision.reasoning : firstSentence(final.decision.reasoning))}</p>
     ${chipsHtml(final.decision.red_flags)}
     ${offline && outcome === 'held' && final.decision.red_flags.length ? `<p class="caption">In the real product a model judges this call, and a call like this is usually stopped: <a href="#play/grandchild-bail">see the grandson call</a>.</p>` : ''}
@@ -516,7 +518,13 @@ function closeMenu(returnFocus = true) {
 menuBtn.addEventListener('click', () => (sheet.hidden ? openMenu() : closeMenu()));
 $('#menu-close').addEventListener('click', () => closeMenu());
 backdrop.addEventListener('click', () => closeMenu());
-sheet.addEventListener('click', (ev) => { if (ev.target.closest('a')) closeMenu(false); });
+sheet.addEventListener('click', (ev) => {
+  const a = ev.target.closest('a');
+  if (!a) return;
+  closeMenu(false);
+  // The page you are on: no hashchange will move focus, so do it here (A11Y-REVIEW-2 m6).
+  if (a.getAttribute('href') === location.hash || (a.getAttribute('href') === '#' && !location.hash)) { ev.preventDefault(); route(); }
+});
 window.matchMedia('(min-width: 840px)').addEventListener?.('change', (m) => { if (m.matches) closeMenu(false); });
 
 /* ── Routing ── */

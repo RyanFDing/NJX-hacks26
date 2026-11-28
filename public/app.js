@@ -396,7 +396,7 @@ function declinedNotice(rec, onDone, { withAsk = true } = {}) {
     b.addEventListener('click', async () => {
       const ok = await confirmDialog({ title: `Ask ${L} again?`, confirmLabel: 'Call now', body: [`Only do this if ${L} says it is all right to be asked again, and ${L} is with you.`, `GuardLine will ring ${L}'s phone and ask again: press 1 for yes, press 2 for no.`] });
       if (!ok) return;
-      await act(b, async () => { const res = await api('POST', `/recipients/${encodeURIComponent(rec.id)}/setup/call-her`, { purpose: 'consent' }); msg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone now.`; announce(msg.textContent); });
+      await act(b, async () => { const res = await api('POST', `/recipients/${encodeURIComponent(rec.id)}/setup/call-her`, { purpose: 'consent' }); msg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone now.`; });
     });
     kids.push(h('details', {}, h('summary', {}, `If ${L} changes their mind`), h('div', { class: 'cta-row' }, b), msg));
   }
@@ -468,7 +468,7 @@ function summaryBlock(s, rec) {
 }
 
 function trustButton(rid, call, label = 'Always let this number through', withHint = true) {
-  const b = h('button', { type: 'button', class: 'btn small', 'aria-label': `Always let ${callerText(call)} through` }, label);
+  const b = h('button', { type: 'button', class: 'btn small', 'aria-label': `${label}: ${callerText(call)}` }, label);
   const msg = h('span', { class: 'small', role: 'status', tabindex: '-1' });
   const hint = h('p', { class: 'hint', style: 'margin:0' }, 'Callers can fake a number, so use this only for someone you know.');
   hint.hidden = !withHint;
@@ -485,7 +485,7 @@ function voicemailPlayer(rid, call) {
   const holder = h('div', {});
   const url = `/api/recipients/${encodeURIComponent(rid)}/calls/${encodeURIComponent(call.id)}/voicemail`;
   const secs = call.voicemail_seconds ? ` (${call.voicemail_seconds} seconds)` : '';
-  const btn = h('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', 'aria-label': `Play voice message from ${callerText(call)}${secs}` }, `Play voice message${secs}`);
+  const btn = h('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', 'aria-label': `Play voice message${secs}, from ${callerText(call)}` }, `Play voice message${secs}`);
   btn.addEventListener('click', () => {
     if (holder.firstChild) { holder.firstChild.play(); return; }
     const a = h('audio', { controls: true, preload: 'none', 'aria-label': 'Voice message', src: url });
@@ -535,7 +535,7 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
     if (c.stated_purpose) t2.push(h('span', { class: 'reason' }, `“${c.stated_purpose}”`));
     if (c.outcome === 'missed') t2.push(h('span', {}, `GuardLine had already put this call through. ${L} did not pick up, so the caller was offered a voice message.`));
   }
-  const inner = [outcomeIcon(c.outcome), h('div', { class: 't1' }, t1, st && h('span', { class: 'sure' }, st)), h('time', { datetime: c.created_at }, shortTime(c.created_at)), h('div', { class: 't2' }, ...t2)];
+  const inner = [outcomeIcon(c.outcome), h('div', { class: 't1' }, t1, st && h('span', { class: 'visually-hidden' }, '. '), st && h('span', { class: 'sure' }, st)), h('time', { datetime: c.created_at }, shortTime(c.created_at)), h('div', { class: 't2' }, ...t2)];
   const acts = [withPlayer && c.has_voicemail && voicemailPlayer(rid, c), withTrust && kept && c.outcome !== 'missed' && trustButton(rid, c, undefined, false)].filter((x) => x);
   if (!kept) return h('li', { class: 'logrow plain' }, h('div', { class: 'logmain' }, ...inner));
   return h('li', { class: 'logrow' }, h('a', { class: 'logmain', href }, ...inner), acts.length > 0 && h('div', { class: 'logactions' }, ...acts));
@@ -643,7 +643,7 @@ async function viewCall(rid, id) {
   page(!kept ? 'Call, details not kept' : callerShown(c) ? `Call from ${who}` : 'Call, caller not shown',
     h('a', { class: 'back', href: `#/p/${e}` }, '← All calls'),
     h('div', { class: `verdict ${oclass(c.outcome)}` }, outcomeIcon(c.outcome),
-      h('div', {}, h('p', { class: 'vt' }, outcomeLabel(c.outcome), sureText(c) && h('span', { class: 'small muted', style: 'font-weight:400;margin-left:8px' }, sureText(c))),
+      h('div', {}, h('h2', { class: 'vt' }, outcomeLabel(c.outcome), sureText(c) && h('span', { class: 'visually-hidden' }, '. '), sureText(c) && h('span', { class: 'small muted', style: 'font-weight:400;margin-left:8px' }, sureText(c))),
         kept ? h('p', {}, why) : h('p', {}, c.outcome === 'missed' ? missedText(c, L) : `No details kept${rec && rec.consent_at ? ` (${L}'s choice)` : ''}.`),
         flags.length > 0 && h('ul', { class: 'chips', 'aria-label': 'Warning signs' }, flags.map((f) => h('li', {}, f))))),
     kept && h('div', { class: 'card' }, h('dl', { class: 'facts' },
@@ -813,7 +813,7 @@ async function viewSettings(rid) {
     const sm = $('#save-msg'); if (sm) sm.textContent = '';
     await act(save, async () => {
       const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, ...(admin ? { weekly_summary: weekly.checked } : {}), retention_days: Number(ret.value), ...(pickedPreset(form) ? { preset: pickedPreset(form) } : {}) });
-      recCache.set(rid, r); announce('Settings saved'); const m = $('#save-msg'); if (m) m.textContent = 'Saved.';
+      recCache.set(rid, r); const m = $('#save-msg'); if (m) m.textContent = 'Saved.';
     });
   });
   form.append(h('p', { id: 'save-msg', class: 'small', role: 'status' }));
@@ -859,7 +859,7 @@ async function viewSettings(rid) {
       const askMsg = h('p', { class: 'small', role: 'status' });
       askB.addEventListener('click', () => act(askB, async () => {
         const res = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'visibility' });
-        askMsg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`; announce(askMsg.textContent);
+        askMsg.textContent = res && res.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. They press 1 to let you see every call, or 2 to keep it as it is.`;
         if (askTimer) clearInterval(askTimer);
         let n = 0;
         const t = askTimer = setInterval(async () => {
@@ -1343,7 +1343,7 @@ async function step8() {
   const callMsg = h('p', { class: 'small', role: 'status' });
   callBtn.addEventListener('click', () => act(callBtn, async () => {
     const r = await api('POST', `/recipients/${e}/setup/call-her`, { purpose: 'consent' });
-    callMsg.textContent = r && r.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. Have ${L} answer with you beside them. They press 1 for yes or 2 for no.`; announce(callMsg.textContent);
+    callMsg.textContent = r && r.sample ? `Sample only: no phone will ring. In a few seconds, ${L} will answer as if they pressed 1.` : `GuardLine is calling ${L}'s phone. Have ${L} answer with you beside them. They press 1 for yes or 2 for no.`;
   }));
   // 3. live status
   const statusEl = h('div', { 'aria-live': 'polite', id: 'step8-status' });

@@ -112,7 +112,7 @@ h1, h2, h3 { margin: 0; }
 /* ── Sample banner + header ── */
 .sample-banner { background: var(--banner-bg); color: var(--banner-fg); padding: var(--s2) 0; font-size: var(--fs-caption); line-height: var(--lh-caption); text-align: center; }
 .top { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
-.top-inner { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 64px; }
+.top-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); min-height: 64px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: var(--fs-heading); letter-spacing: -0.01em; color: var(--text); text-decoration: none; min-height: 44px; }
 .brand svg { color: var(--brand); }
 .nav-desktop { display: none; gap: var(--s1); }
@@ -265,7 +265,7 @@ a.row:hover { background: var(--surface-2); }
 .row-main { min-width: 0; display: flex; flex-direction: column; }
 .row-label { font-size: var(--fs-label); line-height: var(--lh-label); }
 .row-who { font-weight: 600; }
-.row-reason { color: var(--muted); font-size: var(--fs-label); line-height: var(--lh-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-reason { color: var(--muted); font-size: var(--fs-label); line-height: var(--lh-label); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .row-reason.clean { white-space: normal; }
 .row-time { font-size: var(--fs-caption); line-height: var(--lh-label); color: var(--muted); white-space: nowrap; text-align: right; }
 .log.mini { box-shadow: none; }
@@ -280,7 +280,7 @@ a.row:hover { background: var(--surface-2); }
 .verdict-head { display: flex; align-items: center; gap: var(--s4); margin-bottom: var(--s4); }
 .verdict-head .o-icon { width: 48px; height: 48px; }
 .verdict-head .o-icon .icon { width: 26px; height: 26px; }
-.verdict-title { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 700; color: var(--o-fg); }
+.verdict-title { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 700; color: var(--o-fg); margin: 0; }
 .verdict-head .caption { margin: 2px 0 0; }
 .verdict-why { margin: 0 0 var(--s4); }
 .verdict > :last-child { margin-bottom: 0; }
@@ -421,3 +421,6 @@ details.advanced { margin: 0 0 var(--s4); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* A11Y-REVIEW-2 m1, m11 */
+input::placeholder { color: var(--muted); opacity: 1; }
