@@ -1,5 +1,7 @@
-// Headless check of the static demo at phone width: every view loads with no console
-// errors, every sample call is labelled Sample, and a scripted call plays to a result.
+// Headless check of the static demo at 390px and 1280px, light and dark: every view loads with
+// no console errors or horizontal scroll under the sample banner, the PRO-BAR Part 1 rules hold
+// (one primary button, true promise lines, no price on the landing page, one Sample tag, M3/M4),
+// the decision card and phone menu work, and a scripted call plays to a result.
 // Needs Playwright with a Chromium (pre-installed in cloud sessions). Not part of `npm test`.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -32,22 +34,131 @@ page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', e => errors.push(String(e)));
 const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
 
-for (const hash of ['', '#calls', '#call/1', '#try', '#how']) {
-  await page.goto(base + hash);
-  await page.waitForTimeout(300);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-  if (overflow) fail(`horizontal scroll at ${hash || 'home'}`);
+const VIEWS = ['', '#calls', '#call/1', '#call/5', '#try', '#play/pharmacy', '#how', '#setup', '#stopped'];
+const BANNER = /Demo with sample data\.\s*Every call on this site is fictional\. No real phone calls are made here\./;
+for (const [w, h, scheme] of [[390, 844, 'light'], [1280, 800, 'light'], [390, 844, 'dark'], [1280, 800, 'dark']]) {
+  const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: scheme, reducedMotion: 'reduce' });
+  p.on('console', m => { if (m.type() === 'error') errors.push(`${w} ${scheme}: ${m.text()}`); });
+  p.on('pageerror', e => errors.push(`${w} ${scheme}: ${String(e)}`));
+  for (const hash of VIEWS) {
+    await p.goto(base + hash);
+    await p.waitForTimeout(hash.startsWith('#play') ? 600 : 250);
+    const o = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, banner: document.querySelector('.sample-banner')?.textContent || '', visible: !!document.querySelector('.view:not([hidden])') }));
+    if (o.sw > o.iw + 1) fail(`horizontal scroll at ${hash || 'home'} (${w}px, ${scheme})`);
+    if (!BANNER.test(o.banner)) fail(`sample banner missing at ${hash || 'home'}`);
+    if (!o.visible) fail(`no view shown at ${hash || 'home'}`);
+  }
+  await p.close();
 }
-await page.goto(base + '#calls');
-await page.waitForSelector('.call-card');
-const cards = await page.$$eval('.call-card', els => els.map(e => e.textContent));
-if (!cards.length) fail('no sample calls');
-for (const c of cards) if (!/sample/i.test(c)) fail(`call card not labelled sample: ${c.slice(0, 60)}`);
-console.log(`sample calls: ${cards.length}, all labelled`);
+console.log('every view: sample banner, no horizontal scroll at 390 and 1280, light and dark');
 
+// ---------- landing (PRO-BAR Part 1) ----------
+await page.goto(base);
+await page.waitForSelector('#panel-row .row');
+{
+  const home = await page.evaluate(() => {
+    const v = document.querySelector('#view-home');
+    const prim = [...v.querySelectorAll('.btn.primary')];
+    const dash = [...v.querySelectorAll('a.btn:not(.primary)')].find(a => /See the family dashboard/.test(a.textContent));
+    return { text: v.innerText, primaries: prim.map(b => b.textContent.trim()), primaryW: prim[0]?.getBoundingClientRect().width, dashHref: dash?.getAttribute('href'), dashW: dash?.getBoundingClientRect().width, vw: innerWidth };
+  });
+  if (home.primaries.length !== 1 || home.primaries[0] !== 'Hear a scam call get stopped') fail(`landing: expected one primary button "Hear a scam call get stopped", got ${JSON.stringify(home.primaries)}`);
+  if (home.dashHref !== 'dashboard/') fail('landing: outlined "See the family dashboard" button missing or not linking to dashboard/');
+  if (home.primaryW < home.vw - 48 || home.dashW < home.vw - 48) fail('landing: hero buttons are not full width on phone');
+  if (/\$\s?\d/.test(home.text)) fail('landing: shows a price (PRO-BAR M2)');
+  for (const line of [
+    "If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.",
+    'Delete her call history from GuardLine any time.',
+    "A caller who says it's an emergency is always put through, with a warning to her.",
+    'Your parent says yes first.',
+    'Today you need about an hour and two accounts (phone and AI).',
+  ]) if (!home.text.includes(line)) fail(`landing: missing promise line "${line}"`);
+  if (!/Set it up for a parent/.test(home.text)) fail('landing: missing "Set it up for a parent"');
+  for (const t of ['The caller hears', 'Mom hears', 'You see']) if (!home.text.includes(t)) fail(`landing: missing panel "${t}"`);
+  const html = await page.content();
+  if (/accident, a hospital|hospital or the police|accident.{0,20}hospital.{0,20}police/i.test(html)) fail('site lists the words that are never stopped (PRO-BAR minor)');
+  if (/If GuardLine is down or unsure/i.test(html)) fail('site still uses the unverified "If GuardLine is down" promise (PRO-BAR B2)');
+}
+{
+  const d = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await d.goto(base);
+  await d.waitForSelector('#panel-row .row');
+  const r = await d.evaluate(() => ({
+    widths: [...document.querySelectorAll('#view-home .hero .btn')].map(b => b.getBoundingClientRect().width),
+    panels: [...document.querySelectorAll('.panel')].map(p => Math.round(p.getBoundingClientRect().top)),
+    header: document.querySelector('.top-inner').getBoundingClientRect().width,
+    grid: document.querySelector('.hero-grid').getBoundingClientRect().width,
+  }));
+  if (r.widths.some(w => w < 280)) fail(`landing desktop: a hero button is narrower than 280px (${r.widths})`);
+  if (new Set(r.panels).size !== 1) fail('landing desktop: the three panels are not in one row');
+  if (Math.abs(r.header - r.grid) > 1) fail('landing desktop: header is not aligned to the landing container');
+  await d.close();
+}
+console.log('landing: one primary button, three panels, true promise lines, no price');
+
+// ---------- sample calls (gaps 5 to 7, M3, M4) ----------
+await page.goto(base + '#calls');
+await page.waitForSelector('#call-list .row');
+{
+  const c = await page.evaluate(() => {
+    const v = document.querySelector('#view-calls');
+    return {
+      tags: v.querySelectorAll('.tag.sample').length,
+      tagInH1: !!v.querySelector('h1 .tag.sample'),
+      rows: [...v.querySelectorAll('.log .row')].map(r => ({ text: r.innerText, cls: r.className, timeH: r.querySelector('.row-time').getBoundingClientRect().height, cols: getComputedStyle(r).gridTemplateColumns.split(' ').length })),
+      stats: v.querySelector('.stats-line')?.textContent || '',
+      days: v.querySelectorAll('h2.day').length,
+    };
+  });
+  if (c.tags !== 1 || !c.tagInH1) fail(`calls: expected exactly one "Sample" tag, next to the H1 (found ${c.tags})`);
+  if (!c.rows.length) fail('calls: no call rows');
+  if (!c.days) fail('calls: no day headers');
+  if (!/^This week: \d+ stopped · \d+ with a caution · \d+ put through · \d+ saved numbers rang$/.test(c.stats.trim())) fail(`calls: stats line wrong: ${c.stats}`);
+  for (const r of c.rows) {
+    if (r.cols !== 3) fail(`calls: row is not a 3-column grid: ${r.text.slice(0, 40)}`);
+    if (r.timeH > 26) fail(`calls: time wraps in row: ${r.text.slice(0, 40)}`);
+    if (!/^(Stopped|Caution|Put through|Saved)/.test(r.text)) fail(`calls: row does not start with an outcome label: ${r.text.slice(0, 40)}`);
+    if (/o-forwarded/.test(r.cls) && !/No details kept \(her choice\)\./.test(r.text)) fail(`calls: cleanly put-through row shows details: ${r.text.slice(0, 60)}`);
+  }
+  console.log(`sample calls: ${c.rows.length} rows, one Sample tag, stats "${c.stats.trim()}"`);
+  // Detail pages: verdict first, fictional number, M3 and M4.
+  const ids = await page.$$eval('#call-list a.row', els => els.map(e => ({ href: e.getAttribute('href'), cls: e.className })));
+  for (const { href, cls } of ids) {
+    await page.goto(base + href);
+    await page.waitForSelector('#call-detail .verdict');
+    const d = await page.evaluate(() => {
+      const v = document.querySelector('#call-detail');
+      return { first: v.firstElementChild?.className || '', text: v.innerText, transcript: v.querySelectorAll('.bubble').length, callMom: [...v.querySelectorAll('button')].some(b => /Call Mom/.test(b.textContent)) };
+    });
+    if (!/verdict/.test(d.first)) fail(`${href}: verdict block is not first`);
+    if (!/\(fictional\)/.test(d.text)) fail(`${href}: number not marked (fictional)`);
+    if (/o-forwarded/.test(cls) && (d.transcript || !/No details kept \(her choice\)\./.test(d.text))) fail(`${href}: cleanly put-through call shows a transcript (M3)`);
+    if (/o-held/.test(cls) !== d.callMom) fail(`${href}: "Call Mom" must appear on caution calls only (M4)`);
+    if (d.callMom && !/Ask how she is first\./.test(d.text)) fail(`${href}: "Call Mom" without the hint`);
+    if (/o-blocked|o-held/.test(cls) && !d.transcript) fail(`${href}: concern call has no transcript`);
+  }
+  console.log(`call details: ${ids.length} checked (verdict first, fictional numbers, M3, M4)`);
+}
+
+// ---------- player: decision card ----------
+await page.goto(base + '#play/grandchild-bail');
+await page.click('#skip-play').catch(() => {});
+await page.waitForSelector('#player-result .result', { timeout: 20000 });
+{
+  const dec = await page.$$eval('#player-log .decision', els => els.map(e => e.innerText));
+  if (!dec.length || !/GuardLine decided: Stop · sure/.test(dec[dec.length - 1])) fail(`player: no "GuardLine decided: Stop · sure" card (${dec.join(' | ')})`);
+  if (!/Model\s+stop \(sure\)/.test(dec[dec.length - 1]) || !/Keyword checks\s+\d+ found/.test(dec[dec.length - 1]) || !/Emergency mentioned\s+no/.test(dec[dec.length - 1])) fail('player: decision card rows missing');
+  if (await page.$('#player-log .bubble.note')) fail('player: the old "Behind the scenes" note is still there');
+  console.log('scripted scam call:', (await page.textContent('#player-result .verdict-title')).trim(), '·', dec[dec.length - 1].split('\n')[0]);
+}
+await page.goto(base + '#try');
+{
+  const groups = await page.$$eval('#scenario-groups h2', els => els.map(e => e.textContent.trim()));
+  if (groups.join('|') !== 'Scams|Real callers|Emergencies') fail(`try: scenario groups are ${groups.join(', ')}`);
+}
 await page.goto(base + '#play/pharmacy');
 await page.waitForSelector('#player-result .result', { timeout: 20000 });
-console.log('scripted call result:', (await page.textContent('#player-result .badge')).trim());
+console.log('scripted call result:', (await page.textContent('#player-result .verdict-title')).trim());
 
 await page.goto(base + '#try');
 await page.click('#start-own');
@@ -57,9 +168,44 @@ for (const line of ['Margaret please', 'Ruth from church', 'Do you want a ride o
   await page.waitForTimeout(150);
 }
 await page.waitForSelector('#player-result .result', { timeout: 10000 });
-console.log('typed call result (offline):', (await page.textContent('#player-result .badge')).trim());
+console.log('typed call result (offline):', (await page.textContent('#player-result .verdict-title')).trim());
+
+// ---------- setup and stopped-caller pages ----------
+await page.goto(base + '#setup');
+{
+  const s = await page.evaluate(() => ({ text: document.querySelector('#view-setup').innerText, mail: document.querySelector('#mail-guide').getAttribute('href'), links: [...document.querySelectorAll('#view-setup a')].map(a => a.href) }));
+  if (!/^mailto:\?subject=[^&]+&body=/.test(s.mail) || !decodeURIComponent(s.mail).includes('https://github.com/RyanFDing/NJX-hacks26/blob/finish/README.md#protect-someone')) fail('setup: "Send the guide to someone technical" mailto is wrong');
+  for (const u of ['https://www.twilio.com/en-us/voice/pricing/us', 'https://openai.com/api/pricing/', 'https://fly.io/docs/about/pricing/']) if (!s.links.includes(u)) fail(`setup: missing pricing link ${u}`);
+  for (const t of ['about an hour the first time', 'There is no cap on screened calls today.', 'auto-recharge', 'Estimate, not yet checked', 'Today this works for technical helpers.', "Mom, there's a receptionist for numbers you don't know."]) if (!s.text.toLowerCase().includes(t.toLowerCase())) fail(`setup: missing "${t}"`);
+}
+await page.goto(base + '#stopped');
+if (!(await page.innerText('#view-stopped')).includes('Your message was passed to her family. If you know her, reach her another way.')) fail('stopped-caller page: missing the exact line');
+await page.goto(base + '#how');
+if (!(await page.$('#view-how a[href="#stopped"]')) || !(await page.$('.foot a[href="#stopped"]'))) fail('stopped-caller page is not linked from How it works and the footer');
+if (/\$\s?\d/.test(await page.innerText('#view-how'))) fail('How it works shows a price (cost lives on #setup)');
+console.log('setup and stopped-caller pages ok');
+
+// ---------- phone menu sheet: aria-expanded, focus trap, Escape ----------
+await page.goto(base);
+await page.waitForTimeout(200);
+await page.click('#menu-btn');
+{
+  const open = await page.evaluate(() => ({ exp: document.querySelector('#menu-btn').getAttribute('aria-expanded'), hidden: document.querySelector('#menu-sheet').hidden, inSheet: document.querySelector('#menu-sheet').contains(document.activeElement) }));
+  if (open.exp !== 'true' || open.hidden || !open.inSheet) fail(`menu: did not open with focus inside (${JSON.stringify(open)})`);
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
+  if (!(await page.evaluate(() => document.querySelector('#menu-sheet').contains(document.activeElement)))) fail('menu: focus escaped the sheet');
+  await page.keyboard.press('Shift+Tab');
+  if (!(await page.evaluate(() => document.querySelector('#menu-sheet').contains(document.activeElement)))) fail('menu: focus escaped the sheet (Shift+Tab)');
+  await page.keyboard.press('Escape');
+  const closed = await page.evaluate(() => ({ exp: document.querySelector('#menu-btn').getAttribute('aria-expanded'), hidden: document.querySelector('#menu-sheet').hidden, focus: document.activeElement?.id }));
+  if (closed.exp !== 'false' || !closed.hidden || closed.focus !== 'menu-btn') fail(`menu: Escape did not close it and return focus (${JSON.stringify(closed)})`);
+  console.log('phone menu: opens, traps focus, closes on Escape');
+}
 
 // ---------- sample family dashboard (site/dashboard/), served under the Pages sub-path ----------
+// A smoke test only: the dashboard's own flows are checked in detail by scripts/check-dashboard.mjs.
+// Here: it loads under the sub-path with its sample banner at the top, never calls a real API,
+// and its main screens have no console errors or horizontal overflow at phone width.
 {
   const dbase = base + 'NJX-hacks26/dashboard/';
   const dp = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
@@ -70,55 +216,33 @@ console.log('typed call result (offline):', (await page.textContent('#player-res
   dp.on('request', r => { if (/\/api\//.test(r.url())) fail(`dashboard sent a real API request: ${r.url()}`); });
   const shots = process.argv.includes('--shots');
   const look = async (name) => {
-    await dp.waitForTimeout(150);
+    await dp.waitForTimeout(250);
     const o = await dp.evaluate(() => { const b = document.querySelector('.sample-banner'); return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, banner: b ? b.textContent : '', top: b ? b.getBoundingClientRect().top : -1 }; });
     if (o.sw > o.iw) fail(`dashboard ${name}: horizontal overflow (${o.sw} > ${o.iw})`);
-    if (!/Sample dashboard with fictional data.*Nothing here calls a phone\. Changes are kept in this tab only\./.test(o.banner) || o.top !== 0) fail(`dashboard ${name}: sample banner missing or not at the top`);
+    if (!/Sample dashboard.*fictional data.*Nothing here calls a phone\./is.test(o.banner) || o.top !== 0) fail(`dashboard ${name}: sample banner missing or not at the top`);
     console.log('dashboard ok:', name);
     if (shots) await dp.screenshot({ path: `${process.env.SHOTS_DIR || '.'}/dash-${name}.png`, fullPage: true });
   };
-  const go = async (h) => { await dp.evaluate((x) => { location.hash = x; }, h); await dp.waitForTimeout(250); };
-  const wait = (sel) => dp.waitForSelector(sel, { timeout: 10000 });
-
   await dp.goto(dbase);
-  await wait('#secret');
-  if (!/any password works/i.test(await dp.innerText('main'))) fail('dashboard login: missing "any password works" note');
-  await look('login');
-  await dp.fill('#secret', 'whatever'); await dp.click('button:has-text("Sign in")');
-  await wait('text=Margaret'); await look('people');
-  await dp.click('a:has-text("See calls") >> nth=0');
-  await wait('a.item:has-text("Put through with a caution")'); await look('person-home');
-  await go('#/p/r1/calls/c10'); await wait('text=please call me back when you can'); await look('call-voice-message');
-  await dp.click('button:has-text("Play voice message")');
-  await dp.waitForFunction(() => /there is no real recording/.test(document.body.innerText));
-  await look('voicemail-sample-error');
-  await go('#/p/r1/calls/c1'); await wait('text=Warning signs'); await look('call-detail');
-  await go('#/p/r1/settings'); await wait('text=Send a test alert'); await look('settings');
-  await dp.click('button:has-text("Send a test alert")'); await wait('text=Test alert sent');
-  await go('#/people'); await dp.click('a:has-text("Add another person")'); await wait('text=Step 1 of 9'); await look('step1');
-  await dp.click('button:has-text("Next")'); await wait('text=Step 2 of 9'); await look('step2');
-  await dp.click('button:has-text("Next")'); await wait('text=Step 3 of 9');
-  await dp.fill('#w-name', 'June'); await dp.fill('#w-label', 'Grandma'); await dp.fill('#w-real', '555 555 0177');
-  await dp.fill('#w-fam', 'Alex'); await dp.fill('#w-famph', '555 555 0166'); await look('step3');
-  await dp.click('button:has-text("Next")'); await wait('text=Step 4 of 9');
-  await dp.fill('#w-gl', '555 555 0188'); await dp.click('button:has-text("Connect this number")');
-  await wait('text=The number is connected to GuardLine.');
-  await dp.click('#auto-fallback'); await wait('text=The safety line is set.'); await look('step4');
-  await dp.click('button:has-text("Next")'); await wait('text=Step 5 of 9');
-  await dp.selectOption('#carrier', 'verizon'); await wait("text=Check this code on your carrier's page before relying on it."); await look('step5');
-  await dp.click('button:has-text("Next")'); await wait('text=Step 6 of 9');
-  await dp.fill('#c-name', 'Corner Pharmacy'); await dp.fill('#c-num', '555 555 0311'); await dp.click('button:has-text("Save this number")'); await wait('text=Corner Pharmacy'); await look('step6');
-  await dp.click('button:has-text("Next")'); await wait('text=Step 7 of 9'); await look('step7');
-  await dp.click('button:has-text("Send a test alert")'); await wait('text=Test alert sent.');
-  await dp.click('button:has-text("Next")'); await wait('text=Step 8 of 9'); await look('step8-waiting');
-  await wait('text=The test call arrived.');
-  await dp.check('input[name=ring][value=yes]'); await dp.check('input[name=one][value=yes]'); await look('step8-arrived');
-  await dp.click('button:has-text("Finish setup")'); await wait('text=Step 9 of 9'); await look('step9');
+  // The sample dashboard may open signed in (PRO-BAR gap 4); sign in only when the form is shown.
+  await dp.waitForFunction(() => document.querySelector('#secret') || /Margaret/.test(document.body.innerText), null, { timeout: 10000 });
+  if (await dp.$('#secret')) {
+    await look('login');
+    await dp.fill('#secret', 'whatever');
+    await dp.click('button[type=submit]');
+    await dp.waitForFunction(() => /Margaret/.test(document.body.innerText), null, { timeout: 10000 });
+  }
+  await look('first-screen');
+  for (const [hash, name] of [['#/people', 'people'], ['#/p/r1', 'person-home'], ['#/p/r1/calls/c1', 'call-detail'], ['#/p/r1/settings', 'settings']]) {
+    await dp.evaluate((x) => { location.hash = x; }, hash);
+    await dp.waitForTimeout(300);
+    await look(name);
+  }
   await dp.close();
 }
 
 if (process.argv.includes('--shots')) {
-  for (const [hash, name] of [['', 'home'], ['#calls', 'calls'], ['#call/1', 'call'], ['#try', 'try'], ['#how', 'how']]) {
+  for (const [hash, name] of [['', 'home'], ['#calls', 'calls'], ['#call/1', 'call'], ['#try', 'try'], ['#how', 'how'], ['#setup', 'setup'], ['#stopped', 'stopped']]) {
     await page.goto(base + hash);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${process.env.SHOTS_DIR || '.'}/site-${name}.png`, fullPage: true });

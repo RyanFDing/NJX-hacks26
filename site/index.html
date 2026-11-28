@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GuardLine demo</title>
-  <meta name="description" content="GuardLine answers calls from unknown numbers for an older parent, stops likely scams and puts real callers through. Free demo with sample calls.">
+  <title>GuardLine</title>
+  <meta name="description" content="GuardLine answers calls from numbers your parent hasn't saved, asks who is calling and why, and puts real callers through. Free demo with fictional sample calls.">
+  <meta name="color-scheme" content="light dark">
   <meta property="og:title" content="GuardLine: it answers the phone for your mom">
-  <meta property="og:description" content="Strangers get three polite questions. Likely scams are stopped or ring through with a spoken caution. Free demo with sample calls.">
+  <meta property="og:description" content="Strangers get three polite questions. Likely scams are stopped or ring through with a spoken caution. Free demo with fictional sample calls.">
   <meta property="og:image" content="https://www.rding.dev/NJX-hacks26/og.png">
   <meta property="og:url" content="https://www.rding.dev/NJX-hacks26/">
   <meta property="og:type" content="website">
@@ -17,96 +18,180 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <div class="sample-banner" role="note">
-    <strong>Demo with sample data.</strong> Every call on this site is fictional. No real phone calls are made here.
+    <div class="wrap"><strong>Demo with sample data.</strong> Every call on this site is fictional. No real phone calls are made here.</div>
   </div>
+
   <header class="top">
-    <a class="brand" href="#home" aria-label="GuardLine home">
-      <svg viewBox="0 0 40 46" aria-hidden="true" width="28" height="32"><path d="M20 2 4 8v13c0 11 7 19 16 23 9-4 16-12 16-23V8z" fill="currentColor"/></svg>
-      GuardLine
-    </a>
-    <nav aria-label="Main">
+    <div class="wrap top-inner">
+      <a class="brand" href="#home" aria-label="GuardLine home">
+        <svg viewBox="0 0 40 46" aria-hidden="true" width="24" height="28"><path d="M20 2 4 8v13c0 11 7 19 16 23 9-4 16-12 16-23V8z" fill="currentColor"/><path d="m13 23 5 5 9-10" fill="none" stroke="var(--brand-text)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>GuardLine</span>
+      </a>
+      <nav class="nav-desktop" aria-label="Main">
+        <a href="#how" data-nav="how">How it works</a>
+        <a href="#calls" data-nav="calls">Sample calls</a>
+        <a href="#try" data-nav="try">Be the caller</a>
+        <a href="#setup" data-nav="setup">What setup takes</a>
+      </nav>
+      <button class="menu-btn" type="button" id="menu-btn" aria-expanded="false" aria-controls="menu-sheet">Menu</button>
+    </div>
+  </header>
+
+  <div class="sheet-backdrop" id="menu-backdrop" hidden></div>
+  <div class="sheet" id="menu-sheet" role="dialog" aria-modal="true" aria-labelledby="menu-title" hidden>
+    <div class="sheet-head">
+      <h2 id="menu-title" class="sheet-title">Menu</h2>
+      <button class="btn ghost sheet-close" type="button" id="menu-close">Close</button>
+    </div>
+    <nav aria-label="Menu">
+      <a href="#home" data-nav="home">Home</a>
+      <a href="#how" data-nav="how">How it works</a>
       <a href="#calls" data-nav="calls">Sample calls</a>
       <a href="#try" data-nav="try">Be the caller</a>
-      <a href="#how" data-nav="how">How it works</a>
+      <a href="#setup" data-nav="setup">What setup takes</a>
+      <a href="dashboard/">Family dashboard (sample)</a>
+      <a href="#stopped" data-nav="stopped">If GuardLine stopped your call</a>
     </nav>
-  </header>
+  </div>
 
   <main id="main" tabindex="-1">
     <!-- HOME -->
-    <section id="view-home" class="view" aria-labelledby="home-title">
-      <h1 id="home-title">A phone line that answers strangers for your mom or dad.</h1>
-      <p class="lead">When a number your parent hasn't saved calls, GuardLine answers first. It says it is an automated assistant, asks who is calling and why, and then puts the call through, puts it through with a spoken caution to your parent and an alert to you, or stops it. Saved numbers ring straight through.</p>
-      <div class="cta-row">
-        <a class="btn primary" href="#play/grandchild-bail">Watch a scam call get stopped</a>
-        <a class="btn" href="#calls">See a protected phone's calls</a>
-        <a class="btn" href="#try">Be the caller</a>
-        <a class="btn" href="dashboard/">Try the family dashboard and setup (sample)</a>
+    <section id="view-home" class="view landing" aria-labelledby="home-title">
+      <div class="hero">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">For families of older parents</p>
+            <h1 id="home-title" class="display">A phone line that answers strangers for your mom or dad.</h1>
+            <p class="lead">When a number your parent hasn't saved calls, GuardLine answers first. It asks who is calling and why, then puts the call through, puts it through with a caution, or stops it. Saved numbers ring straight through.</p>
+            <div class="cta">
+              <a class="btn primary" href="#play/grandchild-bail">Hear a scam call get stopped</a>
+              <a class="btn" href="dashboard/">See the family dashboard</a>
+            </div>
+            <p class="caption">Free demo with fictional calls. Nothing to install on her phone.</p>
+          </div>
+          <div class="hero-visual" aria-hidden="true">
+            <div class="device" id="hero-preview"></div>
+          </div>
+        </div>
       </div>
-      <ul class="facts">
-        <li><strong>Your parent says yes first.</strong> On the first screened call they hear who set it up, and press 1 to keep it or 2 to turn it off.</li>
-        <li><strong>Nothing to install</strong> on your parent's phone.</li>
-        <li><strong>If GuardLine is down or unsure,</strong> the call rings through. It never stops a call on a guess, and never stops a caller who mentions an emergency.</li>
-        <li><strong>You see every stopped call</strong> on a web page, with what was said and why. A stopped caller can leave a message for you.</li>
-      </ul>
-      <p class="muted">GuardLine won first place at the NJX × 1435 Capital hackathon in April 2026. This page is the finished product's free demo; to protect a real person you run it with your own Twilio and OpenAI accounts (<a href="#how">about $15 to $21 a month</a> for 5 unknown calls a day, estimate).</p>
+
+      <section class="band" aria-labelledby="panels-title">
+        <div class="wrap">
+          <h2 id="panels-title" class="title center">One call, three people</h2>
+          <p class="sub center">The exact words each person hears, and what you see afterwards.</p>
+          <div class="panels">
+            <article class="panel" aria-labelledby="p-caller">
+              <p class="panel-kicker"><span class="kicker-icon" data-icon="phone"></span><span id="p-caller">The caller hears</span></p>
+              <div class="mini-call" id="panel-caller"></div>
+              <p class="caption">Saved numbers skip this and ring straight through.</p>
+            </article>
+            <article class="panel" aria-labelledby="p-mom">
+              <p class="panel-kicker"><span class="kicker-icon" data-icon="ear"></span><span id="p-mom">Mom hears</span></p>
+              <p class="label">When a call is put through:</p>
+              <blockquote class="whisper calm" id="panel-whisper-ok"></blockquote>
+              <p class="label">When GuardLine is unsure, before the call joins:</p>
+              <blockquote class="whisper" id="panel-whisper"></blockquote>
+              <div class="panel-split">
+                <p class="label">She says yes first</p>
+                <p class="body-sm">During setup, GuardLine calls her once with you beside her. She presses 1 to turn it on, or 2 to say no.</p>
+              </div>
+            </article>
+            <article class="panel" aria-labelledby="p-you">
+              <p class="panel-kicker"><span class="kicker-icon" data-icon="bell"></span><span id="p-you">You see</span></p>
+              <div class="push" id="panel-push"></div>
+              <div class="log mini" id="panel-row"></div>
+              <p class="caption">Alerts never contain names, numbers or what was said.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="band tint" aria-labelledby="promise-title">
+        <div class="wrap">
+          <h2 id="promise-title" class="title center">What you can count on</h2>
+          <ul class="promises">
+            <li><span class="p-icon" data-icon="user-check"></span><div><strong>Your parent says yes first.</strong><span>GuardLine calls her during setup, with you beside her. Her number goes live only after she presses 1.</span></div></li>
+            <li><span class="p-icon" data-icon="siren"></span><div><strong>A caller who says it's an emergency is always put through, with a warning to her.</strong></div></li>
+            <li><span class="p-icon" data-icon="server"></span><div><strong>If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.</strong></div></li>
+            <li><span class="p-icon" data-icon="trash"></span><div><strong>Delete her call history from GuardLine any time.</strong></div></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="start-title">
+        <div class="wrap">
+          <div class="start-card">
+            <div>
+              <h2 id="start-title" class="title">Thinking about it for your own parent?</h2>
+              <p>See what it takes before you start: the time, the accounts, the cost, and how to ask her.</p>
+            </div>
+            <div class="start-action">
+              <a class="btn" href="#setup">Set it up for a parent</a>
+              <p class="caption">Today you need about an hour and two accounts (phone and AI).</p>
+            </div>
+          </div>
+        </div>
+      </section>
     </section>
 
     <!-- SAMPLE CALLS -->
-    <section id="view-calls" class="view" aria-labelledby="calls-title" hidden>
-      <h1 id="calls-title">Margaret's calls <span class="tag sample">Sample</span></h1>
-      <p class="muted">Margaret is fictional. These calls were made by running scripted callers and pre-written model answers through GuardLine's real decision rules. Tap a call to read it.</p>
-      <div class="stats" id="stats" aria-live="polite"></div>
-      <ul class="call-list" id="call-list"></ul>
+    <section id="view-calls" class="view app" aria-labelledby="calls-title" hidden>
+      <h1 id="calls-title" class="h-title">Margaret's calls <span class="tag sample">Sample</span></h1>
+      <p class="caption">Margaret is fictional. Scripted callers and pre-written model answers, decided by GuardLine's real rules.</p>
+      <div class="stats" id="stats"></div>
+      <div id="call-list"></div>
     </section>
 
     <!-- CALL DETAIL -->
-    <section id="view-call" class="view" aria-labelledby="call-title" hidden>
-      <a class="back" href="#calls">← All calls</a>
+    <section id="view-call" class="view app" aria-labelledby="call-title" hidden>
+      <a class="back" href="#calls"><span data-icon="chevron-left"></span>All calls</a>
       <div id="call-detail"></div>
     </section>
 
     <!-- BE THE CALLER -->
-    <section id="view-try" class="view" aria-labelledby="try-title" hidden>
-      <h1 id="try-title">Be the caller</h1>
-      <p class="muted">You are calling Margaret's protected line (Margaret is fictional). Pick a call to watch, or <a href="#own-title">type your own</a>.</p>
+    <section id="view-try" class="view app" aria-labelledby="try-title" hidden>
+      <h1 id="try-title" class="h-title">Be the caller</h1>
+      <p class="lead-sm">You are calling Margaret's protected line. Pick a call to watch, or <a href="#own-title">type your own</a>.</p>
+      <p class="caption">Scripted sample runs: the caller's lines and the model's answers are pre-written. The rules that turn the model's answer into what happens are GuardLine's real ones.</p>
+      <div id="scenario-groups"></div>
 
-      <h2>Watch a call</h2>
-      <p class="small muted">Scripted sample runs: the caller's lines and the model's answers are pre-written. The rules that turn the model's answer into what happens are GuardLine's real ones.</p>
-      <ul class="scenario-list" id="scenario-list"></ul>
-
-      <h2 id="own-title">Type your own</h2>
-      <p>With no model, GuardLine's real rules can only put your call through or put it through with a caution: keyword checks alone never stop a call. In the real product a model makes the call.</p>
-      <details class="advanced">
-        <summary>Advanced: use the real screener with your own OpenAI key</summary>
-      <fieldset class="judge-choice">
-        <legend>Who decides about your call?</legend>
-        <label><input type="radio" name="judge" value="offline" checked> Just the keyword rules (no key needed)</label>
-        <label><input type="radio" name="judge" value="live"> The real screener prompt, using my own OpenAI key</label>
-      </fieldset>
-      <div id="key-fields" class="key-fields" hidden>
-        <label for="api-key">Your OpenAI API key</label>
-        <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-..." aria-describedby="api-key-error">
-        <p id="api-key-error" class="field-error" hidden>Paste your OpenAI key first, or choose "Just the keyword rules".</p>
-        <p class="small muted">Kept in this tab's memory only and sent only to the address below. Closing the tab forgets it. Each call costs you a fraction of a cent.</p>
-        <details>
-          <summary>Model settings</summary>
-          <label for="api-base">API address</label>
-          <input id="api-base" type="url" value="https://api.openai.com/v1">
-          <label for="api-model">Model</label>
-          <input id="api-model" type="text" value="gpt-4o-mini">
+      <div class="card own">
+        <h2 id="own-title" class="heading">Type your own</h2>
+        <p>With no model, GuardLine's real rules can only put your call through or put it through with a caution: keyword checks alone never stop a call. In the real product a model makes the call.</p>
+        <details class="advanced">
+          <summary>Advanced: use the real screener with your own OpenAI key</summary>
+          <fieldset class="judge-choice">
+            <legend>Who decides about your call?</legend>
+            <label><input type="radio" name="judge" value="offline" checked> Just the keyword rules (no key needed)</label>
+            <label><input type="radio" name="judge" value="live"> The real screener prompt, using my own OpenAI key</label>
+          </fieldset>
+          <div id="key-fields" class="key-fields" hidden>
+            <label for="api-key">Your OpenAI API key</label>
+            <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-..." aria-describedby="api-key-error api-key-note">
+            <p id="api-key-error" class="field-error" hidden>Paste your OpenAI key first, or choose "Just the keyword rules".</p>
+            <p id="api-key-note" class="caption">Kept in this tab's memory only and sent only to the address below. Closing the tab forgets it. Each call costs you a fraction of a cent.</p>
+            <details>
+              <summary>Model settings</summary>
+              <label for="api-base">API address</label>
+              <input id="api-base" type="url" value="https://api.openai.com/v1">
+              <label for="api-model">Model</label>
+              <input id="api-model" type="text" value="gpt-4o-mini">
+            </details>
+          </div>
         </details>
+        <button class="btn primary" id="start-own" type="button">Start a call</button>
       </div>
-      </details>
-      <button class="btn primary" id="start-own" type="button">Start a call</button>
     </section>
 
     <!-- CALL PLAYER (scripted or typed) -->
-    <section id="view-player" class="view" aria-labelledby="player-title" hidden>
-      <a class="back" href="#try">← Back</a>
-      <h1 id="player-title">Calling Margaret</h1>
-      <p class="small muted" id="player-label"></p>
-      <label class="speak-toggle"><input type="checkbox" id="speak"> Read it aloud (your browser's built-in voices, not GuardLine's)</label>
-      <button class="btn skip-play" type="button" id="skip-play" hidden>Show the whole call now</button>
+    <section id="view-player" class="view app" aria-labelledby="player-title" hidden>
+      <a class="back" href="#try"><span data-icon="chevron-left"></span>All calls to try</a>
+      <h1 id="player-title" class="h-title">Calling Margaret</h1>
+      <p class="caption" id="player-label"></p>
+      <div class="player-controls">
+        <label class="speak-toggle"><input type="checkbox" id="speak"> Read it aloud <span class="caption">(your browser's voices, not GuardLine's)</span></label>
+        <button class="btn small" type="button" id="skip-play" hidden>Show the whole call now</button>
+      </div>
       <div class="phone" aria-live="polite" id="player-log"></div>
       <form id="reply-form" class="reply" hidden>
         <label for="reply-input" class="visually-hidden">Your reply as the caller</label>
@@ -117,52 +202,122 @@
     </section>
 
     <!-- HOW IT WORKS -->
-    <section id="view-how" class="view" aria-labelledby="how-title" hidden>
-      <h1 id="how-title">How it works</h1>
-      <ol class="steps">
-        <li><strong>A stranger calls.</strong> Your parent gives out the GuardLine number, or their phone forwards unanswered calls to it.</li>
-        <li><strong>Saved numbers ring straight through.</strong> Family, the doctor and the pharmacy are never questioned.</li>
-        <li><strong>Everyone else hears:</strong> <q id="disclosure-line"></q> Then three short questions: who they are calling for, their name, and what it is about.</li>
-        <li><strong>A second model reads the conversation</strong> for the signs of a scam: gift cards, bail money, the IRS, "don't tell anyone", remote access to a computer.</li>
-        <li><strong>Code, not the model, decides.</strong> A call is only stopped when the model is near-certain and names a reason. A caller who mentions an accident, a hospital or the police is never stopped.</li>
-        <li><strong>When GuardLine is unsure, the call still rings.</strong> Before it connects, your parent hears: <q id="whisper-line"></q></li>
-        <li><strong>You get a push alert</strong> right away for calls put through with a caution, with no names or numbers in it, and see the details on your dashboard. A stopped caller can leave a message for you to play.</li>
+    <section id="view-how" class="view app" aria-labelledby="how-title" hidden>
+      <h1 id="how-title" class="h-title">How it works</h1>
+      <p class="lead-sm">What happens, in order, when a number she hasn't saved calls.</p>
+      <ol class="timeline">
+        <li><h2 class="heading">A stranger calls</h2><p>She gives out the GuardLine number, or her phone forwards calls she doesn't answer to it. Nothing is installed on her phone.</p></li>
+        <li><h2 class="heading">Saved numbers ring straight through</h2><p>Family, the doctor and the pharmacy are never questioned.</p></li>
+        <li><h2 class="heading">Everyone else hears a short greeting</h2><p><q id="disclosure-line"></q> Then three short questions: who they are calling for, their name, and what it is about.</p></li>
+        <li><h2 class="heading">A second model reads the conversation</h2><p>It looks for the signs of a scam: gift cards, bail money, the IRS, "don't tell anyone", remote access to a computer.</p></li>
+        <li><h2 class="heading">Code, not the model, decides</h2><p>A call is only stopped when the model is near-certain and names a reason. A caller who says it's an emergency is always put through, with a warning to her.</p></li>
+        <li><h2 class="heading">When GuardLine is unsure, the call still rings</h2><p>Before it connects, she hears: <q id="whisper-line"></q></p></li>
+        <li><h2 class="heading">You get an alert</h2><p>Right away for calls put through with a caution, with no names or numbers in it. The details are on your dashboard. A stopped caller can leave a message for you to play.</p></li>
       </ol>
 
-      <h2>What happens when something breaks</h2>
-      <p>If the screening model is slow (8 seconds) or the whole check runs past 75 seconds, the call rings through with a caution. If the GuardLine server is down, the phone company's fallback sends the call straight to your parent. GuardLine is built to fail open.</p>
+      <div class="card">
+        <h2 class="heading">What happens when something breaks</h2>
+        <p>If the screening model is slow (8 seconds) or the whole check runs past 75 seconds, the call rings through with a caution.</p>
+        <p>If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.</p>
+      </div>
 
-      <h2>What it costs</h2>
-      <p>You run GuardLine on your own accounts. <strong>Estimate, prices not yet checked against the providers' pages</strong> (read through search summaries on 2026-11-28):</p>
-      <table class="costs">
-        <caption class="visually-hidden">Estimated costs</caption>
-        <tbody>
-          <tr><th scope="row">Phone number (<a href="https://www.twilio.com/en-us/voice/pricing/us">Twilio</a>)</th><td>about $1.15 a month</td></tr>
-          <tr><th scope="row">Server (<a href="https://fly.io/docs/about/pricing/">Fly.io</a>, always on)</th><td>about $4 a month (plus $0.15 for storage)</td></tr>
-          <tr><th scope="row">A call that is stopped</th><td>about 3 to 4 cents</td></tr>
-          <tr><th scope="row">A call that is put through for 3 minutes</th><td>about 9 to 11 cents</td></tr>
-          <tr><th scope="row">5 unknown calls a day</th><td>about $15 (a realistic mix) to $21 (all put through) a month</td></tr>
-        </tbody>
-      </table>
-      <p class="small muted">Details and arithmetic: <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/docs/COSTS.md">COSTS.md</a>.</p>
-
-      <p>Want to see the family side? <a href="dashboard/">Open the sample family dashboard and 9-step setup</a> (fictional data, runs in your browser).</p>
-
-      <h2>Protect someone</h2>
-      <p>About an hour the first time: 30 to 45 minutes to make a Twilio account, an OpenAI key and a server, then 15 minutes of setup screens with your parent beside you. The guide walks through it in plain steps: <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/README.md#protect-someone">Protect someone</a>.</p>
-
-      <h2>Honest limits</h2>
-      <ul>
+      <h2 class="heading">Honest limits</h2>
+      <ul class="plain">
         <li>Some real callers hang up on any automated assistant. Save the numbers that matter.</li>
-        <li>A careful scammer who says nothing alarming may be put through. Most risky calls are put through with a caution rather than stopped, on purpose: blocking a real hospital would be worse.</li>
-        <li>Calls are transcribed and sent to the model provider to be checked. Some US states require everyone on a call to agree to recording; GuardLine says so at the start, but <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/docs/LEGAL-NOTES.md">ask a lawyer</a>.</li>
+        <li>A careful scammer who says nothing alarming may be put through. Most risky calls are put through with a caution rather than stopped, on purpose: stopping a real hospital would be worse.</li>
+        <li>Calls are transcribed and sent to the AI provider to be checked, under that provider's rules. Some US states require everyone on a call to agree to recording; GuardLine says so at the start, but <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/docs/LEGAL-NOTES.md">ask a lawyer</a>.</li>
+        <li>Setting it up today takes someone comfortable with technical accounts. <a href="#setup">What setup takes, and what it costs</a>.</li>
       </ul>
-      <p><a href="launch/">Pitch deck and launch kit</a> · <a href="https://github.com/RyanFDing/NJX-hacks26/tree/finish">Source code</a></p>
+
+      <div class="link-cards">
+        <a class="link-card" href="#stopped"><strong>If GuardLine stopped your call</strong><span>For callers who were stopped by mistake.</span></a>
+        <a class="link-card" href="dashboard/"><strong>The family dashboard</strong><span>Sample, with fictional data. Runs in your browser.</span></a>
+      </div>
+    </section>
+
+    <!-- WHAT SETUP TAKES -->
+    <section id="view-setup" class="view app" aria-labelledby="setup-title" hidden>
+      <h1 id="setup-title" class="h-title">What setup takes</h1>
+      <p class="lead-sm">About an hour the first time: 30 to 45 minutes to make a Twilio account, an OpenAI key and a server, then about 15 minutes of setup screens with her beside you.</p>
+
+      <div class="card notice">
+        <span class="p-icon" data-icon="wrench"></span>
+        <div>
+          <p><strong>Today this works for technical helpers.</strong> You make two accounts, copy keys and start a server from a terminal. If that isn't you, send the guide to someone who is comfortable with it.</p>
+          <a class="btn" id="mail-guide" href="mailto:?subject=Could%20you%20help%20me%20set%20up%20GuardLine%3F">Send the guide to someone technical</a>
+        </div>
+      </div>
+
+      <h2 class="heading">What you need</h2>
+      <ul class="needs">
+        <li><span class="p-icon" data-icon="phone"></span><div><strong>Her phone</strong><span>The phone she already uses. Nothing to install.</span></div></li>
+        <li><span class="p-icon" data-icon="clock"></span><div><strong>15 minutes with her</strong><span>She hears a setup call and says yes herself.</span></div></li>
+        <li><span class="p-icon" data-icon="key"></span><div><strong>A Twilio account</strong><span>For the phone number that answers.</span></div></li>
+        <li><span class="p-icon" data-icon="key"></span><div><strong>An OpenAI key</strong><span>For the voice and the screening.</span></div></li>
+        <li><span class="p-icon" data-icon="server"></span><div><strong>A server</strong><span>Always on, so it is ready when a call comes in. The guide uses Fly.io.</span></div></li>
+      </ul>
+
+      <h2 class="heading">Ask her first</h2>
+      <p>Something like this, in your own words:</p>
+      <blockquote class="script">"Mom, there's a receptionist for numbers you don't know. Friends and the doctor you've saved ring straight through. I only hear about the scam ones. One button press turns it off. Try it for a month?"</blockquote>
+      <p>Then, during setup, GuardLine calls her once with you beside her. Her number goes live only after she presses 1.</p>
+
+      <h2 class="heading">What it costs</h2>
+      <p>You pay the providers directly, on your own accounts. <span class="tag est">Estimate, not yet checked</span></p>
+      <div class="table-card">
+        <table class="costs">
+          <caption class="visually-hidden">Estimated costs</caption>
+          <tbody>
+            <tr><th scope="row">Phone number (<a href="https://www.twilio.com/en-us/phone-numbers/pricing">Twilio number pricing</a>)</th><td>about $1.15 a month</td></tr>
+            <tr><th scope="row">Server, always on (<a href="https://fly.io/docs/about/pricing/">Fly.io pricing</a>)</th><td>about $4 a month, plus $0.15 for storage</td></tr>
+            <tr><th scope="row">A call that is stopped (<a href="https://www.twilio.com/en-us/voice/pricing/us">Twilio</a> and <a href="https://openai.com/api/pricing/">OpenAI pricing</a>)</th><td>about 3 to 4 cents</td></tr>
+            <tr><th scope="row">A call put through for 3 minutes (<a href="https://www.twilio.com/en-us/voice/pricing/us">Twilio</a> and <a href="https://openai.com/api/pricing/">OpenAI pricing</a>)</th><td>about 9 to 11 cents</td></tr>
+            <tr class="total"><th scope="row">5 unknown calls a day</th><td>about $15 (a realistic mix) to $21 (all put through) a month</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caption">Prices were read from summaries of the providers' pages on 2026-11-28, not from the pages themselves. Open each link and check. Arithmetic: <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/docs/COSTS.md">COSTS.md</a>.</p>
+
+      <h2 class="heading">Can a flood of scam calls run up my bill?</h2>
+      <p>Yes, in principle. <strong>There is no cap on screened calls today.</strong> Every call that reaches the number is answered and billed by Twilio and OpenAI.</p>
+      <p>Twilio stops when your prepaid balance runs out, and calls then fail and may not reach her at all. That is why the guide asks you to turn on auto-recharge in Twilio's billing settings, which keeps calls working but also means there is no ceiling.</p>
+      <p>If the OpenAI credit runs out instead, calls still ring through to her, unscreened, and you get an alert.</p>
+
+      <h2 class="heading">Ready?</h2>
+      <div class="link-cards">
+        <a class="link-card" href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/README.md#protect-someone"><strong>Read the setup guide</strong><span>Plain steps, on GitHub.</span></a>
+        <a class="link-card" href="dashboard/"><strong>See the setup screens</strong><span>In the sample family dashboard.</span></a>
+      </div>
+    </section>
+
+    <!-- IF GUARDLINE STOPPED YOUR CALL -->
+    <section id="view-stopped" class="view app" aria-labelledby="stopped-title" hidden>
+      <h1 id="stopped-title" class="h-title">If GuardLine stopped your call</h1>
+      <p class="lead-sm"><strong>Your message was passed to her family. If you know her, reach her another way.</strong></p>
+      <div class="card">
+        <h2 class="heading">What happened</h2>
+        <p>The number you called is answered by GuardLine, an automated assistant a family set up for someone they look after. It asks who is calling and why, and puts most calls through.</p>
+        <p>It is careful with calls that ask for money, codes or secrecy, and sometimes it stops a real call by mistake. That is not a judgment about you.</p>
+        <p>If you left your name and number after the tone, her family has it. They can let your number ring straight through from now on.</p>
+      </div>
     </section>
   </main>
 
   <footer class="foot">
-    <p>GuardLine demo. Sample data only. Your key, if you enter one, never leaves this tab except to go to the model provider.</p>
+    <div class="wrap foot-grid">
+      <div class="foot-brand">
+        <p class="brand-sm">GuardLine</p>
+        <p class="caption">GuardLine won first place at the NJX × 1435 Capital hackathon in April 2026. This is the free demo of the finished product.</p>
+      </div>
+      <nav aria-label="Footer" class="foot-links">
+        <a href="#how">How it works</a>
+        <a href="#setup">What setup takes</a>
+        <a href="#stopped">If GuardLine stopped your call</a>
+        <a href="launch/">Pitch deck and launch kit</a>
+        <a href="https://github.com/RyanFDing/NJX-hacks26/tree/finish">Source code</a>
+      </nav>
+    </div>
+    <div class="wrap"><p class="caption foot-note">Demo with fictional sample data. Your key, if you enter one, never leaves this tab except to go to the model provider.</p></div>
   </footer>
   <script type="module" src="app.js"></script>
 </body>
