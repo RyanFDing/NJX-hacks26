@@ -178,6 +178,18 @@ describe('API behaviour', () => {
     expect(res.body.fallback_twiml).toContain('+15550001111');
   });
 
+  it('automatic fallback creates the Twilio-hosted flow, or says to use the manual steps', async () => {
+    const rid = addMargaret(deps.db).id;
+    deps.control.findNumber.mockResolvedValue({ sid: 'PN1', voiceUrl: null, voiceFallbackUrl: 'https://webhooks.twilio.com/v1/Accounts/ACtest/Flows/FW1' });
+    const ok = await request(app).post(`/api/recipients/${rid}/setup/auto-fallback`).set(auth);
+    expect(deps.control.createFallback).toHaveBeenCalledWith('PN1', '+15550001111', 'Mom');
+    expect(ok.body.fallback_set).toBe(true);
+    deps.control.createFallback.mockRejectedValueOnce(new Error('bad definition'));
+    const fail = await request(app).post(`/api/recipients/${rid}/setup/auto-fallback`).set(auth);
+    expect(fail.status).toBe(502);
+    expect(fail.body.error).toMatch(/manual steps/);
+  });
+
   it('the test alert reports a refused push', async () => {
     const rid = addMargaret(deps.db).id;
     const original = globalThis.fetch;

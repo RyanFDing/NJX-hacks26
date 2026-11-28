@@ -327,5 +327,18 @@ export function createApiRouter(deps: ApiDeps): Router {
     res.json(await setupStatus(getRecipient(db, r.id)!));
   });
 
+  router.post('/recipients/:rid/setup/auto-fallback', requireAdmin, async (req, res) => {
+    const r = req.recipient!;
+    try {
+      const n = await control.findNumber(r.guardline_number);
+      if (!n) return bad(res, 400, `That number is not in this server's Twilio account.`);
+      await control.createFallback(n.sid, r.real_number, r.label);
+    } catch (err) {
+      console.error('auto-fallback failed:', err instanceof Error ? err.message : err);
+      return bad(res, 502, 'Twilio did not accept the automatic setup. Please use the manual steps below.');
+    }
+    res.json(await setupStatus(getRecipient(db, r.id)!));
+  });
+
   return router;
 }

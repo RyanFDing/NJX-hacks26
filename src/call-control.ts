@@ -18,6 +18,37 @@ export interface CallControl {
   accountType(): Promise<'full' | 'trial' | 'unknown'>;
   findNumber(e164: string): Promise<NumberInfo | null>;
   setVoiceUrl(numberSid: string, voiceUrl: string): Promise<void>;
+  /**
+   * Make a Twilio-hosted fallback that rings her if this server is unreachable, and set it as the
+   * number's fallback URL. Returns the fallback URL.
+   */
+  createFallback(numberSid: string, realNumber: string, label: string): Promise<string>;
+}
+
+/**
+ * A Studio flow that dials her: hosted by Twilio, so it works when GuardLine is down.
+ * shortcut: the Studio flow definition format is written from memory of Twilio's docs (not
+ * checked from the build session); if Twilio rejects it, setup falls back to the manual
+ * TwiML Bin steps. Confirm on a real account (docs/DECISIONS.md, Needs Ryan).
+ */
+export function fallbackFlowDefinition(realNumber: string): object {
+  return {
+    description: 'GuardLine fallback: ring her directly when the GuardLine server does not answer',
+    states: [
+      {
+        name: 'Trigger', type: 'trigger',
+        transitions: [{ event: 'incomingMessage' }, { event: 'incomingCall', next: 'ring_her' }, { event: 'incomingConversationMessage' }, { event: 'incomingRequest' }, { event: 'incomingParent' }],
+        properties: { offset: { x: 0, y: 0 } },
+      },
+      {
+        name: 'ring_her', type: 'connect-call-to',
+        transitions: [{ event: 'callCompleted' }, { event: 'hangup' }],
+        properties: { offset: { x: 0, y: 200 }, caller_id: '{{contact.channel.address}}', noun: 'number', to: realNumber, timeout: 30 },
+      },
+    ],
+    initial_state: 'Trigger',
+    flags: { allow_concurrent_calls: true },
+  };
 }
 
 export function twilioCallControl(config: Config): CallControl {
@@ -51,6 +82,17 @@ export function twilioCallControl(config: Config): CallControl {
     },
     async setVoiceUrl(numberSid, voiceUrl) {
       await client.incomingPhoneNumbers(numberSid).update({ voiceUrl, voiceMethod: 'POST' });
+    },
+    async createFallback(numberSid, realNumber, label) {
+      const flow = await client.studio.v2.flows.create({
+        friendlyName: `GuardLine fallback (${label})`.slice(0, 64),
+        status: 'published',
+        definition: fallbackFlowDefinition(realNumber),
+      });
+      const url = flow.webhookUrl;
+      if (!url) throw new Error('Twilio did not return a webhook URL for the fallback flow');
+      await client.incomingPhoneNumbers(numberSid).update({ voiceFallbackUrl: url, voiceFallbackMethod: 'POST' });
+      return url;
     },
   };
 }

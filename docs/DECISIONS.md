@@ -10,6 +10,8 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - **Host:** Fly.io, one always-on machine with a 1 GB volume. `fly.toml` is from search summaries of Fly's docs; run `fly launch --no-deploy` to validate it.
 - **Model defaults:** voice `gpt-realtime-2.1-mini`, voice name `marin`, transcription `gpt-4o-mini-transcribe`, screener `gpt-4o-mini` (deprecated, shutdown reported 2027-01-14). All set from the environment (`REALTIME_MODEL`, `REALTIME_VOICE`, `TRANSCRIBE_MODEL`, `SCREENER_MODEL`, `OPENAI_BASE_URL`, `OPENAI_REALTIME_URL`), so changing them is an env edit.
 
+- **Automatic fallback via a Twilio Studio flow.** Twilio TwiML Bins cannot be created by API, so `POST /setup/auto-fallback` creates a Studio flow that dials her and sets it as the number's fallback URL. The flow definition is written from memory of Twilio's docs; if Twilio rejects it, setup shows the manual TwiML Bin steps. Reverse by deleting the flow in the Twilio Console.
+
 ## Could not be done as worded
 
 - **Rule 8 / step 9 / rule 14: current pricing and API pages could not be opened.** This cloud session's network allows only the npm registry and GitHub; openai.com, platform.openai.com, developers.openai.com, twilio.com, fly.io, render.com, ftc.gov and the carrier sites all fail DNS. All prices, API shapes and carrier codes came from web-search summaries that cite those pages. Every such figure is marked "from search summary, unverified" with the pricing-page link. Ryan should open the links and confirm before any number goes in front of a judge.
@@ -22,5 +24,6 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - A Twilio account, a number and an OpenAI key for a real test call.
 - Creating the Fly.io account (needs a card) and running `fly launch` / `fly deploy`.
 - A real phone test with a real person, including: (1) does Twilio run the `<Dial>` after `<Connect>` when the server drops the stream (kill the server mid-call); (2) do the GA Realtime event names match; (3) does the fallback URL fire when the server is stopped.
+- Testing `setup/auto-fallback` on a real Twilio account (does Twilio accept the Studio flow definition; does the flow ring her when the server is stopped).
 - Confirming the unverified prices in `docs/COSTS.md` and carrier codes in the setup guide against the linked pages.
 - GitHub Pages must be enabled for the repo with source "GitHub Actions" (Settings → Pages) for `site.yml` to publish, and the custom domain `www.rding.dev` must already serve this repo's Pages.

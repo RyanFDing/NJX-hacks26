@@ -105,6 +105,7 @@ interface Fact { id: string; fact: string; created_at: string; }
 | POST | `/api/recipients/:rid/alerts/test` | Sends the loud test push. `200 { ok: true }` or `502 { error }` if ntfy refused. |
 | GET | `/api/recipients/:rid/setup/status` | `{ twilio_account: 'full' \| 'trial' \| 'unknown', number_found: boolean, voice_url_ok: boolean, fallback_set: boolean, fallback_twiml: string, voice_url: string, contacts: number, consent_at, last_call_at }` |
 | POST | `/api/recipients/:rid/setup/connect-number` | Points the Twilio number's voice URL at this server (needs the number to be in the server's Twilio account). `200 status` as above, or `400 { error }` with a plain reason. |
+| POST | `/api/recipients/:rid/setup/auto-fallback` | admin. Creates a Twilio-hosted Studio flow that rings her and sets it as the number's fallback URL, so calls still reach her if this server is down. `200 status`, or `502 { error }` saying to use the manual TwiML Bin steps. |
 | GET | `/api/forwarding-codes` | `{ verizon: {...}, att: {...}, tmobile: {...} }` with `on`, `off`, `source` (link) and `verified: false` |
 
 ## Voice webhooks (Twilio only)
