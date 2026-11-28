@@ -8,7 +8,7 @@ GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). Thi
 
 ## What it does
 
-- **Works on any phone.** Her carrier forwards calls she doesn't answer to the GuardLine number, and her phone silences numbers she hasn't saved, so strangers reach GuardLine first. Flip phones and landlines with call forwarding work too.
+- **Works without an app.** Her carrier forwards calls she doesn't answer to the GuardLine number, and her smartphone silences numbers she hasn't saved, so strangers reach GuardLine first. Flip phones and landlines usually cannot silence unsaved numbers, so there GuardLine only gets the calls she lets ring out; for full coverage give her a new number that only GuardLine answers.
 - **Three polite questions.** "Who are you calling for?", "And what is your name?", "What is it about, in a few words?" At most one or two follow-ups. A real caller is put through in under a minute.
 - **The model proposes, code decides.** A screening model reads the conversation. Deterministic rules decide: a call is only stopped when the model is near-certain *and* names a reason. A caller who mentions an accident, a hospital or the police is never stopped.
 - **She gets the warning.** When GuardLine isn't sure, she hears before the call connects: "Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call {your name}."
