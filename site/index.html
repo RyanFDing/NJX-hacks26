@@ -32,6 +32,7 @@
         <a href="#how" data-nav="how">How it works</a>
         <a href="#calls" data-nav="calls">Sample calls</a>
         <a href="#try" data-nav="try">Be the caller</a>
+        <a href="dashboard/#/p/r1">Family dashboard</a>
         <a href="#setup" data-nav="setup">What setup takes</a>
       </nav>
       <button class="menu-btn" type="button" id="menu-btn" aria-expanded="false" aria-controls="menu-sheet">Menu</button>
@@ -64,7 +65,7 @@
           <div class="hero-copy">
             <p class="eyebrow">For families of older parents</p>
             <h1 id="home-title" class="display">A phone line that answers strangers for your mom or dad.</h1>
-            <p class="lead">When a number your parent hasn't saved calls, GuardLine answers first. It asks who is calling and why, then puts the call through, puts it through with a caution, or stops it. Saved numbers ring straight through.</p>
+            <p class="lead">When a number your parent hasn't saved calls, GuardLine answers first and asks who is calling and why. Real callers are put through, doubtful ones come with a spoken caution, and likely scams are stopped. Saved numbers ring straight through.</p>
             <div class="cta">
               <a class="btn primary" href="#play/grandchild-bail">Hear a scam call get stopped</a>
               <a class="btn" href="dashboard/#/p/r1">See the family dashboard</a>
@@ -93,10 +94,6 @@
               <blockquote class="whisper calm" id="panel-whisper-ok"></blockquote>
               <p class="label">When GuardLine is unsure, before the call joins:</p>
               <blockquote class="whisper" id="panel-whisper"></blockquote>
-              <div class="panel-split">
-                <p class="label">She is asked first</p>
-                <p class="body-sm">During setup, GuardLine calls her once with you beside her. She presses 1 to turn it on, or 2 to say no. (You can skip this; then it asks her on the first call it puts through.)</p>
-              </div>
             </article>
             <article class="panel" aria-labelledby="p-you">
               <h3 class="panel-kicker"><span class="kicker-icon" data-icon="bell"></span><span id="p-you">You see</span></h3>
@@ -133,8 +130,7 @@
             </div>
           </div>
           <div class="link-cards audience" aria-label="Who is this for">
-            <a class="link-card" href="#setup"><strong>For families</strong><span>What setup takes, what it costs, and how to ask.</span></a>
-            <a class="link-card" href="#parent"><strong>For the person whose phone it is</strong><span>Your phone, your choice: what GuardLine does, what your family sees, and how to say no.</span></a>
+                        <a class="link-card" href="#parent"><strong>For the person whose phone it is</strong><span>Your phone, your choice: what GuardLine does, what your family sees, and how to say no.</span></a>
             <a class="link-card" href="#stopped"><strong>If GuardLine stopped your call</strong><span>What happened, and how to reach her.</span></a>
           </div>
         </div>
@@ -227,7 +223,7 @@
         <p>If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.</p>
       </div>
 
-      <h2 class="heading">Honest limits</h2>
+      <h2 class="heading">Limits</h2>
       <ul class="plain">
         <li>Some real callers hang up on any automated assistant. Save the numbers that matter.</li>
         <li>A careful scammer who says nothing alarming may be put through. Most risky calls are put through with a caution rather than stopped, on purpose: stopping a real hospital would be worse.</li>
@@ -283,7 +279,7 @@
           </tbody>
         </table>
       </div>
-      <p class="caption">Prices were read from summaries of the providers' pages on 2026-11-28, not from the pages themselves. Open each link and check. Arithmetic: <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/docs/COSTS.md">COSTS.md</a>.</p>
+      <p class="caption">Prices were read from summaries of the providers' pages on 2026-11-28, not from the pages themselves. Open each link and check. <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/docs/COSTS.md">How we worked it out</a>.</p>
 
       <h2 class="heading">Can a flood of scam calls run up my bill?</h2>
       <p>Yes, in principle. <strong>There is no cap on screened calls today.</strong> Every call that reaches the number is answered and billed by Twilio and OpenAI.</p>
@@ -291,17 +287,14 @@
       <p>If the OpenAI credit runs out instead, calls still ring through to her, unscreened, and you get an alert.</p>
 
       <h2 class="heading">Ready?</h2>
-      <div class="link-cards">
-        <a class="link-card" href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/README.md#protect-someone"><strong>Read the setup guide</strong><span>Plain steps, on GitHub.</span></a>
-        <a class="link-card" href="dashboard/#/p/r2/setup/1"><strong>See the setup screens</strong><span>In the sample family dashboard.</span></a>
-      </div>
+      <div class="cta"><a class="btn primary" href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/README.md#protect-someone">Read the setup guide</a><a class="btn" href="dashboard/#/p/r2/setup/1">See the setup screens</a></div>
     </section>
 
     <!-- IF GUARDLINE STOPPED YOUR CALL -->
     <section id="view-stopped" class="view app" aria-labelledby="stopped-title" hidden>
       <h1 id="stopped-title" class="h-title">If GuardLine stopped your call</h1>
       <p class="lead-sm"><strong>Your message was passed to her family. If you know her, reach her another way.</strong></p>
-      <p>If you hung up before the tone, no message was left, but her family can see that you called and what you said to the assistant. Call again, or reach her another way. Her family can delete it.</p>
+      <p>If you hung up before the tone, no message was left. Her family can still see that you called and what you told the assistant, and can delete it.</p>
       <div class="card">
         <h2 class="heading">What happened</h2>
         <p>The number you called is answered by GuardLine, an automated assistant a family set up for someone they look after. It asks who is calling and why, and puts most calls through.</p>
@@ -352,6 +345,7 @@
       <nav aria-label="Footer" class="foot-links">
         <a href="#how">How it works</a>
         <a href="#setup">What setup takes</a>
+        <a href="dashboard/#/p/r1">Family dashboard (sample)</a>
         <a href="#parent">For the person whose phone it is</a>
         <a href="#stopped">If GuardLine stopped your call</a>
         <a href="launch/">Pitch deck and launch kit</a>

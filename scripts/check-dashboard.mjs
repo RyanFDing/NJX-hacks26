@@ -281,7 +281,7 @@ ok(/Only Mom can choose to share every call, by pressing 1 when GuardLine rings 
 S.expectHttp = true;
 ok((await page.evaluate(async () => (await fetch('/api/recipients/r1', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ visibility: 'all' }) })).status)) === 403, 'API refuses to widen visibility');
 S.expectHttp = false;
-if (await page.locator("text=It's late for a call").count()) {
+if (await page.locator('text=come back after 9 AM').count()) {
   ok(true, 'visibility ask is not offered late at night (browser clock)');
 } else {
   await page.click('button:has-text("Ask Mom on the phone")');

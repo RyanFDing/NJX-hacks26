@@ -221,7 +221,7 @@ await page.click('#menu-btn');
     await dp.waitForTimeout(250);
     const o = await dp.evaluate(() => { const b = document.querySelector('.sample-banner'); return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, banner: b ? b.textContent : '', top: b ? b.getBoundingClientRect().top : -1 }; });
     if (o.sw > o.iw) fail(`dashboard ${name}: horizontal overflow (${o.sw} > ${o.iw})`);
-    if (!/Sample dashboard.*fictional data.*Nothing here calls a phone\./is.test(o.banner) || o.top !== 0) fail(`dashboard ${name}: sample banner missing or not at the top`);
+    if (!/Sample dashboard.*fictional data.*Nothing here calls a phone/is.test(o.banner) || o.top !== 0) fail(`dashboard ${name}: sample banner missing or not at the top`);
     console.log('dashboard ok:', name);
     if (shots) await dp.screenshot({ path: `${process.env.SHOTS_DIR || '.'}/dash-${name}.png`, fullPage: true });
   };

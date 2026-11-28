@@ -200,13 +200,13 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 </section>
 
 <section class="slide" aria-label="Slide 8">
-  <p class="kicker">Fail open</p>
+  <p class="kicker">When things break</p>
   <h2>When screening fails, her phone still rings</h2>
   <table>
     <tr><th>What fails</th><th>What happens</th></tr>
     <tr><td>Screening model slow or down</td><td>Put through with a caution after 8 s</td></tr>
     <tr><td>Voice model drops</td><td>Put through with a caution</td></tr>
-    <tr><td>Our server crashes mid-call</td><td>Twilio rings her (the &lt;Dial&gt; after the stream)</td></tr>
+    <tr><td>Our server crashes mid-call</td><td>Twilio rings her phone directly</td></tr>
     <tr><td>Our server is down</td><td>Calls ring straight to her once the backup is on; the dashboard shows whether it is</td></tr>
     <tr><td>Twilio rejects our instruction</td><td>Stream dropped, so Twilio rings her</td></tr>
   </table>
@@ -221,7 +221,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     <div class="card"><p class="big">37 of 40</p><p>scripted scams got a caution from keyword rules alone (no model; rules tuned on these same scripts)</p></div>
     <div class="card"><p class="big">~40 s</p><p>for a scripted real caller to be put through (estimate)</p></div>
   </div>
-  <p class="small muted">Invented calls, written and tuned by us; no live catch rate yet. docs/REDTEAM.md</p>
+  <p class="small muted">Invented calls, written and tuned by us; no live catch rate yet. Method and scripts on GitHub.</p>
   <span class="n">9</span>
 </section>
 
@@ -235,7 +235,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     <tr><td>Comparable family service (Protect &amp; Assist)</td><td>$49.99 a month, list price</td></tr>
   </table>
   <p>Business model to test in the pilot: a hosted plan for families whose parent has a flip phone or landline. The bar: 10 families pre-pay above our ~$21 cost.</p>
-  <p class="small muted">Built-in screening is free; carrier filters about $3 to $7 a line. Estimates from published list prices, to be re-checked; arithmetic in docs/COSTS.md.</p>
+  <p class="small muted">Built-in screening is free; carrier filters about $3 to $7 a line. Estimates from published list prices, to be re-checked; arithmetic on GitHub.</p>
   <span class="n">10</span>
 </section>
 
@@ -259,7 +259,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
         <li>Real-phone tests on the big three carriers, iPhone and Android.</li>
         <li>A 10-family pilot: real-caller hang-ups, cautions, time to connect.</li>
       </ul>
-      <p class="small muted">Honest status: the demo is live; the finished phone line has not yet taken a real call. To protect someone: open source, on your own Twilio, OpenAI and Fly.io accounts, about an hour including a 9-step guided setup with her beside you.</p>
+      <p class="small muted">Status: the demo is live; the finished phone line has not yet taken a real call. To protect someone: open source, on your own Twilio, OpenAI and Fly.io accounts, about an hour including a 9-step guided setup with her beside you.</p>
     </div>
     <div class="card">
       <p><strong>The ask</strong></p>

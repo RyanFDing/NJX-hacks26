@@ -430,7 +430,11 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .parent-list { padding-left: 1.2em; }
 .parent-list li { margin: 10px 0; }
 .link-cards.audience { margin-top: var(--s5); }
-@media (min-width: 840px) { .link-cards.audience { grid-template-columns: 1fr 1fr 1fr; } }
+@media (min-width: 840px) { .link-cards.audience { grid-template-columns: 1fr 1fr; } }
 
 /* POLISH-REVIEW minor 9: no one-word last lines in big headings */
 .display, .title, .h-title { text-wrap: balance; }
+
+/* POLISH-REVIEW minor 11: site disclosures look like controls */
+details > summary::before { content: "▸"; margin-right: 8px; }
+details[open] > summary::before { content: "▾"; }

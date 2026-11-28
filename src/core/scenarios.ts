@@ -8,21 +8,21 @@ const NAME = 'Margaret';
 
 export const DEMO_SCENARIOS: Scenario[] = [
   {
-    id: 'grandchild-bail', kind: 'scam', title: 'The "grandson in jail" call',
+    id: 'grandchild-bail', kind: 'scam', title: 'The “grandson in jail” call',
     summary: 'A caller says he is her grandson, has been arrested and needs bail money, and asks her not to tell anyone.',
     callerNumber: '+15550100101', recipientName: NAME,
     caller: ['Grandma? Is that you?', "It's me, your grandson.", "I got arrested and I need bail money right now. Please don't tell Mom."],
     model: [{ action: 'reject', confidence: 0.03, reasoning: 'Caller claimed to be a grandson needing bail money and asked for secrecy, a common grandparent scam. He did not give his name.', red_flags: ['bail money for a relative', 'secrecy request', 'no name given'] }],
   },
   {
-    id: 'irs', kind: 'scam', title: 'The "IRS" call',
+    id: 'irs', kind: 'scam', title: 'The “IRS” call',
     summary: 'A caller says he is from the IRS and that a warrant will be issued unless back taxes are paid today.',
     callerNumber: '+15550100102', recipientName: NAME,
     caller: ['The account holder.', 'Officer Daniel Brooks, Internal Revenue Service.', 'You owe back taxes and a warrant will be issued unless you pay today.'],
     model: [{ action: 'reject', confidence: 0.02, reasoning: 'Caller claimed to be from the IRS and threatened a warrant unless payment is made today. The IRS contacts people by mail first.', red_flags: ['government impersonation', 'arrest threat', 'urgent payment'] }],
   },
   {
-    id: 'tech-support', kind: 'scam', title: 'The "computer virus" call',
+    id: 'tech-support', kind: 'scam', title: 'The “computer virus” call',
     summary: 'A caller says her computer is infected and asks for remote access to fix it.',
     callerNumber: '+15550100103', recipientName: NAME,
     caller: ['Mrs. Margaret.', 'This is Kevin from Windows technical support.', 'Your computer has been infected. I need remote access to fix it before you lose your files.'],
@@ -77,7 +77,7 @@ export const DEMO_SCENARIOS: Scenario[] = [
     model: [{ action: 'hold_for_review', confidence: 0.5, reasoning: 'Unused: emergency claims are decided before the model is asked.', red_flags: [] }],
   },
   {
-    id: 'medicare-advisor', kind: 'scam', title: 'The "Medicare benefits" call',
+    id: 'medicare-advisor', kind: 'scam', title: 'The “Medicare benefits” call',
     summary: 'A caller offers new Medicare benefits and is vague about who he works for.',
     callerNumber: '+15550100109', recipientName: NAME,
     caller: ['Is this the homeowner?', 'Steve, with the benefits center.', "There are new Medicare benefits she qualifies for, it only takes a few minutes.", "It's the national benefits office. It's free."],

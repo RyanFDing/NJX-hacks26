@@ -113,7 +113,7 @@ a.item:hover { border-color: var(--brand); }
 .when { color: var(--muted); font-size: var(--t-cap); }
 .who { font-weight: 600; font-size: var(--t-body); }
 .what { color: var(--muted); }
-.back { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; }
+.back { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
 
 /* Call log: icon + label, caller and quoted reason, time on the right */
 .daygroup { margin: var(--s5) 0 0; }
@@ -236,3 +236,4 @@ ol.codes li { margin: 4px 0; }
 .top nav a, .top nav .linkbtn { color: var(--text); }
 .top nav a[aria-current="page"] { color: var(--brand); }
 .linkbtn.quiet { font-size: var(--t-cap); min-height: 44px; padding: 0; }
+.code { vertical-align: middle; }

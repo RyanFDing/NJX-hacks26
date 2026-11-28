@@ -277,7 +277,10 @@ function currentRid() {
 function setTitle(t) { document.title = `${t} - GuardLine`; }
 function page(title, ...kids) {
   const main = $('#main');
-  main.replaceChildren(h('h1', { tabindex: '-1', id: 'page-title' }, title), ...kids.flat().filter((x) => x));
+  const all = kids.flat().filter((x) => x);
+  // A back link goes above the title, as on the public site (POLISH-REVIEW minor 24).
+  const back = all[0] && all[0].classList && all[0].classList.contains('back') ? all.shift() : null;
+  main.replaceChildren(...[back, h('h1', { tabindex: '-1', id: 'page-title' }, title), ...all].filter((x) => x));
   setTitle(title);
   return main;
 }
@@ -879,7 +882,7 @@ async function viewSettings(rid) {
     } else if (admin && declinedRecently) {
       visKids.push(h('p', {}, `${L} chose to keep it as it is on ${fullDate(rec.visibility_declined_at)}. You can ask again after 30 days.`));
     } else if (admin && (hour >= 21 || hour < 9)) {
-      visKids.push(h('p', { class: 'small' }, `It's late for a call. Try after 9 AM.`));
+      visKids.push(h('p', { class: 'small' }, `To ask ${L} on the phone about sharing every call, come back after 9 AM.`));
     } else if (admin) {
       const askB = h('button', { type: 'button', class: 'btn' }, `Ask ${L} on the phone`);
       const askMsg = h('p', { class: 'small', role: 'status' });
