@@ -132,7 +132,7 @@ await page.waitForSelector('#call-list .row');
     });
     if (!/verdict/.test(d.first)) fail(`${href}: verdict block is not first`);
     if (!/\(fictional\)/.test(d.text)) fail(`${href}: number not marked (fictional)`);
-    if (/o-forwarded/.test(cls) && (d.transcript || !/No details kept \(her choice\)\./.test(d.text))) fail(`${href}: cleanly put-through call shows a transcript (M3)`);
+    if (/o-forwarded/.test(cls) && (d.transcript || !/kept \(her choice\)\./.test(d.text))) fail(`${href}: cleanly put-through call shows a transcript (M3)`);
     if (/o-held/.test(cls) !== d.callMom) fail(`${href}: "Call Mom" must appear on caution calls only (M4)`);
     if (d.callMom && !/Ask how she is first\./.test(d.text)) fail(`${href}: "Call Mom" without the hint`);
     if (/o-blocked|o-held/.test(cls) && !d.transcript) fail(`${href}: concern call has no transcript`);

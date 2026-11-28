@@ -83,7 +83,7 @@ function rowHtml(c, { link = true } = {}) {
   const O = OUTCOME[o];
   let lines;
   if (c.trusted) lines = `<span class="row-who">${esc(c.trusted)}</span><span class="row-reason">Rang straight through, not screened.</span>`;
-  else if (isClean(c)) lines = `<span class="row-reason">No details kept (her choice).</span>`;
+  else if (isClean(c)) lines = `<span class="row-reason clean">No details kept (her choice).</span>`;
   else lines = `<span class="row-who">${esc(CALLER_AS_GIVEN[c.scenario.id] || c.result.transcript[3]?.text || 'Unknown caller')}</span><span class="row-reason">“${esc(reasonOf(c))}”</span>`;
   const tag = link ? 'a' : 'div';
   return `<${tag} class="row o-${o}"${link ? ` href="#call/${c.id}"` : ''}>
@@ -99,7 +99,10 @@ function transcriptHtml(transcript, { you = false } = {}) {
 function bubbleHtml(you, e) {
   const hits = e.role === 'caller' ? scanRedFlags([e]) : [];
   const speaker = e.role === 'caller' ? (you ? 'You (caller)' : 'Caller') : 'GuardLine';
-  const mark = hits.length ? `<span class="match">${icon('triangle', 16)}Matched a rule: ${esc(hits.map(h => h.label).join(', '))}</span>` : '';
+  // In "Type your own", show only that a rule matched, not which words, so the demo is not a
+  // tool for tuning a scam script (PSYCH-REVIEW-5 minor 7).
+  const what = you ? `${hits.length} keyword check${hits.length === 1 ? '' : 's'} matched` : `Matched a rule: ${esc(hits.map(h => h.label).join(', '))}`;
+  const mark = hits.length ? `<span class="match">${icon('triangle', 16)}${what}</span>` : '';
   return `<div class="bubble ${e.role}${hits.length ? ' matched' : ''}"><span class="speaker">${speaker}</span>${esc(e.text)}${mark}</div>`;
 }
 
@@ -201,7 +204,7 @@ function renderCallDetail(id) {
     $('#call-detail').innerHTML = `
       <div class="verdict o-${o}">
         <div class="verdict-head">${oIcon(o, 26)}<div><h1 id="call-title" class="verdict-title">${O.verdict}</h1><p class="caption">${when}</p></div></div>
-        <p class="verdict-why">Put through. No details kept (her choice).</p>
+        <p class="verdict-why">Put through. No transcript, name or reason kept (her choice).</p>
       </div>
       <dl class="facts-list">${numberRow}</dl>
       <div class="actions">${trust}</div>${sampleNote}
@@ -300,7 +303,7 @@ async function playScenario(id) {
   if (!s) { location.hash = '#try'; return; }
   const token = ++playToken;
   $('#player-title').textContent = s.title;
-  $('#player-label').textContent = 'Scripted sample run: caller lines and model answers are pre-written; the decision rules are the real ones.';
+  $('#player-label').textContent = `Scripted sample run: caller lines and model answers are pre-written; the decision rules are the real ones.${speakOn() ? '' : ' Playing as text. Tick Read it aloud to hear it.'}`;
   $('#player-log').innerHTML = '';
   $('#player-log').classList.add('live');
   $('#player-result').innerHTML = '';
