@@ -54,3 +54,7 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - Team names for deck slide 1 (the placeholder was removed until you supply them), and whether the April build took a real call on stage (the deck no longer claims it).
 - Confirming the unverified prices in `docs/COSTS.md` and carrier codes in the setup guide against the linked pages.
 - GitHub Pages must be enabled for the repo with source "GitHub Actions" (Settings → Pages) for `site.yml` to publish, and the custom domain `www.rding.dev` must already serve this repo's Pages.
+- Copying `docs/for-ryan/ci.yml` to `.github/workflows/ci.yml` (this session may not edit workflows), and opening a pull request from `finish` to `main` when you are happy with it.
+- Deleting the leftover branch `claude/wip-ui` (an early snapshot branch; the delete from this session failed).
+- Checking on Twilio's Media Streams docs whether the WebSocket handshake carries `X-Twilio-Signature`, and which URL it signs; if it does, the per-address cap could become "signed only" (relay review 1100 M3).
+- Checking `kill_timeout = "20s"` in `fly.toml` against Fly's current config docs.
