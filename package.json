@@ -8,7 +8,9 @@
     "start": "tsx src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:site": "tsc -p tsconfig.site.json && node scripts/build-site.mjs",
+    "check:site": "npm run build:site && node scripts/check-site.mjs"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ES2020",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "lib": ["ES2020"],
+    "rootDir": "src/core",
+    "outDir": "site/core",
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": ["src/core/**/*.ts"]
+}

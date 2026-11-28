@@ -10,7 +10,7 @@ A family member can give an older parent a phone number that answers strangers f
 
 1. **Fail open.** If GuardLine is down, slow, confused or unsure, the call rings through to the person. Blocking needs a confident, specific reason. Trusted and emergency numbers always pass. (Rule 9.)
 2. **The person stays in charge.** GuardLine filters; it does not decide who the person may talk to. A blocked caller can always reach them by leaving a voicemail or calling the family; the family can always add a number with one tap. Nothing is hidden from the protected person if they ask.
-3. **Be polite to the innocent caller.** Most callers who are not scammers should connect after three short questions or fewer, in under 45 seconds of screening. No accusations spoken aloud.
+3. **Be polite to the innocent caller.** A caller who is not a scammer should hear three short questions, at most one follow-up, and be put through in under a minute (under 40 seconds with no follow-up). No accusations spoken aloud.
 4. **Say what happened, never more.** Every screen labels sample data as sample. No screen claims a call was screened, blocked or forwarded unless it was.
 5. **Least data.** Alerts carry no names, numbers or transcript text. Transcripts expire. Delete means delete.
 6. **No app to install for the protected person.** Nothing changes on their phone except, optionally, call forwarding. The family member needs a browser and, for alerts, the free ntfy app.
