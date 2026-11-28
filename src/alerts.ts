@@ -4,7 +4,7 @@
 
 import type { RecipientRow, Outcome } from './types.js';
 
-export type AlertKind = Outcome | 'voicemail' | 'test' | 'declined' | 'service_down' | 'summary';
+export type AlertKind = Outcome | 'voicemail' | 'voicemail_missed' | 'test' | 'declined' | 'service_down' | 'summary';
 
 export interface AlertMessage {
   title: string;
@@ -22,7 +22,7 @@ export interface WeekCounts { checked: number; stopped: number; caution: number;
 export function buildSummary(r: Pick<RecipientRow, 'label'>, w: WeekCounts): AlertMessage {
   const who = (r.label || 'them').trim();
   if (w.checked === 0) {
-    return { title: `GuardLine: a quiet week for ${who}`, body: `No calls from unknown numbers reached GuardLine for ${who} this week. That is good news. If it seems wrong, make a test call.`, priority: 'low', tags: 'calendar' };
+    return { title: 'GuardLine: a quiet week', body: `No calls from unknown numbers reached GuardLine for ${who} this week. That is good news. If it seems wrong, make a test call.`, priority: 'low', tags: 'calendar' };
   }
   const parts = [
     `${w.checked} call${w.checked === 1 ? '' : 's'} checked`,
@@ -32,7 +32,7 @@ export function buildSummary(r: Pick<RecipientRow, 'label'>, w: WeekCounts): Ale
     w.hung_up ? `${w.hung_up} caller${w.hung_up === 1 ? '' : 's'} hung up` : '',
     w.messages ? `${w.messages} message${w.messages === 1 ? '' : 's'} left` : '',
   ].filter(Boolean);
-  return { title: `GuardLine: this week for ${who}`, body: `${parts.join(' · ')}. Open to see.`, priority: 'low', tags: 'calendar' };
+  return { title: 'GuardLine: this week', body: `${parts.join(' · ')}. Open to see.`, priority: 'low', tags: 'calendar' };
 }
 
 /** The push for an event, or null when this event does not push for this person. */
@@ -43,6 +43,8 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
       return { title: 'GuardLine: call with a caution', body: `GuardLine put a call through to ${who} with a caution. If ${who} is on the phone now, call. Open to see.`, priority: 'high', tags: 'warning' };
     case 'voicemail':
       return { title: 'GuardLine: message left', body: `A caller GuardLine stopped left a message for ${who}. Listen in case it's real.`, priority: 'high', tags: 'speech_balloon' };
+    case 'voicemail_missed':
+      return { title: 'GuardLine: message left', body: `A caller who could not reach ${who} left a message. Open to listen.`, priority: 'default', tags: 'speech_balloon' };
     case 'blocked':
       return { title: 'GuardLine: call stopped', body: `GuardLine stopped a call to ${who}. Open to see.`, priority: 'low', tags: 'shield' };
     case 'hung_up':

@@ -499,7 +499,7 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
   let t1 = outcomeLabel(c.outcome); const t2 = [];
   if (!kept) {
     const choice = curRec && curRec.consent_at ? ` (${L}'s choice)` : '';
-    if (c.outcome === 'missed') { t1 = `A caller left ${L} a voice message. Nothing is shown unless ${L} shares it.`; }
+    if (c.outcome === 'missed') { t1 = missedText(c, L); }
     else if (c.outcome === 'whitelisted') { t1 = 'Saved number'; t2.push(h('span', {}, 'Rang straight through. Not screened.')); }
     else { t1 = 'Put through'; t2.push(h('span', {}, `No details kept${choice}.`)); }
   } else {
@@ -557,7 +557,7 @@ async function viewHome(rid) {
           h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`)),
           h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said')),
           trustButton(rid, c, undefined, false)))),
-      !rec.declined_at && h('h2', {}, 'Voice messages from callers GuardLine stopped'),
+      !rec.declined_at && h('h2', {}, 'Voice messages'),
       !rec.declined_at && (vms.length ? callList(rid, vms, { withTrust: true, withPlayer: true }) : h('p', { class: 'muted' }, 'No voice messages.')),
       !rec.declined_at && h('h2', {}, 'Callers who hung up'),
       !rec.declined_at && (hung.length ? callList(rid, hung, { withTrust: true }) : h('p', { class: 'muted' }, 'No one hung up on GuardLine recently.')),
@@ -619,7 +619,7 @@ async function viewCall(rid, id) {
     h('a', { class: 'back', href: `#/p/${e}` }, '← All calls'),
     h('div', { class: `verdict ${oclass(c.outcome)}` }, outcomeIcon(c.outcome),
       h('div', {}, h('p', { class: 'vt' }, outcomeLabel(c.outcome), sureText(c) && h('span', { class: 'small muted', style: 'font-weight:400;margin-left:8px' }, sureText(c))),
-        kept ? h('p', {}, why) : h('p', {}, c.outcome === 'missed' ? `A caller left ${L} a voice message. Nothing is shown unless ${L} shares it.` : `No details kept${rec && rec.consent_at ? ` (${L}'s choice)` : ''}.`),
+        kept ? h('p', {}, why) : h('p', {}, c.outcome === 'missed' ? missedText(c, L) : `No details kept${rec && rec.consent_at ? ` (${L}'s choice)` : ''}.`),
         flags.length > 0 && h('ul', { class: 'chips', 'aria-label': 'Warning signs' }, flags.map((f) => h('li', {}, f))))),
     kept && h('div', { class: 'card' }, h('dl', { class: 'facts' },
       dt('When', dayTime(c.created_at)),
@@ -779,14 +779,14 @@ async function viewSettings(rid) {
   const form = h('form', { class: 'card', novalidate: true },
     presets && presetFieldset(presets, rec.preset || 'clear'),
     h('fieldset', {}, h('legend', {}, 'Alerts'),
-      h('label', { class: 'choice', for: 'alert-fwd' }, alertFwd, h('span', {}, 'Also alert me when a call is put through cleanly', h('small', {}, 'Off by default. Calls with a caution and voice messages always alert you.'))),
-      h('label', { class: 'choice', for: 'weekly-summary' }, weekly, h('span', {}, 'A weekly summary push (counts only)', h('small', {}, 'One push a week with counts. No names or numbers.')))),
+      h('label', { class: 'choice', for: 'alert-fwd' }, alertFwd, h('span', {}, 'Also alert me when a call is put through cleanly', h('small', {}, 'Off by default. Calls with a caution and messages from stopped callers always alert you.'))),
+      admin && h('label', { class: 'choice', for: 'weekly-summary' }, weekly, h('span', {}, 'A weekly summary push (counts only)', h('small', {}, 'One push a week with counts. No names or numbers.')))),
     h('label', { for: 'retention' }, 'Keep call history for'), h('p', { class: 'hint' }, 'After this long, calls and voice messages are deleted.'), ret,
     h('div', { class: 'cta-row' }, save));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     await act(save, async () => {
-      const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, weekly_summary: weekly.checked, retention_days: Number(ret.value), ...(pickedPreset(form) ? { preset: pickedPreset(form) } : {}) });
+      const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, ...(admin ? { weekly_summary: weekly.checked } : {}), retention_days: Number(ret.value), ...(pickedPreset(form) ? { preset: pickedPreset(form) } : {}) });
       recCache.set(rid, r); announce('Settings saved'); const m = $('#save-msg'); if (m) m.textContent = 'Saved.';
     });
   });
@@ -947,6 +947,11 @@ async function viewSettings(rid) {
   if (kids.length > 7) { const rest = kids.splice(7); kids.push(h('details', { class: 'card advanced' }, h('summary', {}, 'Advanced: server check, copy of your data, family access, remove'), ...rest)); }
   page('Settings', ...kids);
 }
+
+// A call she did not pick up, listed without details (her choice).
+const missedText = (c, L) => (c.has_voicemail
+  ? `A caller left ${L} a voice message. Nothing is shown unless ${L} shares it.`
+  : `${L} did not pick up a call GuardLine had put through. No message was left.`);
 
 // Carrier codes carry {n} for the 10-digit GuardLine number (src/forwarding-codes.ts).
 const fillCode = (code, num) => String(code || '').split('{n}').join(String(num || '').replace(/\D/g, '').slice(-10) || 'the GuardLine number');

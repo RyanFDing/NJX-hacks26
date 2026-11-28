@@ -58,6 +58,7 @@ export const SETUP_CALL = {
   /** Her "no" on the setup call, in front of her daughter: ordinary, not reported (PSYCH-REVIEW-4 B2). */
   consentNo: (family: string) => `Thank you. GuardLine will stay off. Your phone will ring as it always did. ${family.trim() || 'Your family'} will be told you chose that. Goodbye.`,
   consentNoKey: (family: string) => `No key was pressed, so GuardLine is not turned on. Your phone is just as it was. ${family.trim() || 'Your family'} can call you again whenever you like. Goodbye.`,
+  consentNoKeyStillOn: (family: string) => `No key was pressed, so nothing has changed. GuardLine is still answering numbers you have not saved. ${family.trim() || 'Your family'} can call you again whenever you like. Goodbye.`,
   visibility: (family: string): string[] => {
     const who = family.trim() || 'Your family';
     return [

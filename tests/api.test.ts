@@ -289,6 +289,9 @@ describe('API behaviour', () => {
     expect(ok.body).toMatchObject({ retention_days: 90, has_ntfy_token: true });
     // Even the admin cannot widen to every call: only her key press on a call can (PRO-BAR M3).
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ visibility: 'all' })).status).toBe(403);
+    // A new phone number has not said yes: back to the setup call (code review #10).
+    const moved = await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ real_number: '+15550007777' });
+    expect(moved.body).toMatchObject({ live_at: null, consent_at: null });
   });
 
   it('a family code is shown once and works for login', async () => {

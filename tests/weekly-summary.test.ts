@@ -11,7 +11,7 @@ describe('weekly summary', () => {
     const db = makeDb();
     const r = addMargaret(db);
     const start = Date.parse(r.live_at!);
-    const send = vi.fn(async () => {});
+    const send = vi.fn(async () => true);
     expect(await sendWeeklySummaries(db, send, start + 3 * DAY)).toBe(0);
     for (const outcome of ['blocked', 'blocked', 'held'] as const) {
       logCall(db, { id: `CA${Math.random()}`, recipient_id: r.id, caller_number: '+15559990000', caller_name: 'Kevin', stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.1, risk_reasoning: 'x', outcome, transcript: null, created_at: new Date(start + 5 * DAY).toISOString() });
@@ -27,8 +27,26 @@ describe('weekly summary', () => {
     addMargaret(db, { live: false });
     const b = addMargaret(db, { guardline_number: '+15550003333' });
     updateRecipient(db, b.id, { weekly_summary: 0 });
-    expect(await sendWeeklySummaries(db, vi.fn(), Date.now() + 30 * DAY)).toBe(0);
+    expect(await sendWeeklySummaries(db, vi.fn(async () => true), Date.now() + 30 * DAY)).toBe(0);
     expect(getRecipient(db, b.id)!.last_summary_at).toBeNull();
+  });
+  it('a failed send is tried again; a week after a pause is not called quiet (code review #5, #6)', async () => {
+    const db = makeDb();
+    const r = addMargaret(db);
+    const start = Date.parse(r.live_at!);
+    const fail = vi.fn(async () => false);
+    expect(await sendWeeklySummaries(db, fail, start + 8 * DAY)).toBe(0);
+    expect(getRecipient(db, r.id)!.last_summary_at).toBeNull();
+    const ok = vi.fn(async () => true);
+    expect(await sendWeeklySummaries(db, ok, start + 8 * DAY + 3600e3)).toBe(1);
+    // Paused for 12 days, then back on: the next summary waits a full week from going live again.
+    const back = start + 20 * DAY;
+    updateRecipient(db, r.id, { live_at: new Date(back).toISOString() });
+    expect(await sendWeeklySummaries(db, ok, back + 3600e3)).toBe(0);
+    expect(await sendWeeklySummaries(db, ok, back + 7 * DAY + 1)).toBe(1);
+  });
+  it('titles carry no name, so any label can be sent as a header', () => {
+    expect(buildSummary({ label: '奶奶' }, { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 }).title).toBe('GuardLine: a quiet week');
   });
   it('a quiet week is said to be good news', () => {
     expect(buildSummary({ label: 'Mom' }, { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 }).body).toMatch(/good news/);

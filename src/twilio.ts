@@ -11,6 +11,8 @@ import { blockWithVoicemail, consentAnswer, setupCall, empty, forwardCall, hangu
 import { registerPendingStream } from './pending.js';
 import { normalizeNumber, maskNumber } from './phone.js';
 import { LINES, SETUP_CALL } from './core/lines.js';
+import { isRecentSetupCall } from './setup-calls.js';
+import { detailsKept } from './api.js';
 
 export interface VoiceDeps {
   db: Database.Database;
@@ -53,6 +55,8 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   // Ring from the GuardLine number: on route A her phone silences numbers she has not saved,
   // and the GuardLine number is saved (QA-PASS-3 #1). A call she did not answer comes back here
   // from her own carrier; dialling her again would loop, so say she is unavailable and end it.
+  // A setup call she rejected or let ring out, sent back by her carrier: end it, keep nothing.
+  if (from === r.guardline_number && isRecentSetupCall(r.guardline_number)) { xml(res, hangup()); return; }
   if (r.declined_at || !r.live_at) {
     if (from === r.guardline_number) { xml(res, sayAndHangup(LINES.notAvailableNoMessage)); return; }
     xml(res, forwardCall({ to: r.real_number, callerId: r.guardline_number, timeoutSeconds: 25 }));
@@ -161,7 +165,8 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
       if (viaSetup) return xml(res, setupCall({ sentences: SETUP_CALL.consent(r.name, r.family_name), actionUrl: consentUrl, noKey: SETUP_CALL.consentNoKey(r.family_name) }));
       return xml(res, consentAnswer({ answer: 'repeat', familyName: r.family_name, consentUrl }));
     }
-    xml(res, viaSetup ? sayAndHangup(SETUP_CALL.consentNoKey(r.family_name)) : empty());
+    // No key: nothing changes. If the family already turned it on (the fallback), say so truthfully.
+    xml(res, viaSetup ? sayAndHangup(r.live_at ? SETUP_CALL.consentNoKeyStillOn(r.family_name) : SETUP_CALL.consentNoKey(r.family_name)) : empty());
   });
 
   // The setup call GuardLine places to her phone (from the dashboard), before her number goes live.
@@ -224,7 +229,9 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
         setVoicemail(db, callSid, recSid, seconds);
         // A message on a call she did not pick up is hers: no push to the family unless she chose
         // to let them see every call (PSYCH-REVIEW-6 M4).
-        if (call.outcome !== 'missed' || r.visibility === 'all') deps.alert('voicemail', r);
+        // Same rule as the dashboard: push only when the family may hear the message, and say
+        // "stopped" only for a call that was stopped (CODE-REVIEW-PROBAR #1).
+        if (detailsKept(r, call)) deps.alert(call.outcome === 'blocked' ? 'voicemail' : 'voicemail_missed', r);
         if (deps.transcribe) {
           const t = deps.transcribe;
           // Give Twilio a moment to finish the file, then transcribe it for the dashboard.

@@ -229,6 +229,33 @@ describe('Twilio webhooks', () => {
     await vi.waitFor(() => expect(getCallById(d2.db, rid2, 'CA7')!.voicemail_text).toBe('Hi, this is the clinic, please call us back.'));
   });
 
+  it('a message on a call that was put through: no push under her default; never called "stopped" (code review #1)', async () => {
+    const base = { recipient_id: rid, caller_number: '+15559990000', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.9, risk_reasoning: null, transcript: null, created_at: new Date().toISOString() };
+    logCall(deps.db, { ...base, id: 'CAf', outcome: 'forwarded' });
+    logCall(deps.db, { ...base, id: 'CAh', outcome: 'held' });
+    await post(app, `/voice/recording?rid=${rid}`, { CallSid: 'CAf', RecordingSid: 'RE0123456789abcdef0123456789abcde1', RecordingDuration: '9', RecordingStatus: 'completed' });
+    expect(deps.alert).not.toHaveBeenCalled();
+    await post(app, `/voice/recording?rid=${rid}`, { CallSid: 'CAh', RecordingSid: 'RE0123456789abcdef0123456789abcde2', RecordingDuration: '9', RecordingStatus: 'completed' });
+    expect(deps.alert).toHaveBeenCalledWith('voicemail_missed', expect.objectContaining({ id: rid }));
+    expect(deps.alert).not.toHaveBeenCalledWith('voicemail', expect.anything());
+  });
+
+  it('setup call, no key pressed while GuardLine is already on: says it is still on (code review #3)', async () => {
+    const res = await post(app, `/voice/consent?rid=${rid}&via=setup`, { CallSid: 'CAs' });
+    expect(res.text).toContain('nothing has changed. GuardLine is still answering');
+    expect(res.text).not.toContain('not turned on');
+  });
+
+  it('a setup call she let ring out comes back from her carrier: ended, nothing kept (code review #4)', async () => {
+    const { noteSetupCall } = await import('../src/setup-calls.js');
+    noteSetupCall('+15550002222');
+    const back = await incoming('+15550002222', { CallSid: 'CAback' });
+    expect(back.text).not.toContain('<Record');
+    expect(back.text).not.toContain('<Dial');
+    expect(getCallById(deps.db, rid, 'CAback')).toBeNull();
+    noteSetupCall('+15550002222', Date.now() - 10 * 60_000);
+  });
+
   it('a recording for another person\'s call is ignored', async () => {
     const other = addMargaret(deps.db, { guardline_number: '+15550003333' });
     logCall(deps.db, { id: 'CA6', recipient_id: rid, caller_number: '+1', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: null, risk_reasoning: null, outcome: 'blocked', transcript: null, created_at: new Date().toISOString() });

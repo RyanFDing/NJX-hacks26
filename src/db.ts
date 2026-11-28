@@ -401,9 +401,10 @@ export function countCallsFrom(db: DB, recipientId: string, callerNumber: string
 
 export interface WeekSummary { checked: number; stopped: number; caution: number; put_through: number; hung_up: number; messages: number }
 
-export function getSummary(db: DB, recipientId: string, now = Date.now()): { week: WeekSummary; last_call_at: string | null } {
+/** `allVisible`: she chose to let the family see every call; otherwise messages on calls put through stay private and are not counted. */
+export function getSummary(db: DB, recipientId: string, now = Date.now(), allVisible = false): { week: WeekSummary; last_call_at: string | null } {
   const since = new Date(now - 7 * 86400e3).toISOString();
-  const rows = db.prepare("SELECT outcome, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome NOT IN ('whitelisted', 'missed') GROUP BY outcome").all(recipientId, since) as { outcome: string; n: number; vm: number }[];
+  const rows = db.prepare("SELECT outcome, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL AND (? OR outcome IN ('blocked', 'held', 'hung_up'))) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome NOT IN ('whitelisted', 'missed') GROUP BY outcome").all(allVisible ? 1 : 0, recipientId, since) as { outcome: string; n: number; vm: number }[];
   const week: WeekSummary = { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 };
   for (const r of rows) {
     week.checked += r.n;

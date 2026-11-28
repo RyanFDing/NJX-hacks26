@@ -23,6 +23,7 @@ import { authBlocked, canAccess, cookieHeader, login, makeSessionToken, noteAuth
 import { normalizeNumber } from './phone.js';
 import { fallbackTwiml } from './twiml.js';
 import { FORWARDING_CODES } from './forwarding-codes.js';
+import { noteSetupCall } from './setup-calls.js';
 
 export interface ApiDeps {
   db: Database.Database;
@@ -66,7 +67,7 @@ export function publicCall(c: CallRecord, r?: RecipientRow) {
   if (r && !detailsKept(r, c)) {
     return {
       id: c.id, recipient_id: c.recipient_id ?? null, caller_number: null, caller_name: null, stated_purpose: null,
-      outcome: c.outcome, decision_source: c.decision_source ?? null, sure: null, risk_reasoning: null, red_flags: [],
+      outcome: c.outcome, decision_source: null, sure: null, risk_reasoning: null, red_flags: [],
       questions_asked: null, screening_ms: null, transcript: null, has_voicemail: !!c.voicemail_sid, voicemail_seconds: null,
       voicemail_text: null, details_kept: false, created_at: c.created_at,
     };
@@ -197,7 +198,9 @@ export function createApiRouter(deps: ApiDeps): Router {
       if (b.name !== undefined) { const v = str(b.name, 60); if (!v) return bad(res, 400, 'Please enter her first name.'); patch.name = v; }
       if (b.label !== undefined) { const v = str(b.label, 30); if (!v) return bad(res, 400, 'Please enter a word like Mom or Dad.'); patch.label = v; }
       if (b.family_name !== undefined) patch.family_name = str(b.family_name, 60) ?? '';
-      if (b.real_number !== undefined) { const v = normalizeNumber(b.real_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.real_number = v; }
+      if (b.real_number !== undefined) { const v = normalizeNumber(b.real_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.real_number = v;
+        // A different phone has not said yes: it goes back to the setup call (CODE-REVIEW-PROBAR #10).
+        if (v !== req.recipient!.real_number) { patch.live_at = null; patch.consent_at = null; } }
       if (b.guardline_number !== undefined) { const v = normalizeNumber(b.guardline_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.guardline_number = v; }
       if (b.route !== undefined) patch.route = b.route === 'B' ? 'B' : 'A';
       if (b.carrier !== undefined) patch.carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;
@@ -338,7 +341,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     res.status(201).json(contact);
   });
 
-  router.get('/recipients/:rid/summary', (req, res) => res.json(getSummary(db, req.recipient!.id)));
+  router.get('/recipients/:rid/summary', (req, res) => res.json(getSummary(db, req.recipient!.id, Date.now(), req.recipient!.visibility === 'all')));
 
   // ── Saved numbers ──
   router.get('/recipients/:rid/contacts', (req, res) => res.json(getContacts(db, req.recipient!.id)));
@@ -398,7 +401,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     } catch (err) {
       console.error('Setup status check failed:', err instanceof Error ? err.message : err);
     }
-    const summary = getSummary(db, r.id);
+    const summary = getSummary(db, r.id, Date.now(), r.visibility === 'all');
     return {
       twilio_account, number_found, voice_url_ok, fallback_set,
       fallback_twiml: fallbackTwiml(r.real_number, r.guardline_number),
@@ -435,6 +438,7 @@ export function createApiRouter(deps: ApiDeps): Router {
         from: r.guardline_number,
         url: `${config.publicBaseUrl}/voice/setup-call?rid=${encodeURIComponent(r.id)}&purpose=${purpose}`,
       });
+      noteSetupCall(r.guardline_number);
     } catch (err) {
       console.error('setup call failed:', err instanceof Error ? err.message : err);
       return bad(res, 502, 'Twilio could not place the call. Finish step 4 (connect the number) first, and check the Twilio account is upgraded.');
