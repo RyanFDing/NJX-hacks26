@@ -63,7 +63,7 @@ await page.waitForSelector('#panel-row .row');
     return { text: v.innerText, primaries: prim.map(b => b.textContent.trim()), primaryW: prim[0]?.getBoundingClientRect().width, dashHref: dash?.getAttribute('href'), dashW: dash?.getBoundingClientRect().width, vw: innerWidth };
   });
   if (home.primaries.length !== 1 || home.primaries[0] !== 'Hear a scam call get stopped') fail(`landing: expected one primary button "Hear a scam call get stopped", got ${JSON.stringify(home.primaries)}`);
-  if (home.dashHref !== 'dashboard/') fail('landing: outlined "See the family dashboard" button missing or not linking to dashboard/');
+  if (home.dashHref !== 'dashboard/#/p/r1') fail('landing: outlined "See the family dashboard" button missing or not linking to dashboard/#/p/r1 (Margaret's calls)');
   if (home.primaryW < home.vw - 48 || home.dashW < home.vw - 48) fail('landing: hero buttons are not full width on phone');
   if (/\$\s?\d/.test(home.text)) fail('landing: shows a price (PRO-BAR M2)');
   for (const line of [
