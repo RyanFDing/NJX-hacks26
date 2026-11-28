@@ -1,6 +1,8 @@
 // The media-stream bridge: Twilio audio <-> OpenAI Realtime, with a CallFlow deciding the call.
 
 import { WebSocketServer, WebSocket } from 'ws';
+import type { IncomingMessage } from 'http';
+import twilio from 'twilio';
 import type { Server } from 'http';
 import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
@@ -44,18 +46,47 @@ export async function failOpenAll(): Promise<void> {
 
 export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocketServer {
   const wss = new WebSocketServer({ server, path: '/media-stream', maxPayload: 64 * 1024 });
-  // Sockets that have not yet sent a valid start: capped, and closed after 5 s (security review L3).
+  // Sockets that have not yet sent a valid start: capped per address and overall, and closed after
+  // 5 s (security review L3). Per address, so one stranger cannot crowd out Twilio's streams and
+  // switch screening off for everyone (relay review 1100 M3). A handshake Twilio signed skips the caps.
   let unstarted = 0;
-  const MAX_UNSTARTED = 20;
+  const perIp = new Map<string, number>();
+  const MAX_UNSTARTED = 50;
+  const MAX_UNSTARTED_PER_IP = 3;
+  const wsHttpUrl = `${deps.config.publicBaseUrl}/media-stream`;
+  const signedByTwilio = (req: IncomingMessage): boolean => {
+    const sig = req.headers['x-twilio-signature'];
+    if (typeof sig !== 'string' || !sig) return false;
+    // shortcut: which URL form Twilio signs for a stream handshake is unverified here; accept either.
+    const wss = wsHttpUrl.replace(/^http/, 'ws');
+    try { return [wss, wsHttpUrl].some(u => twilio.validateRequest(deps.config.twilioAuthToken, sig, u, {})); } catch { return false; }
+  };
+  const clientIp = (req: IncomingMessage): string => {
+    if (deps.config.trustProxy) {
+      const fly = req.headers['fly-client-ip'];
+      if (typeof fly === 'string' && fly) return fly;
+      const xff = req.headers['x-forwarded-for'];
+      if (typeof xff === 'string' && xff) return xff.split(',')[0].trim();
+    }
+    return req.socket.remoteAddress || 'unknown';
+  };
 
-  wss.on('connection', (twilioWs: WebSocket) => {
-    if (unstarted >= MAX_UNSTARTED) {
+  wss.on('connection', (twilioWs: WebSocket, req: IncomingMessage) => {
+    const trusted = signedByTwilio(req);
+    const ip = clientIp(req);
+    if (!trusted && (unstarted >= MAX_UNSTARTED || (perIp.get(ip) ?? 0) >= MAX_UNSTARTED_PER_IP)) {
+      console.warn(`Media stream refused: too many unstarted connections${unstarted >= MAX_UNSTARTED ? '' : ' from one address'}`);
       twilioWs.close();
       return;
     }
-    unstarted++;
-    let counted = true;
-    const uncount = () => { if (counted) { counted = false; unstarted--; } };
+    let counted = !trusted;
+    if (counted) { unstarted++; perIp.set(ip, (perIp.get(ip) ?? 0) + 1); }
+    const uncount = () => {
+      if (!counted) return;
+      counted = false; unstarted--;
+      const n = (perIp.get(ip) ?? 1) - 1;
+      if (n > 0) perIp.set(ip, n); else perIp.delete(ip);
+    };
     let flow: CallFlow | null = null;
     let openaiWs: WebSocket | null = null;
     let streamSid = '';

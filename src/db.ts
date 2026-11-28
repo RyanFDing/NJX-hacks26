@@ -20,6 +20,9 @@ function addColumn(db: DB, table: string, def: string): void {
 export function initDb(db: DB): void {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  // Deleted rows are overwritten, not just marked free, so "deleted" is true in the file and in
+  // backups made afterwards (relay review 1100 M1).
+  db.pragma('secure_delete = ON');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS recipients (
@@ -273,6 +276,11 @@ export function updateRecipient(db: DB, id: string, patch: RecipientUpdate): Rec
 }
 
 /** Delete a person's call history, saved numbers and facts. Returns the voicemail SIDs to delete in Twilio. */
+/** Fold the write-ahead log into the file so deleted rows leave no old copies behind. */
+export function purgeDeleted(db: DB): void {
+  try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch (err) { console.error('Checkpoint after delete failed:', err instanceof Error ? err.message : err); }
+}
+
 export function deleteRecipientData(db: DB, id: string): { calls: number; contacts: number; facts: number; recordingSids: string[] } {
   return db.transaction(() => {
     const recordingSids = (db.prepare('SELECT voicemail_sid FROM calls WHERE recipient_id = ? AND voicemail_sid IS NOT NULL').all(id) as { voicemail_sid: string }[]).map(r => r.voicemail_sid);
@@ -457,5 +465,6 @@ export function sweepRetention(db: DB, now = Date.now()): { deleted: number; rec
   const orphanSids = db.prepare('SELECT voicemail_sid FROM calls WHERE (recipient_id IS NULL OR recipient_id NOT IN (SELECT id FROM recipients)) AND voicemail_sid IS NOT NULL').all() as { voicemail_sid: string }[];
   recordingSids.push(...orphanSids.map(s => s.voicemail_sid));
   deleted += db.prepare('DELETE FROM calls WHERE recipient_id IS NULL OR recipient_id NOT IN (SELECT id FROM recipients)').run().changes;
+  if (deleted) purgeDeleted(db);
   return { deleted, recordingSids };
 }

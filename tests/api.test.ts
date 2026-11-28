@@ -114,9 +114,14 @@ describe('API security (slice 2)', () => {
     expect((await request(app).patch(`/api/recipients/${rid}`).set('Cookie', cookie).send({ visibility: 'all' })).status).toBe(403);
     expect((await request(app).patch(`/api/recipients/${rid}`).set('Cookie', cookie).send({ visibility: 'concerns' })).status).toBe(200);
     // It cannot pause (it could never resume), change the preset or the weekly summary (QA-PASS-3 #6).
-    for (const body of [{ live: false }, { preset: 'never_stop' }, { weekly_summary: false }]) {
+    for (const body of [{ live: false }, { preset: 'never_stop' }, { weekly_summary: false }, { retention_days: 1 }]) {
       expect((await request(app).patch(`/api/recipients/${rid}`).set('Cookie', cookie).send(body)).status).toBe(403);
     }
+    // Nor add numbers that skip screening, remove saved numbers, or wipe her history (relay 1100 M2).
+    expect((await request(app).post(`/api/recipients/${rid}/contacts`).set('Cookie', cookie).send({ name: 'Bank', phone_number: '+15550006666' })).status).toBe(403);
+    expect((await request(app).delete(`/api/recipients/${rid}/contacts/x`).set('Cookie', cookie)).status).toBe(403);
+    expect((await request(app).post(`/api/recipients/${rid}/delete-data`).set('Cookie', cookie)).status).toBe(403);
+    expect((await request(app).post(`/api/recipients/${rid}/facts`).set('Cookie', cookie).send({ fact: 'x' })).status).toBe(403);
   });
 
   it('a failed Twilio delete is queued and retried, not forgotten (security M5)', async () => {
@@ -303,7 +308,10 @@ describe('API behaviour', () => {
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ visibility: 'all' })).status).toBe(403);
     // A new phone number has not said yes: back to the setup call (code review #10).
     const moved = await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ real_number: '+15550007777' });
-    expect(moved.body).toMatchObject({ live_at: null, consent_at: null });
+    expect(moved.body).toMatchObject({ live_at: null, consent_at: null, visibility: 'concerns' });
+    // A new alert server never gets the old token (relay 1100 m2).
+    const srv = await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ ntfy_server: 'https://ntfy.other.example' });
+    expect(srv.body.has_ntfy_token).toBe(false);
   });
 
   it('a family code is shown once and works for login', async () => {

@@ -132,6 +132,21 @@ describe('media-stream bridge', () => {
     await expect.poll(() => getCallById(deps.db, r.id, 'CA22')?.outcome, { timeout: 3000 }).toBe('held');
   });
 
+  it('one address cannot crowd out Twilio: unstarted sockets are capped per address, a Twilio-signed one is not (relay 1100 M3)', async () => {
+    const rt = fakeRealtime(() => {});
+    const { deps, wsUrl } = await start(rt.url);
+    const idle = [twilioClient(wsUrl), twilioClient(wsUrl), twilioClient(wsUrl)];
+    await Promise.all(idle.map(c => c.opened));
+    const fourth = twilioClient(wsUrl);
+    await fourth.closed; // refused at once
+    const twilio = (await import('twilio')).default;
+    const sig = twilio.getExpectedTwilioSignature(deps.config.twilioAuthToken, `${deps.config.publicBaseUrl}/media-stream`, {});
+    const signed = new WebSocket(wsUrl, { headers: { 'X-Twilio-Signature': sig } });
+    cleanups.push(() => signed.close());
+    await new Promise<void>((res, rej) => { signed.on('open', () => res()); signed.on('close', () => rej(new Error('signed stream was refused'))); });
+    expect(signed.readyState).toBe(WebSocket.OPEN);
+  });
+
   it('the caller hanging up mid-call is logged as hung_up', async () => {
     const rt = fakeRealtime((ws) => setTimeout(() => { say(ws, LINES.askWho); hear(ws, 'Uh, hello?'); }, 30));
     const { deps, r, wsUrl } = await start(rt.url);

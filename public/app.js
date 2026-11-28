@@ -143,6 +143,8 @@ async function act(btn, fn) {
       btn.disabled = false;
       const lost = document.activeElement === btn || document.activeElement === document.body || !document.activeElement;
       if (had && lost && btn.isConnected && !btn.hidden) btn.focus();
+      // The browser may move focus off a disabled button a moment later: check again after it does.
+      if (had) setTimeout(() => { if (btn.isConnected && !btn.hidden && (document.activeElement === document.body || !document.activeElement)) btn.focus(); }, 50);
     }
   }
 }
@@ -469,6 +471,7 @@ function summaryBlock(s, rec) {
 }
 
 function trustButton(rid, call, label = 'Always let this number through', withHint = true) {
+  if (!isAdmin()) return null; // saved numbers skip screening: only the admin adds them (relay review 1100 M2)
   const b = h('button', { type: 'button', class: 'btn small', 'aria-label': `${label}: ${callerText(call)}` }, label);
   const msg = h('span', { class: 'small', role: 'status', tabindex: '-1' });
   const hint = h('p', { class: 'hint', style: 'margin:0' }, 'Callers can fake a number, so use this only for someone you know.');
@@ -686,8 +689,8 @@ function contactsPanel(rid, { onChange, guidance = true, label = 'your parent' }
     return h('section', { 'aria-labelledby': `h-${kind}` },
       h('h2', { id: `h-${kind}` }, title),
       items.length ? h('ul', { class: 'list' }, items.map((c) => {
-        const del = h('button', { type: 'button', class: 'btn small danger', 'aria-label': `Remove ${c.name}` }, 'Remove');
-        del.addEventListener('click', async () => {
+        const del = isAdmin() ? h('button', { type: 'button', class: 'btn small danger', 'aria-label': `Remove ${c.name}` }, 'Remove') : null;
+        if (del) del.addEventListener('click', async () => {
           const ok = await confirmDialog({ title: `Remove ${c.name}?`, body: `${c.name} (${fmtPhone(c.phone_number)}) will be screened like any unknown caller from now on.`, confirmLabel: 'Remove', danger: true });
           if (!ok) return;
           await act(del, async () => { await api('DELETE', `/recipients/${e}/contacts/${encodeURIComponent(c.id)}`); announce(`${c.name} removed`); await refresh(); const hd = $('#h-' + c.kind); if (hd) { hd.tabIndex = -1; hd.focus(); } });
@@ -737,7 +740,7 @@ function contactsPanel(rid, { onChange, guidance = true, label = 'your parent' }
   wrap.append(
     guidance && h('p', { class: 'lead' }, `Start with the pharmacy, the doctor's office and ${label}'s 3 closest people.`),
     guidance && h('p', {}, `Take them from ${label}'s own phone's contacts. ${label}'s phone rings these people straight away because they are in its contacts, so add them there too. GuardLine also keeps this list so they are never asked questions.`),
-    lists, form);
+    lists, isAdmin() ? form : h('p', { class: 'small muted' }, 'Only the person who set up GuardLine can add or remove saved numbers, because they skip screening.'));
   return { el: wrap, refresh, get contacts() { return contacts; } };
 }
 
@@ -758,8 +761,8 @@ function factsPanel(rid) {
   const refresh = async () => {
     const facts = await api('GET', `/recipients/${e}/facts`);
     list.replaceChildren(facts.length ? h('ul', { class: 'list' }, facts.map((f) => {
-      const del = h('button', { type: 'button', class: 'btn small danger', 'aria-label': `Remove the fact: ${f.fact}` }, 'Remove');
-      del.addEventListener('click', async () => {
+      const del = isAdmin() ? h('button', { type: 'button', class: 'btn small danger', 'aria-label': `Remove the fact: ${f.fact}` }, 'Remove') : null;
+      if (del) del.addEventListener('click', async () => {
         if (!(await confirmDialog({ title: 'Remove this fact?', body: 'GuardLine will stop asking about it.', confirmLabel: 'Remove', danger: true }))) return;
         await act(del, async () => { await api('DELETE', `/recipients/${e}/facts/${encodeURIComponent(f.id)}`); announce('Fact removed'); await refresh(); const fi = $('#fact'); if (fi) fi.focus(); });
       });
@@ -780,7 +783,7 @@ function factsPanel(rid) {
   const el = h('div', {},
     h('p', { class: 'lead' }, 'Optional. One fact only close family would know and a stranger could not find online, like the name of their first dog.'),
     h('p', {}, 'Not the names of children, grandchildren or a late husband or wife. GuardLine only asks callers who say they are close family.'),
-    list, form);
+    list, isAdmin() ? form : h('p', { class: 'small muted' }, 'Only the person who set up GuardLine can change this.'));
   return { el, refresh };
 }
 async function viewFacts(rid) {
@@ -814,13 +817,13 @@ async function viewSettings(rid) {
     h('fieldset', {}, h('legend', {}, 'Alerts'),
       h('label', { class: 'choice', for: 'alert-fwd' }, alertFwd, h('span', {}, 'Also alert me when a call is put through cleanly', h('small', {}, 'Off by default. Calls with a caution always alert you. So do voice messages you are allowed to hear.'))),
       admin && h('label', { class: 'choice', for: 'weekly-summary' }, weekly, h('span', {}, 'A weekly summary push (counts only)', h('small', {}, 'One push a week with counts. No names or numbers.')))),
-    h('label', { for: 'retention' }, 'Keep call history for'), h('p', { class: 'hint' }, 'After this long, calls and voice messages are deleted.'), ret,
+    admin && h('label', { for: 'retention' }, 'Keep call history for'), admin && h('p', { class: 'hint' }, 'After this long, calls and voice messages are deleted.'), admin && ret,
     h('div', { class: 'cta-row' }, save));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const sm = $('#save-msg'); if (sm) sm.textContent = '';
     await act(save, async () => {
-      const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, ...(admin ? { weekly_summary: weekly.checked } : {}), retention_days: Number(ret.value), ...(pickedPreset(form) ? { preset: pickedPreset(form) } : {}) });
+      const r = await api('PATCH', `/recipients/${e}`, { alert_forwarded: alertFwd.checked, ...(admin ? { weekly_summary: weekly.checked } : {}), ...(admin ? { retention_days: Number(ret.value) } : {}), ...(pickedPreset(form) ? { preset: pickedPreset(form) } : {}) });
       recCache.set(rid, r); const m = $('#save-msg'); if (m) m.textContent = 'Saved.';
     });
   });
@@ -924,7 +927,7 @@ async function viewSettings(rid) {
   const delMsg = h('p', { role: 'status', class: 'notice ok', hidden: true });
   delBtn.addEventListener('click', async () => {
     const ok = await confirmDialog({ title: `Delete everything GuardLine has kept about ${L}?`, confirmLabel: 'Delete everything', danger: true,
-      body: ['This permanently deletes, for ' + rec.name + ': every call and transcript, every voice message (also from your Twilio account), every saved number and every fact.', `After this, the pharmacy and doctor will be asked questions again until you add them back. ${L}'s settings stay. This cannot be undone.`] });
+      body: ['This permanently deletes, for ' + rec.name + ': every call and transcript, every voice message (also from your Twilio account), every saved number and every fact.', `After this, the pharmacy and doctor will be asked questions again until you add them back. ${L}'s settings stay. This cannot be undone.`, `Copies stay in the server's automatic daily backups for up to 14 days, and in any backup file you downloaded. Twilio keeps its own call log (numbers and times).`] });
     if (!ok) return;
     await act(delBtn, async () => {
       const r = await api('POST', `/recipients/${e}/delete-data`);
@@ -936,7 +939,7 @@ async function viewSettings(rid) {
   const dataSec = h('section', { class: 'card', 'aria-labelledby': 'data-h' }, h('h2', { id: 'data-h', style: 'margin-top:4px' }, `${L}'s data`),
     h('p', {}, `Delete ${L}'s call history from GuardLine any time. This deletes everything GuardLine has kept about ${L}'s calls. The settings stay.`), h('div', { class: 'cta-row' }, delBtn), delMsg);
 
-  const kids = [rec.declined_at && declinedNotice(rec, () => render()), h('p', { class: 'muted' }, consentLine(rec)), liveSec, visSec, form, ntfySec, dataSec];
+  const kids = [rec.declined_at && declinedNotice(rec, () => render()), h('p', { class: 'muted' }, consentLine(rec)), liveSec, visSec, form, ntfySec, admin && dataSec].filter((x) => x);
   if (admin) {
     const dlMsg = h('p', { class: 'small', role: 'status' });
     const dl = h('button', { type: 'button', class: 'btn' }, 'Download a copy of all GuardLine data');
@@ -1141,7 +1144,7 @@ function step3() {
   const f = (id, label, hint, extra = {}) => [h('label', { for: id }, label), hint && h('p', { class: 'hint', id: `${id}-hint` }, hint), h('input', { type: 'text', id, autocomplete: 'off', required: true, value: d[extra.key], 'aria-describedby': hint ? `${id}-hint` : null, ...extra.attrs })];
   const form = h('form', { novalidate: true, class: 'card' },
     f('w-name', 'Their first name', 'As callers would say it, for example Margaret.', { key: 'name' }),
-    f('w-label', 'What you call them', 'Used in alerts and on these screens, for example Mom. Alerts never use their name.', { key: 'label' }),
+    f('w-label', 'What you call them', 'A word like Mom or Dad. It appears in alerts, so not their name.', { key: 'label' }),
     f('w-real', 'Their real phone number', 'The number their phone already has.', { key: 'real_number', attrs: { type: 'tel', inputmode: 'tel' } }),
     f('w-fam', 'Your first name', 'GuardLine tells them to call you if a call seems wrong.', { key: 'family_name', attrs: { autocomplete: 'given-name' } }),
     f('w-famph', 'Your phone number (optional)', 'Printed on the fridge card. Kept only in this browser, never sent to GuardLine.', { key: 'family_phone', attrs: { type: 'tel', inputmode: 'tel', autocomplete: 'tel', required: false } }));

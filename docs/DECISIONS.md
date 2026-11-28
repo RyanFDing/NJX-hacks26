@@ -31,6 +31,9 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 
 - Setup order changed (PSYCH-SETUP-WALK B1): nothing on her phone changes until she says yes. Step 5 only picks the route and carrier; forwarding, the silence setting and saving "GuardLine call" moved to step 8, after her yes. The step-8 test call is now marked ("Your test call") and left out of the caution banner and the week counts. Not done from that review, for later: (m7) send the weekly summary at a set evening hour in her time zone (the server does not know it).
 
+- Family codes are read-only for anything that changes screening or erases her record: saved numbers, the secret question, "Always let this number through", history length and delete-everything are admin only (relay review 1100 M2). They can still see calls, narrow what they see, and set their own alert preference.
+- Push alerts keep the dashboard link (`Click`) so a tap opens the dashboard; the stream-flooding attack it could point to is now limited per address (relay review 1100 m4, M3). Whether Twilio signs the Media Streams handshake (and which URL form) is unverified; a signed handshake skips the caps, an unsigned one is capped.
+
 ## Could not be done as worded
 - PRO-BAR's promise line "Your parent says yes first." now reads "Your parent is asked first." (site, deck, demo script): the family can still skip the setup call and turn it on with the first-call fallback, so "says yes first" is not always true (CLAIMS-AUDIT M1, B2). PRO-BAR M1's "two accounts (phone and AI)" now says three accounts, because the guide also needs Fly.io with a card (CLAIMS-AUDIT M8).
 

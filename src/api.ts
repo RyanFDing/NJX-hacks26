@@ -16,7 +16,7 @@ import type { CallRecord, RecipientRow } from './types.js';
 import {
   addContact, addSecurityFact, createRecipient, deleteRecipient, deleteRecipientData, getCallById, getCallHistory, getContacts,
   getRecipient, getSecurityContext, getSummary, hashCode, listRecipients, newId, removeContact, removeSecurityFact,
-  toPublicRecipient, updateRecipient, queueRecordingDelete, markTestCall, type RecipientUpdate,
+  toPublicRecipient, updateRecipient, queueRecordingDelete, markTestCall, purgeDeleted, type RecipientUpdate,
 } from './db.js';
 import { buildAlert, sendAlert } from './alerts.js';
 import { authBlocked, canAccess, cookieHeader, login, makeSessionToken, noteAuthFailure, requireAdmin, requireSession } from './auth.js';
@@ -203,13 +203,16 @@ export function createApiRouter(deps: ApiDeps): Router {
       if (b.family_name !== undefined) patch.family_name = str(b.family_name, 60) ?? '';
       if (b.real_number !== undefined) { const v = normalizeNumber(b.real_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.real_number = v;
         // A different phone has not said yes: it goes back to the setup call (CODE-REVIEW-PROBAR #10).
-        if (v !== req.recipient!.real_number) { patch.live_at = null; patch.consent_at = null; } }
+        // Nor has it chosen to share every call (relay review 1100 m1).
+        if (v !== req.recipient!.real_number) { patch.live_at = null; patch.consent_at = null; patch.visibility = 'concerns'; patch.visibility_declined_at = null; } }
       if (b.guardline_number !== undefined) { const v = normalizeNumber(b.guardline_number); if (!v) return bad(res, 400, 'That phone number does not look right.'); patch.guardline_number = v; }
       if (b.route !== undefined) patch.route = b.route === 'B' ? 'B' : 'A';
       if (b.carrier !== undefined) patch.carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;
       if (b.ntfy_server !== undefined) {
         try { const u = new URL(String(b.ntfy_server)); if (u.protocol !== 'https:') throw new Error(); patch.ntfy_server = u.toString().replace(/\/+$/, ''); }
         catch { return bad(res, 400, 'The alert server must be an https address.'); }
+        // A new server never gets the old server's token (relay review 1100 m2).
+        if (patch.ntfy_server !== req.recipient!.ntfy_server && b.ntfy_token === undefined) patch.ntfy_token = null;
       }
       if (b.ntfy_token !== undefined) patch.ntfy_token = typeof b.ntfy_token === 'string' && b.ntfy_token.trim() ? b.ntfy_token.trim().slice(0, 200) : null;
     }
@@ -226,7 +229,8 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (admin && b.declined_at === null) { patch.declined_at = null; }
     // Pausing, the preset and the weekly summary are the admin's: a family code holder could pause
     // but never resume (go-live is admin only), so they may not pause either (QA-PASS-3 #6).
-    if (!admin && (b.live !== undefined || b.preset !== undefined || b.weekly_summary !== undefined)) {
+    // Anything that changes screening or erases her record is the admin's (relay review 1100 M2).
+    if (!admin && (b.live !== undefined || b.preset !== undefined || b.weekly_summary !== undefined || b.retention_days !== undefined)) {
       return bad(res, 403, 'Only the person who set up GuardLine can pause it or change these settings. Ask them to do it.');
     }
     if (b.live === false) patch.live_at = null;
@@ -273,6 +277,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.delete('/recipients/:rid', requireAdmin, async (req, res) => {
     const r = req.recipient!;
     const { recordingSids } = deleteRecipient(db, r.id);
+    purgeDeleted(db);
     const { deleted, queued } = await deleteRecordings(recordingSids);
     let fallback_removed = false;
     if (r.fallback_flow_sid) {
@@ -283,8 +288,9 @@ export function createApiRouter(deps: ApiDeps): Router {
     res.json({ ok: true, recordings: deleted, recordings_pending: queued, fallback_removed });
   });
 
-  router.post('/recipients/:rid/delete-data', async (req, res) => {
+  router.post('/recipients/:rid/delete-data', requireAdmin, async (req, res) => {
     const { calls, contacts, facts, recordingSids } = deleteRecipientData(db, req.recipient!.id);
+    purgeDeleted(db);
     const { deleted, queued } = await deleteRecordings(recordingSids);
     res.json({ deleted: { calls, contacts, facts, recordings: deleted }, recordings_pending: queued });
   });
@@ -338,7 +344,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     }
   });
 
-  router.post('/recipients/:rid/calls/:id/trust', (req, res) => {
+  router.post('/recipients/:rid/calls/:id/trust', requireAdmin, (req, res) => {
     const c = getCallById(db, req.recipient!.id, String(req.params.id));
     if (!c) return bad(res, 404, 'Call not found.');
     if (!visibleTo(req.recipient!, c)) return bad(res, 400, 'No details were kept for this call, by her choice, so its number cannot be saved from here.');
@@ -354,7 +360,7 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   // ── Saved numbers ──
   router.get('/recipients/:rid/contacts', (req, res) => res.json(getContacts(db, req.recipient!.id)));
-  router.post('/recipients/:rid/contacts', (req, res) => {
+  router.post('/recipients/:rid/contacts', requireAdmin, (req, res) => {
     const b = req.body ?? {};
     const phone_number = normalizeNumber(b.phone_number);
     const name = str(b.name, 60);
@@ -364,21 +370,21 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (!addContact(db, req.recipient!.id, contact)) return bad(res, 409, 'That number is already saved.');
     res.status(201).json(contact);
   });
-  router.delete('/recipients/:rid/contacts/:id', (req, res) => {
+  router.delete('/recipients/:rid/contacts/:id', requireAdmin, (req, res) => {
     if (!removeContact(db, req.recipient!.id, String(req.params.id))) return bad(res, 404, 'Not found.');
     res.json({ ok: true });
   });
 
   // ── Facts ──
   router.get('/recipients/:rid/facts', (req, res) => res.json(getSecurityContext(db, req.recipient!.id)));
-  router.post('/recipients/:rid/facts', (req, res) => {
+  router.post('/recipients/:rid/facts', requireAdmin, (req, res) => {
     const fact = str(req.body?.fact, 200);
     if (!fact) return bad(res, 400, 'Please write the fact in 200 characters or fewer.');
     const entry = { id: newId(), fact, created_at: new Date().toISOString() };
     addSecurityFact(db, req.recipient!.id, entry);
     res.status(201).json(entry);
   });
-  router.delete('/recipients/:rid/facts/:id', (req, res) => {
+  router.delete('/recipients/:rid/facts/:id', requireAdmin, (req, res) => {
     if (!removeSecurityFact(db, req.recipient!.id, String(req.params.id))) return bad(res, 404, 'Not found.');
     res.json({ ok: true });
   });
