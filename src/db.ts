@@ -113,6 +113,10 @@ export function initDb(db: DB): void {
   `);
   addColumn(db, 'security_context', 'recipient_id TEXT');
   addColumn(db, 'recipients', 'declined_at TEXT');
+  addColumn(db, 'recipients', 'fallback_flow_sid TEXT');
+  db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  // Voice messages whose deletion in Twilio failed; retried by the retention sweep.
+  db.exec("CREATE TABLE IF NOT EXISTS pending_recording_deletes (sid TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))");
 }
 
 /**
@@ -143,6 +147,26 @@ export function migrateLegacyEnv(db: DB, legacy: Config['legacy']): string | nul
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+export function getOrCreateMeta(db: DB, key: string, make: () => string): string {
+  const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined;
+  if (row) return row.value;
+  const value = make();
+  db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)').run(key, value);
+  return (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string }).value;
+}
+
+export function queueRecordingDelete(db: DB, sid: string): void {
+  db.prepare('INSERT OR IGNORE INTO pending_recording_deletes (sid) VALUES (?)').run(sid);
+}
+
+export function pendingRecordingDeletes(db: DB): string[] {
+  return (db.prepare('SELECT sid FROM pending_recording_deletes').all() as { sid: string }[]).map(r => r.sid);
+}
+
+export function clearRecordingDelete(db: DB, sid: string): void {
+  db.prepare('DELETE FROM pending_recording_deletes WHERE sid = ?').run(sid);
+}
 
 export function newId(): string {
   return crypto.randomUUID();
@@ -215,7 +239,7 @@ export function createRecipient(db: DB, input: NewRecipient): RecipientRow {
 }
 
 const UPDATABLE = ['name', 'label', 'family_name', 'real_number', 'guardline_number', 'route', 'carrier', 'visibility',
-  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'declined_at', 'fallback_set', 'family_code_hash'] as const;
+  'alert_forwarded', 'retention_days', 'ntfy_server', 'ntfy_token', 'consent_at', 'declined_at', 'fallback_set', 'fallback_flow_sid', 'family_code_hash'] as const;
 export type RecipientUpdate = Partial<Record<(typeof UPDATABLE)[number], string | number | null>>;
 
 export function updateRecipient(db: DB, id: string, patch: RecipientUpdate): RecipientRow | null {
@@ -381,5 +405,9 @@ export function sweepRetention(db: DB, now = Date.now()): { deleted: number; rec
     recordingSids.push(...sids.map(s => s.voicemail_sid));
     deleted += db.prepare('DELETE FROM calls WHERE recipient_id = ? AND created_at < ?').run(r.id, cutoff).changes;
   }
+  // Calls whose person no longer exists (or never had one) are deleted too.
+  const orphanSids = db.prepare('SELECT voicemail_sid FROM calls WHERE (recipient_id IS NULL OR recipient_id NOT IN (SELECT id FROM recipients)) AND voicemail_sid IS NOT NULL').all() as { voicemail_sid: string }[];
+  recordingSids.push(...orphanSids.map(s => s.voicemail_sid));
+  deleted += db.prepare('DELETE FROM calls WHERE recipient_id IS NULL OR recipient_id NOT IN (SELECT id FROM recipients)').run().changes;
   return { deleted, recordingSids };
 }

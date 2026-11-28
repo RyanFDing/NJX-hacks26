@@ -60,6 +60,7 @@ export interface RecipientRow {
   consent_at: string | null;
   declined_at: string | null;
   fallback_set: number;
+  fallback_flow_sid: string | null;
   family_code_hash: string | null;
   created_at: string;
 }

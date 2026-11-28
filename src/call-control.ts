@@ -22,7 +22,9 @@ export interface CallControl {
    * Make a Twilio-hosted fallback that rings her if this server is unreachable, and set it as the
    * number's fallback URL. Returns the fallback URL.
    */
-  createFallback(numberSid: string, realNumber: string, label: string): Promise<string>;
+  createFallback(numberSid: string, realNumber: string, label: string): Promise<{ url: string; flowSid: string }>;
+  /** Remove a fallback flow made by createFallback (it contains her real number). */
+  deleteFallback(flowSid: string): Promise<void>;
 }
 
 /**
@@ -92,7 +94,10 @@ export function twilioCallControl(config: Config): CallControl {
       const url = flow.webhookUrl;
       if (!url) throw new Error('Twilio did not return a webhook URL for the fallback flow');
       await client.incomingPhoneNumbers(numberSid).update({ voiceFallbackUrl: url, voiceFallbackMethod: 'POST' });
-      return url;
+      return { url, flowSid: flow.sid };
+    },
+    async deleteFallback(flowSid) {
+      await client.studio.v2.flows(flowSid).remove();
     },
   };
 }

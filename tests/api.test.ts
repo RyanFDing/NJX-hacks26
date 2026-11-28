@@ -3,6 +3,9 @@ import request from 'supertest';
 import { createApp } from '../src/index.js';
 import { logCall, setVoicemail, updateRecipient, hashCode, getContacts } from '../src/db.js';
 import { makeDeps, addMargaret, ADMIN, BASE } from './helpers.js';
+import { resetAuthFailures } from '../src/auth.js';
+
+beforeEach(() => resetAuthFailures());
 
 const ROUTES: [string, string][] = [
   ['get', '/api/me'], ['get', '/api/recipients'], ['post', '/api/recipients'], ['get', '/api/recipients/RID'],
@@ -77,6 +80,57 @@ describe('API security (slice 2)', () => {
     expect((await request(app).get(`/api/recipients/${rid}/calls`).set('Cookie', cookie)).status).toBe(200);
     expect((await request(app).post('/api/recipients').set('Cookie', cookie).send({})).status).toBe(403);
     expect((await request(app).delete(`/api/recipients/${rid}`).set('Cookie', cookie)).status).toBe(403);
+  });
+
+  it('wrong Bearer passwords count toward the same sign-in limit (security M1)', async () => {
+    let last = 0;
+    for (let i = 0; i < 11; i++) last = (await request(app).get('/api/me').set('Authorization', `Bearer wrong-${i}`)).status;
+    expect(last).toBe(429);
+    expect((await request(app).post('/api/login').send({ secret: ADMIN })).status).toBe(429);
+  });
+
+  it('a family session ends when the code is replaced or removed (security M3)', async () => {
+    updateRecipient(deps.db, rid, { family_code_hash: hashCode('ABCD-EFGH-JKLM-NPQR') });
+    const login = await request(app).post('/api/login').send({ secret: 'ABCD-EFGH-JKLM-NPQR' });
+    const cookie = login.headers['set-cookie'][0].split(';')[0];
+    expect((await request(app).get('/api/me').set('Cookie', cookie)).status).toBe(200);
+    await request(app).post(`/api/recipients/${rid}/family-code`).set('Authorization', `Bearer ${ADMIN}`);
+    expect((await request(app).get('/api/me').set('Cookie', cookie)).status).toBe(401);
+  });
+
+  it('the cookie is not signed with the admin password (security M2)', async () => {
+    const res = await request(app).post('/api/login').send({ secret: ADMIN });
+    const token = decodeURIComponent(res.headers['set-cookie'][0].split(';')[0].split('=')[1]);
+    const [payload, sig] = token.split('.');
+    const crypto = await import('crypto');
+    const old = crypto.createHmac('sha256', crypto.createHash('sha256').update(`guardline-session:${ADMIN}`).digest()).update(payload).digest('base64url');
+    expect(sig).not.toBe(old);
+  });
+
+  it('a family session cannot widen what it sees (security M4)', async () => {
+    updateRecipient(deps.db, rid, { family_code_hash: hashCode('ABCD-EFGH-JKLM-NPQR') });
+    const login = await request(app).post('/api/login').send({ secret: 'ABCD-EFGH-JKLM-NPQR' });
+    const cookie = login.headers['set-cookie'][0].split(';')[0];
+    expect((await request(app).patch(`/api/recipients/${rid}`).set('Cookie', cookie).send({ visibility: 'all' })).status).toBe(403);
+    expect((await request(app).patch(`/api/recipients/${rid}`).set('Cookie', cookie).send({ visibility: 'concerns' })).status).toBe(200);
+  });
+
+  it('a failed Twilio delete is queued and retried, not forgotten (security M5)', async () => {
+    deps.control.deleteRecording.mockRejectedValueOnce(new Error('Twilio 503'));
+    const res = await request(app).post(`/api/recipients/${rid}/delete-data`).set('Authorization', `Bearer ${ADMIN}`);
+    expect(res.body.recordings_pending).toBe(1);
+    const { pendingRecordingDeletes } = await import('../src/db.js');
+    expect(pendingRecordingDeletes(deps.db)).toEqual(['RE00000000000000000000000000000001']);
+    const { runRetention } = await import('../src/retention.js');
+    await runRetention(deps.db, deps.control);
+    expect(pendingRecordingDeletes(deps.db)).toEqual([]);
+  });
+
+  it('removing a person also removes the Twilio fallback flow that holds her number', async () => {
+    updateRecipient(deps.db, rid, { fallback_flow_sid: 'FW9' });
+    const res = await request(app).delete(`/api/recipients/${rid}`).set('Authorization', `Bearer ${ADMIN}`);
+    expect(res.body.fallback_removed).toBe(true);
+    expect(deps.control.deleteFallback).toHaveBeenCalledWith('FW9');
   });
 
   it('cross-site writes are refused', async () => {

@@ -62,7 +62,7 @@ export function createApp(deps?: AppDeps): Express {
     api.use(express.json({ limit: '32kb' }));
     api.use(rateLimit({ windowMs: 60_000, max: 240 }));
     api.use(sameOriginWrites(deps.config));
-    api.use(sessionMiddleware(deps.config));
+    api.use(sessionMiddleware(deps.db, deps.config));
     api.use(createApiRouter(deps));
     api.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
       console.error('API error:', err instanceof Error ? err.message : err);

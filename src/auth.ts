@@ -5,11 +5,13 @@ import type { NextFunction, Request, Response } from 'express';
 import twilio from 'twilio';
 import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
-import { getRecipientByFamilyCode } from './db.js';
+import { getOrCreateMeta, getRecipient, getRecipientByFamilyCode } from './db.js';
 
 export interface Session {
   role: 'admin' | 'family';
   recipientId?: string;
+  /** Fingerprint of the secret the session was made with; changing that secret ends the session. */
+  ver: string;
   exp: number;
 }
 
@@ -22,30 +24,48 @@ declare module 'express-serve-static-core' {
 const COOKIE = 'gl_session';
 const SESSION_MS = 7 * 86400e3;
 
-function key(config: Config): Buffer {
-  // Changing ADMIN_SECRET signs everyone out.
-  return crypto.createHash('sha256').update(`guardline-session:${config.adminSecret}`).digest();
+// The signing key is random and kept in the database, never derived from ADMIN_SECRET, so a
+// family member holding their own cookie cannot use it to guess the admin password offline.
+const keys = new WeakMap<Database.Database, Buffer>();
+function sessionKey(db: Database.Database): Buffer {
+  let k = keys.get(db);
+  if (!k) {
+    k = Buffer.from(getOrCreateMeta(db, 'session_key', () => crypto.randomBytes(32).toString('base64')), 'base64');
+    keys.set(db, k);
+  }
+  return k;
 }
 
-function sign(payload: string, config: Config): string {
-  return crypto.createHmac('sha256', key(config)).update(payload).digest('base64url');
+function mac(db: Database.Database, data: string): string {
+  return crypto.createHmac('sha256', sessionKey(db)).update(data).digest('base64url');
 }
 
-export function makeSessionToken(s: Omit<Session, 'exp'>, config: Config, now = Date.now()): string {
-  const payload = Buffer.from(JSON.stringify({ ...s, exp: now + SESSION_MS })).toString('base64url');
-  return `${payload}.${sign(payload, config)}`;
+/** Admin sessions end when ADMIN_SECRET changes; family sessions end when their code is replaced or removed. */
+function currentVer(db: Database.Database, config: Config, role: Session['role'], recipientId?: string): string | null {
+  if (role === 'admin') return mac(db, `admin:${config.adminSecret}`).slice(0, 16);
+  const r = recipientId ? getRecipient(db, recipientId) : null;
+  if (!r?.family_code_hash) return null;
+  return mac(db, `family:${r.family_code_hash}`).slice(0, 16);
 }
 
-export function readSessionToken(token: string | undefined, config: Config, now = Date.now()): Session | null {
+export function makeSessionToken(s: Pick<Session, 'role' | 'recipientId'>, db: Database.Database, config: Config, now = Date.now()): string {
+  const ver = currentVer(db, config, s.role, s.recipientId) ?? '';
+  const payload = Buffer.from(JSON.stringify({ ...s, ver, exp: now + SESSION_MS })).toString('base64url');
+  return `${payload}.${mac(db, payload)}`;
+}
+
+export function readSessionToken(token: string | undefined, db: Database.Database, config: Config, now = Date.now()): Session | null {
   if (!token) return null;
-  const [payload, mac] = token.split('.');
-  if (!payload || !mac) return null;
-  const expected = sign(payload, config);
-  if (mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const expected = mac(db, payload);
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
     const s = JSON.parse(Buffer.from(payload, 'base64url').toString()) as Session;
     if (typeof s.exp !== 'number' || s.exp < now) return null;
     if (s.role !== 'admin' && s.role !== 'family') return null;
+    const ver = currentVer(db, config, s.role, s.recipientId);
+    if (!ver || s.ver !== ver) return null;
     return s;
   } catch {
     return null;
@@ -73,8 +93,40 @@ export function cookieHeader(token: string, config: Config, maxAgeMs = SESSION_M
   return `${COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure}`;
 }
 
+// ── Failed sign-ins ──────────────────────────────────────────────────────────
+// One budget per address for both the login form and Bearer headers: 10 wrong secrets in 15 minutes.
+// shortcut: in memory, per process (one machine).
+const FAIL_WINDOW_MS = 15 * 60_000;
+const FAIL_MAX = 10;
+const failures = new Map<string, { count: number; reset: number }>();
+
+function clientIp(req: Request): string {
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+/** For tests. */
+export function resetAuthFailures(): void {
+  failures.clear();
+}
+
+export function authBlocked(req: Request, now = Date.now()): boolean {
+  const f = failures.get(clientIp(req));
+  return !!f && f.reset > now && f.count >= FAIL_MAX;
+}
+
+export function noteAuthFailure(req: Request, now = Date.now()): void {
+  const ip = clientIp(req);
+  let f = failures.get(ip);
+  if (!f || f.reset <= now) {
+    f = { count: 0, reset: now + FAIL_WINDOW_MS };
+    failures.set(ip, f);
+    if (failures.size > 10_000) for (const [k, v] of failures) if (v.reset <= now) failures.delete(k);
+  }
+  f.count++;
+}
+
 /** Check a login secret: the admin password or a family code. */
-export function login(secret: unknown, db: Database.Database, config: Config): Omit<Session, 'exp'> | null {
+export function login(secret: unknown, db: Database.Database, config: Config): Pick<Session, 'role' | 'recipientId'> | null {
   if (typeof secret !== 'string' || !secret || secret.length > 200) return null;
   if (safeEqual(secret, config.adminSecret)) return { role: 'admin' };
   const r = getRecipientByFamilyCode(db, secret.trim());
@@ -82,13 +134,22 @@ export function login(secret: unknown, db: Database.Database, config: Config): O
   return null;
 }
 
-export function sessionMiddleware(config: Config) {
-  return (req: Request, _res: Response, next: NextFunction) => {
+export function sessionMiddleware(db: Database.Database, config: Config) {
+  return (req: Request, res: Response, next: NextFunction) => {
     const auth = req.headers.authorization;
-    if (auth?.startsWith('Bearer ') && safeEqual(auth.slice(7), config.adminSecret)) {
-      req.session = { role: 'admin', exp: Date.now() + 60_000 };
+    if (auth?.startsWith('Bearer ')) {
+      if (authBlocked(req)) {
+        res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
+        return;
+      }
+      if (!safeEqual(auth.slice(7), config.adminSecret)) {
+        noteAuthFailure(req);
+        res.status(401).json({ error: 'Please sign in.' });
+        return;
+      }
+      req.session = { role: 'admin', ver: '', exp: Date.now() + 60_000 };
     } else {
-      req.session = readSessionToken(readCookie(req, COOKIE), config) ?? undefined;
+      req.session = readSessionToken(readCookie(req, COOKIE), db, config) ?? undefined;
     }
     next();
   };

@@ -10,10 +10,10 @@ import type { CallRecord, RecipientRow } from './types.js';
 import {
   addContact, addSecurityFact, createRecipient, deleteRecipient, deleteRecipientData, getCallById, getCallHistory, getContacts,
   getRecipient, getSecurityContext, getSummary, hashCode, listRecipients, newId, removeContact, removeSecurityFact,
-  toPublicRecipient, updateRecipient, type RecipientUpdate,
+  toPublicRecipient, updateRecipient, queueRecordingDelete, type RecipientUpdate,
 } from './db.js';
 import { buildAlert, sendAlert } from './alerts.js';
-import { canAccess, cookieHeader, login, makeSessionToken, rateLimit, requireAdmin, requireSession } from './auth.js';
+import { authBlocked, canAccess, cookieHeader, login, makeSessionToken, noteAuthFailure, requireAdmin, requireSession } from './auth.js';
 import { normalizeNumber } from './phone.js';
 import { fallbackTwiml } from './twiml.js';
 import { FORWARDING_CODES } from './forwarding-codes.js';
@@ -75,13 +75,15 @@ export function publicCall(c: CallRecord) {
 export function createApiRouter(deps: ApiDeps): Router {
   const { db, config, control } = deps;
   const router = Router();
-  const loginLimit = rateLimit({ windowMs: 15 * 60_000, max: 10, message: 'Too many tries. Wait 15 minutes.' });
-
   // ── Sessions ──
-  router.post('/login', loginLimit, (req, res) => {
+  router.post('/login', (req, res) => {
+    if (authBlocked(req)) return bad(res, 429, 'Too many tries. Wait 15 minutes.');
     const s = login(req.body?.secret, db, config);
-    if (!s) return bad(res, 401, 'That password or family code is not right.');
-    res.setHeader('Set-Cookie', cookieHeader(makeSessionToken(s, config), config));
+    if (!s) {
+      noteAuthFailure(req);
+      return bad(res, 401, 'That password or family code is not right.');
+    }
+    res.setHeader('Set-Cookie', cookieHeader(makeSessionToken(s, db, config), config));
     res.json(s);
   });
   router.post('/logout', (_req, res) => {
@@ -152,7 +154,12 @@ export function createApiRouter(deps: ApiDeps): Router {
       }
       if (b.ntfy_token !== undefined) patch.ntfy_token = typeof b.ntfy_token === 'string' && b.ntfy_token.trim() ? b.ntfy_token.trim().slice(0, 200) : null;
     }
-    if (b.visibility !== undefined) patch.visibility = b.visibility === 'all' ? 'all' : 'concerns';
+    // Visibility is the parent's choice: a family session may narrow it, only the admin may widen it.
+    if (b.visibility !== undefined) {
+      const v = b.visibility === 'all' ? 'all' : 'concerns';
+      if (v === 'all' && !admin) return bad(res, 403, 'Only the admin can show every call. Ask the parent first.');
+      patch.visibility = v;
+    }
     // Resume after she said no (only once the family has talked with her; the dashboard says so).
     if (admin && b.declined_at === null) { patch.declined_at = null; }
     if (b.alert_forwarded !== undefined) patch.alert_forwarded = b.alert_forwarded ? 1 : 0;
@@ -169,24 +176,37 @@ export function createApiRouter(deps: ApiDeps): Router {
     }
   });
 
+  /** Delete voice messages in Twilio; any that fail are queued and retried by the hourly sweep. */
   const deleteRecordings = async (sids: string[]) => {
-    let n = 0;
+    let deleted = 0;
+    let queued = 0;
     for (const sid of sids) {
-      try { await control.deleteRecording(sid); n++; } catch (err) { console.error(`Could not delete recording ${sid}:`, err instanceof Error ? err.message : err); }
+      try { await control.deleteRecording(sid); deleted++; } catch (err) {
+        queueRecordingDelete(db, sid);
+        queued++;
+        console.error(`Could not delete recording ${sid} now; will retry:`, err instanceof Error ? err.message : err);
+      }
     }
-    return n;
+    return { deleted, queued };
   };
 
   router.delete('/recipients/:rid', requireAdmin, async (req, res) => {
-    const { recordingSids } = deleteRecipient(db, req.recipient!.id);
-    const recordings = await deleteRecordings(recordingSids);
-    res.json({ ok: true, recordings });
+    const r = req.recipient!;
+    const { recordingSids } = deleteRecipient(db, r.id);
+    const { deleted, queued } = await deleteRecordings(recordingSids);
+    let fallback_removed = false;
+    if (r.fallback_flow_sid) {
+      try { await control.deleteFallback(r.fallback_flow_sid); fallback_removed = true; } catch (err) {
+        console.error('Could not delete the fallback flow:', err instanceof Error ? err.message : err);
+      }
+    }
+    res.json({ ok: true, recordings: deleted, recordings_pending: queued, fallback_removed });
   });
 
   router.post('/recipients/:rid/delete-data', async (req, res) => {
     const { calls, contacts, facts, recordingSids } = deleteRecipientData(db, req.recipient!.id);
-    const recordings = await deleteRecordings(recordingSids);
-    res.json({ deleted: { calls, contacts, facts, recordings } });
+    const { deleted, queued } = await deleteRecordings(recordingSids);
+    res.json({ deleted: { calls, contacts, facts, recordings: deleted }, recordings_pending: queued });
   });
 
   router.post('/recipients/:rid/family-code', requireAdmin, (req, res) => {
@@ -233,7 +253,7 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   router.post('/recipients/:rid/calls/:id/trust', (req, res) => {
     const c = getCallById(db, req.recipient!.id, String(req.params.id));
-    if (!c) return bad(res, 404, 'Call not found.');
+    if (!c || !visibleTo(req.recipient!, c)) return bad(res, 404, 'Call not found.');
     const n = normalizeNumber(c.caller_number);
     if (!n) return bad(res, 400, 'This caller has no usable number to save.');
     const contact = { id: newId(), phone_number: n, name: str(req.body?.name, 60) ?? c.caller_name?.slice(0, 60) ?? 'Saved from a call', relationship: null, kind: 'trusted' as const };
@@ -332,7 +352,11 @@ export function createApiRouter(deps: ApiDeps): Router {
     try {
       const n = await control.findNumber(r.guardline_number);
       if (!n) return bad(res, 400, `That number is not in this server's Twilio account.`);
-      await control.createFallback(n.sid, r.real_number, r.label);
+      if (r.fallback_flow_sid) {
+        try { await control.deleteFallback(r.fallback_flow_sid); } catch { /* an old flow that is already gone */ }
+      }
+      const { flowSid } = await control.createFallback(n.sid, r.real_number, r.label);
+      updateRecipient(db, r.id, { fallback_flow_sid: flowSid });
     } catch (err) {
       console.error('auto-fallback failed:', err instanceof Error ? err.message : err);
       return bad(res, 502, 'Twilio did not accept the automatic setup. Please use the manual steps below.');

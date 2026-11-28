@@ -42,7 +42,8 @@ export function fakeControl(): CallControl & { [K in keyof CallControl]: ReturnT
     accountType: vi.fn(async () => 'full' as const),
     findNumber: vi.fn(async () => ({ sid: 'PN1', voiceUrl: null, voiceFallbackUrl: null })),
     setVoiceUrl: vi.fn(async () => {}),
-    createFallback: vi.fn(async () => 'https://webhooks.twilio.com/v1/Accounts/ACtest/Flows/FW1'),
+    createFallback: vi.fn(async () => ({ url: 'https://webhooks.twilio.com/v1/Accounts/ACtest/Flows/FW1', flowSid: 'FW1' })),
+    deleteFallback: vi.fn(async () => {}),
   } as any;
 }
 
