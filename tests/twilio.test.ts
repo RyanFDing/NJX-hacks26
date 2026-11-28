@@ -121,7 +121,7 @@ describe('Twilio webhooks', () => {
   it('after-dial notes when her phone could not be reached (m4)', async () => {
     logCall(deps.db, { id: 'CAn', recipient_id: rid, caller_number: '+15559990000', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: 0.9, risk_reasoning: 'Pharmacy.', outcome: 'forwarded', transcript: null, created_at: new Date().toISOString() });
     await post(app, `/voice/after-dial?rid=${rid}`, { CallSid: 'CAn', DialCallStatus: 'failed' });
-    expect(getCallById(deps.db, rid, 'CAn')!.risk_reasoning).toBe('Pharmacy. Her phone could not be reached.');
+    expect(getCallById(deps.db, rid, 'CAn')!.risk_reasoning).toBe('Pharmacy. The call did not connect to her phone.');
   });
 
   it('the server-down fallback rings her from the GuardLine number and ends a call handed back (B1)', async () => {

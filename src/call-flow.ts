@@ -131,7 +131,7 @@ export class CallFlow {
       const timedOut = /time/i.test(msg) || err instanceof TimeoutError;
       console.error(`[${this.callSid}] screener failed (${msg}); failing open`);
       gated = failOpen(timedOut ? 'timeout' : 'error', unheard
-        ? 'GuardLine could not hear what the caller said, so the call was put through with a caution.'
+        ? 'GuardLine could not hear the caller, so the call was put through with a caution.'
         : 'The screening model did not answer in time, so the call was put through with a caution.', round);
     }
     this.clearStillChecking();
@@ -170,7 +170,7 @@ export class CallFlow {
    */
   async failOpenForShutdown(): Promise<void> {
     if (this.finished) return;
-    await this.finish(failOpen('error', 'GuardLine restarted during the call, so the call was put through to her directly.', this.round), { bare: true });
+    await this.finish(failOpen('error', 'GuardLine was restarting, so this call was put through to her without a check.', this.round), { bare: true });
   }
 
   /** The voice assistant failed. Put the call through with a caution. */
@@ -218,7 +218,7 @@ export class CallFlow {
       // was putting it through. Say that, not that it rang her (FAIL-OPEN-REVIEW M1).
       if (this.streamEnded || (err as { code?: number })?.code === 21220) {
         this.deps.dropStream();
-        this.saveHungUp('The caller hung up while GuardLine was putting the call through.');
+        this.saveHungUp('The caller hung up while the call was being put through.');
         this.state = 'done';
         return;
       }

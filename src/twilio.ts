@@ -101,7 +101,7 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   // An emergency number whose caller ID failed verification is still never screened: it rings
   // through with a caution instead (FAIL-OPEN-REVIEW m2, rule 9).
   if (saved && stirFailed && saved.kind === 'emergency') {
-    log('held', 'emergency', 'A saved hospital or emergency number, but the caller ID could not be verified, so it was put through with a caution.');
+    log('held', 'emergency', 'This is a saved hospital or emergency number. The phone network could not confirm the number was real, so GuardLine put it through with a warning to her.');
     deps.alert('held', r);
     xml(res, forwardCall({
       to: r.real_number, callerId: r.guardline_number, timeoutSeconds: 18,
@@ -116,7 +116,7 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
     let again = false;
     try { again = countCallsFrom(db, r.id, from, { outcome: 'whitelisted' }, 90_000) > 0; } catch { /* ring her */ }
     if (again) {
-      log('missed', contact.kind === 'emergency' ? 'emergency' : 'trusted', 'A saved number she did not answer; the caller was offered a voice message.');
+      log('missed', contact.kind === 'emergency' ? 'emergency' : 'trusted', 'A saved number called again just after a ring to her phone, so the caller was offered a voice message instead of ringing her again.');
       xml(res, blockWithVoicemail({ line: LINES.notAvailable, actionUrl: `${base}/voice/voicemail?rid=${rid}`, recordingCallbackUrl: `${base}/voice/recording?rid=${rid}` }));
       return;
     }
@@ -234,7 +234,7 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
     if (status === 'completed' || status === 'answered') return xml(res, hangup());
     // The record should not say more than happened: note that the ring did not reach her
     // (FAIL-OPEN-REVIEW m4).
-    const note = status === 'failed' ? 'Her phone could not be reached.' : status === 'canceled' ? 'The caller hung up before she answered.' : status === 'busy' ? 'Her line was busy.' : status === 'no-answer' ? 'She did not answer.' : '';
+    const note = status === 'failed' ? 'The call did not connect to her phone.' : status === 'canceled' ? 'The caller hung up before her phone was answered.' : status === 'busy' ? 'Her phone was busy.' : status === 'no-answer' ? 'Her phone rang and was not picked up.' : '';
     if (note) { try { appendCallNote(db, String(req.body.CallSid || ''), r.id, note); } catch { /* the call matters more */ } }
     if (status === 'canceled') return xml(res, hangup());
     const rid = encodeURIComponent(r.id);
