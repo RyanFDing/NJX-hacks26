@@ -18,7 +18,7 @@ GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). Thi
 ## What it does
 
 - **Works without an app.** Her carrier forwards calls she doesn't answer to the GuardLine number, and her smartphone silences numbers she hasn't saved, so strangers reach GuardLine first. Flip phones and landlines usually cannot silence unsaved numbers, so there GuardLine only gets the calls she lets ring out; for full coverage give her a new number that only GuardLine answers.
-- **Three polite questions.** "Who are you calling for?", "And what is your name?", "What is it about, in a few words?" At most three follow-ups. In scripted tests a real caller is put through in about 40 seconds (an estimate; not yet timed on a real call).
+- **Three polite questions.** "Who are you calling for?", "And what is your name?", "What is it about, in a few words?" At most three follow-ups. In scripted tests a real caller is put through in about 40 seconds, or about 55 when it asks a follow-up (an estimate; not yet timed on a real call).
 - **The model proposes, code decides.** A screening model reads the conversation. Deterministic rules decide: a call is only stopped when the model is near-certain *and* names a reason. A caller who says it's an emergency is always put through, with a warning to her.
 - **She gets the warning.** When GuardLine isn't sure, she hears before the call connects: "Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call {your name}."
 - **You see what was stopped.** A web dashboard shows stopped and cautioned calls with what was said and why, voice messages from stopped callers, and one tap to always let a number through. Push alerts (via the free ntfy app) never contain the caller's name or number, or what was said.
@@ -35,6 +35,8 @@ You need:
 2. An **OpenAI** API key (platform.openai.com → API keys) with a little credit.
 3. A **Fly.io** account (needs a card) to run the server. Install `flyctl` and sign in once with `fly auth login`.
 4. On your computer: git and Node 22 or newer (nodejs.org). macOS or Linux; on Windows use WSL.
+
+Not yet run end to end: the deploy script and Docker image have not been tested against a real Fly.io account, so expect to fix a flag or two (see `docs/DEPLOY.md`).
 
 Deploy with one command (it asks for the Twilio and OpenAI keys, creates everything on Fly.io, and prints the admin password; run it again later to update):
 

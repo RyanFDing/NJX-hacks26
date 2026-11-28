@@ -34,7 +34,7 @@ What families can pay today for something nearby (search summaries, unverified, 
 | Protect & Assist | $19.99 first month, then $49.99 a month |
 | Carefull / EverSafe (money monitoring, not calls) | about $13 to $17 a month |
 
-So the cost alone is three to five times the paid carrier tiers, before support, payment fees or margin. A hosted GuardLine could only work at a price near Protect & Assist's. The reason to pay would have to be "she has a flip phone or landline and you can see what happened", not "it blocks spam". Cost also rises with every call put through, so the heaviest-targeted people are the most expensive to serve.
+So the cost alone is roughly four to seven times the $3 to $4 carrier tiers, before support, payment fees or margin. A hosted GuardLine could only work at a price near Protect & Assist's. The reason to pay would have to be "she has a flip phone or landline and you can see what happened", not "it blocks spam". Cost also rises with every call put through, so the heaviest-targeted people are the most expensive to serve.
 
 **Support load.** Setup is "about an hour the first time" (`docs/SPEC.md`): three accounts (Twilio, OpenAI, Fly.io), a Twilio trial upgrade, a deploy, carrier forwarding codes and a test call with her. The carrier codes were never checked against the carriers' pages. One third-party analysis says T-Mobile's conditional forwarding can look set but not work. The spec's own first open question is still unanswered: does a silenced iPhone call, or a rejected Android call, trigger the carrier's forwarding at all? Every one of these failures turns into a support ticket. Worse, the family may not notice until a call goes missing.
 

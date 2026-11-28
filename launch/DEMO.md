@@ -9,7 +9,7 @@ Record on a phone-sized browser (390 × 844). Turn on "Read it aloud" in the cal
 | # | Spoken line | On screen |
 |---|---|---|
 | 1 | "Meet Margaret, seventy-eight. She's fictional. She answers every call, because it might be the pharmacy." | Demo home page. Banner: "Demo with sample data." |
-| 2 | "When a scam starts with a phone call, people over sixty lose a median of three thousand dollars, as the FTC reported it." | Deck slide 2, the $3,000 card with its source caption. |
+| 2 | "When a scam starts with a phone call, people over sixty lose a median of three thousand dollars, by press accounts of the FTC's latest figures." | Deck slide 2, the $3,000 card with its source caption. |
 | 3 | "GuardLine answers calls from numbers she hasn't saved. Here's the grandson-in-jail scam." | Tap "Hear a scam call get stopped". |
 | 4 | "It says it's an automated assistant, and asks three questions: who are you calling for, your name, what's it about." | The bubbles appear and are read aloud: disclosure, the three questions, the caller's answers. |
 | 5 | "In this sample the model's answer is pre-written, but the rules that turn it into a decision are the real ones: stopping a call needs a near-certain score and a named reason." | The decision card ("GuardLine decided: Stop · sure"), then the red "Stopped" result with its warning signs. |
