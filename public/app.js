@@ -511,7 +511,7 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
     if (c.outcome === 'missed') t2.push(h('span', {}, `GuardLine had already put this call through. ${L} did not pick up, so the caller was offered a voice message.`));
   }
   const inner = [outcomeIcon(c.outcome), h('div', { class: 't1' }, t1, st && h('span', { class: 'sure' }, st)), h('time', { datetime: c.created_at }, shortTime(c.created_at)), h('div', { class: 't2' }, ...t2)];
-  const acts = [withPlayer && c.has_voicemail && voicemailPlayer(rid, c), withTrust && kept && c.outcome !== 'missed' && trustButton(rid, c, undefined, withPlayer)].filter((x) => x);
+  const acts = [withPlayer && c.has_voicemail && voicemailPlayer(rid, c), withTrust && kept && c.outcome !== 'missed' && trustButton(rid, c, undefined, false)].filter((x) => x);
   if (!kept) return h('li', { class: 'logrow plain' }, h('div', { class: 'logmain' }, ...inner));
   return h('li', { class: 'logrow' }, h('a', { class: 'logmain', href }, ...inner), acts.length > 0 && h('div', { class: 'logactions' }, ...acts));
 }
@@ -554,7 +554,7 @@ async function viewHome(rid) {
           h('p', { class: 'small' }, `If you call, ask how ${L} is first.`),
           h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`)),
           h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said')),
-          trustButton(rid, c)))),
+          trustButton(rid, c, undefined, false)))),
       !rec.declined_at && h('h2', {}, 'Voice messages from callers GuardLine stopped'),
       !rec.declined_at && (vms.length ? callList(rid, vms, { withTrust: true, withPlayer: true }) : h('p', { class: 'muted' }, 'No voice messages.')),
       !rec.declined_at && h('h2', {}, 'Callers who hung up'),
@@ -635,7 +635,9 @@ async function viewCall(rid, id) {
       return h('div', { role: 'listitem', class: `bubble ${m.role === 'caller' ? 'caller' : 'receptionist'}${hit.length ? ' flagged' : ''}` },
         h('span', { class: 'speaker' }, m.role === 'caller' ? 'Caller' : 'GuardLine'), m.text, hit.length > 0 && h('span', { class: 'match' }, `Warning sign: ${hit.join(', ')}`));
     }))
-      : h('p', { class: 'muted' }, 'No transcript was kept for this call. Calls from saved numbers are never transcribed, and calls put through cleanly are not kept when ' + L + ' chose to share only stopped and cautioned calls.')));
+      : h('p', { class: 'muted' }, (c.outcome === 'held' || c.outcome === 'blocked' || c.outcome === 'hung_up')
+        ? 'The caller said nothing GuardLine could write down before the call ended or was put through.'
+        : 'No transcript was kept for this call. Calls from saved numbers are never transcribed, and calls put through cleanly are not kept when ' + L + ' chose to share only stopped and cautioned calls.')));
 }
 
 // ---------- saved numbers ----------
@@ -1021,7 +1023,7 @@ function step1() {
   wizFrame(1, h('div', {},
     h('p', { class: 'lead' }, 'GuardLine answers calls from numbers your parent has not saved and asks who is calling and why.'),
     h('p', {}, 'It runs on your own accounts, so you pay the providers directly. There is no GuardLine fee.'),
-    h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, 'About $19 a month for 5 unknown calls a day'), '. This is an estimate. The prices have not yet been checked against the providers\' pages.')),
+    h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, 'About $15 to $21 a month for 5 unknown calls a day'), '. This is an estimate. The prices have not yet been checked against the providers\' pages.')),
     h('p', {}, 'Check the real prices before you start: ', link('https://www.twilio.com/en-us/voice/pricing/us', 'Twilio call prices'), ', ', link('https://openai.com/api/pricing/', 'OpenAI prices'), ' and ', link('https://fly.io/docs/about/pricing/', 'Fly.io hosting prices'), '.'),
     h('p', {}, 'Twilio is the company that gives GuardLine a phone number and answers the calls. OpenAI provides the voice assistant that asks the questions. Fly.io is where GuardLine runs.'),
     h('p', {}, 'Plan about an hour the first time. Have your parent with you for the conversation, the phone settings and the test call.')),

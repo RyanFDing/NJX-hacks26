@@ -289,8 +289,9 @@ function showResult(final, { questions, seconds, offline = false } = {}) {
   const whisper = outcome === 'held' ? (final.source === 'emergency_claim' ? WHISPER.emergency(FAMILY) : WHISPER.held(FAMILY)) : '';
   $('#player-result').innerHTML = `<div class="verdict result o-${outcome}">
     <div class="verdict-head">${oIcon(outcome, 26)}<div><p class="verdict-title">${O.verdict}</p><p class="caption">${questions} questions${seconds ? ` · about ${seconds} s (estimate)` : ''}${offline ? ` (at most ${3 + MAX_FOLLOWUPS})` : ''}</p></div></div>
-    <p class="verdict-why"><strong>${esc(O.say)}</strong> ${esc(firstSentence(final.decision.reasoning))}</p>
+    <p class="verdict-why"><strong>${esc(O.say)}</strong> ${esc(offline ? final.decision.reasoning : firstSentence(final.decision.reasoning))}</p>
     ${chipsHtml(final.decision.red_flags)}
+    ${offline && outcome === 'held' && final.decision.red_flags.length ? `<p class="caption">In the real product a model judges this call, and a call like this is usually stopped: <a href="#play/grandchild-bail">see the grandson call</a>.</p>` : ''}
     ${whisper ? `<p class="whisper-note"><strong>Margaret heard first:</strong> “${esc(whisper)}”</p>` : ''}
     <div class="actions" style="margin-top:16px"><a class="btn small" href="#try">Try another call</a></div>
   </div>`;

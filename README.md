@@ -27,7 +27,7 @@ GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). Thi
 
 ## Protect someone
 
-**Time:** about an hour the first time: 30 to 45 minutes to make three accounts and deploy, then 15 minutes of setup screens with her beside you. **Cost:** about $19 to $21 a month for 5 unknown calls a day (estimate; see [Costs](#costs)).
+**Time:** about an hour the first time: 30 to 45 minutes to make three accounts and deploy, then 15 minutes of setup screens with her beside you. **Cost:** about $15 to $21 a month for 5 unknown calls a day (estimate; see [Costs](#costs)).
 
 You need:
 

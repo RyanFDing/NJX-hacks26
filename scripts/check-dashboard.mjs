@@ -176,7 +176,7 @@ ok(/Walter/.test(t) && /Mom said yes on the phone on/.test(t) && /Dad said yes o
 await page.click('a:has-text("See calls") >> nth=0');
 await page.waitForSelector('text=This week: 8 checked, 2 stopped, 2 put through with a caution, 2 put through, 1 hung up.');
 t = await look('home', { shot: true });
-for (const s of ['Stopped', 'Put through with a caution', 'Hung up before a decision', 'GuardLine was sure', 'GuardLine was not sure', '1 setup step is not finished', 'Callers who hung up', 'Voice messages from callers GuardLine stopped', 'Always let this number through', 'A call came through with a caution', 'Mom heard a warning on the call.', 'If you call, ask how Mom is first.', 'Callers can fake a number, so use this only for someone you know.', 'Other calls are listed without details.'])
+for (const s of ['Stopped', 'Put through with a caution', 'Hung up before a decision', 'GuardLine was sure', 'GuardLine was not sure', '1 setup step is not finished', 'Callers who hung up', 'Voice messages from callers GuardLine stopped', 'Always let this number through', 'A call came through with a caution', 'Mom heard a warning on the call.', 'If you call, ask how Mom is first.', 'Other calls are listed without details.'])
   ok(t.includes(s), `home shows "${s}"`);
 if (process.env.DBG) console.log('HOME', t.slice(t.indexOf('All calls')));
 ok(t.includes("No details kept (Mom's choice).") && t.includes('Rang straight through. Not screened.') && !t.includes('Pat from the clinic') && !t.includes('No warning signs found'), 'clean calls are listed without details under "concerns"');
@@ -332,7 +332,7 @@ await page.waitForSelector('text=Harold was removed. 2 voice messages could not 
 // 7 setup wizard
 await go('#/people'); await page.click('a:has-text("Add another person")'); await page.waitForSelector('text=Step 1 of 9');
 t = await look('step1', { shot: true });
-for (const s of ['$19 a month', 'estimate', 'prices have not yet been checked', 'What it costs', 'answers calls from numbers your parent has not saved']) ok(t.toLowerCase().includes(s.toLowerCase()), `step1 has ${s}`);
+for (const s of ['$15 to $21 a month', 'estimate', 'prices have not yet been checked', 'What it costs', 'answers calls from numbers your parent has not saved']) ok(t.toLowerCase().includes(s.toLowerCase()), `step1 has ${s}`);
 for (const u of ['https://www.twilio.com/en-us/voice/pricing/us', 'https://openai.com/api/pricing/', 'https://fly.io/docs/about/pricing/']) ok((await page.locator(`a[href="${u}"]`).count()) === 1, `step1 link ${u}`);
 await page.click('button:has-text("Next")'); await page.waitForSelector('text=Step 2 of 9'); await look('step2');
 t = await page.innerText('body'); for (const s of ['What they say is written down'.toLowerCase(), 'it will not catch every scam', 'if they say no, stop here', 'press 2 for no', 'only your parent can let you see every call']) ok(t.toLowerCase().includes(s), `step2 says ${s}`);
