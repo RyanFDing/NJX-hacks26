@@ -51,7 +51,7 @@ Then open `https://<your-app>.fly.dev`, sign in with your `ADMIN_SECRET`, and fo
 1. What it costs.
 2. Talk to her first (three sentences to say, and her choice of what you see).
 3. Who you are protecting: her first name, a word for alerts like "Mom", her real number, your first name.
-4. Her GuardLine number: one click points it at your server; then paste the shown fallback into a Twilio TwiML Bin and set it as the number's "Primary handler fails" so calls ring her if the server is down. The dashboard warns until this is done.
+4. Her GuardLine number: one click points it at your server, and a second click sets up a Twilio-hosted backup that rings her if your server is ever down (or follow the shown manual steps). The dashboard warns until the backup is set.
 5. How calls reach GuardLine: carrier forwarding code for her carrier, the phone setting that silences unsaved numbers, and saving the GuardLine number in her contacts as "GuardLine call".
 6. Numbers that always ring through: the pharmacy, the doctor's office, her closest people, and hospital/emergency numbers.
 7. Alerts: install ntfy and subscribe to her (random) topic; send a test.

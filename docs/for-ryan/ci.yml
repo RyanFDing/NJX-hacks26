@@ -1,0 +1,48 @@
+# Proposed .github/workflows/ci.yml (HANDOFF rule 6: the build session may not edit workflows).
+# Copy this file to .github/workflows/ci.yml to run the checks on every push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [main, finish, claude/finish]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run build:site
+      # Headless checks of the demo site and the dashboard. The scripts load Playwright with
+      # require('playwright'), so install it for this job only (not a project dependency).
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: node scripts/check-site.mjs
+      - run: node scripts/check-dashboard.mjs
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t guardline .
+      # Start it the way Fly does: a root-owned volume on /data. Proves the entrypoint makes it
+      # writable and the server answers /health (fake keys; no calls are made).
+      - run: |
+          mkdir -p /tmp/data && sudo chown root:root /tmp/data
+          docker run -d --name gl -p 8080:8080 -v /tmp/data:/data \
+            -e ADMIN_SECRET=ci-secret-123456 -e PUBLIC_BASE_URL=https://ci.example \
+            -e TWILIO_ACCOUNT_SID=ACci -e TWILIO_AUTH_TOKEN=ci -e OPENAI_API_KEY=sk-ci guardline
+          for i in $(seq 1 20); do curl -fsS http://localhost:8080/health && exit 0; sleep 2; done
+          docker logs gl; exit 1

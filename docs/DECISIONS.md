@@ -14,6 +14,10 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 
 - **Security review (step 12) follow-ups not built:** L4 (a per-person limit on simultaneous screenings, to stop a robocall flood running up the bill) was left out because any limit must fail open, so a flood would ring her instead; revisit with real call volumes. L5 (fixed alert labels): the label is free text; the setup screen asks for a word like Mom. Twilio WebSocket signature checking on the stream upgrade (part of L3) is not added because Twilio's signing of that request is unverified; the one-time token covers it.
 
+- **License: MIT**, copyright "the GuardLine authors". Change the holder or the license in `LICENSE` and `package.json` if you prefer.
+- **CI workflow** is written but not installed (rule 6): `docs/for-ryan/ci.yml` runs typecheck, tests, builds, the headless checks and a Docker build that proves the volume-permission fix. Copy it to `.github/workflows/ci.yml`.
+- **GitHub front page.** `main` still shows the hackathon README. When you are happy with `finish`, open a pull request from `finish` to `main` (not done here: the session must not open pull requests unasked).
+
 ## Could not be done as worded
 
 - **Rule 8 / step 9 / rule 14: current pricing and API pages could not be opened.** This cloud session's network allows only the npm registry and GitHub; openai.com, platform.openai.com, developers.openai.com, twilio.com, fly.io, render.com, ftc.gov and the carrier sites all fail DNS. All prices, API shapes and carrier codes came from web-search summaries that cite those pages. Every such figure is marked "from search summary, unverified" with the pricing-page link. Ryan should open the links and confirm before any number goes in front of a judge.
@@ -26,6 +30,8 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - A Twilio account, a number and an OpenAI key for a real test call.
 - Creating the Fly.io account (needs a card) and running `fly launch` / `fly deploy`.
 - A real phone test with a real person, step by step in `docs/REAL-CALL-TEST.md`, including: (1) does Twilio run the `<Dial>` after `<Connect>` when the server drops the stream (kill the server mid-call); (2) do the GA Realtime event names match; (3) does the fallback URL fire when the server is stopped.
+- Building the Docker image once (`docker build .`) and starting it on a fresh Fly volume: `docker-entrypoint.sh` uses `setpriv` (in Debian's util-linux) to drop from root to `node`; no Docker daemon was available here.
+- Running `npm run deploy:fly` once; flyctl flags marked `# check:` in `scripts/deploy-fly.sh` are from memory.
 - Testing `setup/auto-fallback` on a real Twilio account (does Twilio accept the Studio flow definition; does the flow ring her when the server is stopped).
 - Team names for deck slide 1 (marked `[team names]`), and whether the April build took a real call on stage (the deck no longer claims it).
 - Confirming the unverified prices in `docs/COSTS.md` and carrier codes in the setup guide against the linked pages.
