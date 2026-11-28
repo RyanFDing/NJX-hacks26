@@ -24,6 +24,8 @@ describe('alert texts', () => {
       expect(text).not.toMatch(/\+?\d{7,}/);
       expect(text).not.toMatch(/SCAM|URGENT|!/);
       expect(m.tags).not.toContain('rotating_light');
+      // Titles go in an HTTP header: no label (a non-Latin label would make the push fail).
+      expect(m.title).not.toContain('Mom');
     }
     expect(buildAlert('held', r)!.body).toContain('Mom took a call GuardLine wasn\'t sure about, and heard a spoken caution first');
   });
