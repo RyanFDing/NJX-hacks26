@@ -1,0 +1,25 @@
+# Decisions
+
+## For Ryan to review
+
+Defaults taken while Ryan was away. Each is built to be easy to reverse.
+
+- **Psychologist agent model.** `.claude/agents/psychologist.md` says `model: fable`, which HANDOFF rule 11 forbids, and the agent type is not loaded in cloud sessions. Every psychologist run uses a general-purpose subagent told to read and follow that file, on `sonnet` (research, reviews) or `opus` (audits of the spec and launch kit).
+- **Spec defaults** (all in `docs/SPEC.md` decision log): blocking needs reject + score ≤ 0.15 + a named red flag; follow-ups capped at 3; 75 s whole-call deadline; disclosure via Twilio `<Say>`; generic rejection line; no hang-up when the caller does not know the name; voice message for blocked callers; pushes only for stopped, warned and hung-up calls.
+- **Auth v1:** one `ADMIN_SECRET` for the whole install plus an optional per-person family code that only sees that person. Reverse by not issuing family codes.
+- **Host:** Fly.io, one always-on machine with a 1 GB volume. `fly.toml` is from search summaries of Fly's docs; run `fly launch --no-deploy` to validate it.
+- **Model defaults:** voice `gpt-realtime-2.1-mini`, voice name `marin`, transcription `gpt-4o-mini-transcribe`, screener `gpt-4o-mini` (deprecated, shutdown reported 2027-01-14). All set from the environment (`REALTIME_MODEL`, `REALTIME_VOICE`, `TRANSCRIBE_MODEL`, `SCREENER_MODEL`, `OPENAI_BASE_URL`, `OPENAI_REALTIME_URL`), so changing them is an env edit.
+
+## Could not be done as worded
+
+- **Rule 8 / step 9 / rule 14: current pricing and API pages could not be opened.** This cloud session's network allows only the npm registry and GitHub; openai.com, platform.openai.com, developers.openai.com, twilio.com, fly.io, render.com, ftc.gov and the carrier sites all fail DNS. All prices, API shapes and carrier codes came from web-search summaries that cite those pages. Every such figure is marked "from search summary, unverified" with the pricing-page link. Ryan should open the links and confirm before any number goes in front of a judge.
+- **Realtime API migration (rule 14).** Done from search summaries of OpenAI's GA migration notes, not from the docs themselves. The bridge accepts both the beta and GA event names and logs unknown events, so it works whichever is right; needs one real call to confirm.
+- **Psychologist research** has no verbatim Reddit or forum quotes; reddit.com was unreachable. Evidence is second-hand and labelled `reported`.
+
+## Needs Ryan
+
+- A Twilio account, a number and an OpenAI key for a real test call.
+- Creating the Fly.io account (needs a card) and running `fly launch` / `fly deploy`.
+- A real phone test with a real person, including: (1) does Twilio run the `<Dial>` after `<Connect>` when the server drops the stream (kill the server mid-call); (2) do the GA Realtime event names match; (3) does the fallback URL fire when the server is stopped.
+- Confirming the unverified prices in `docs/COSTS.md` and carrier codes in the setup guide against the linked pages.
+- GitHub Pages must be enabled for the repo with source "GitHub Actions" (Settings → Pages) for `site.yml` to publish, and the custom domain `www.rding.dev` must already serve this repo's Pages.
