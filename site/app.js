@@ -107,6 +107,23 @@ let playToken = 0;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+/* ── Optional read-aloud with the browser's own voices ── */
+const synth = window.speechSynthesis;
+function speakOn() { return !!synth && $('#speak')?.checked; }
+function speak(role, text) {
+  if (!speakOn() || role === 'note') return Promise.resolve();
+  return new Promise((resolve) => {
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = synth.getVoices().filter(v => /^en/i.test(v.lang));
+    if (voices.length > 1) u.voice = role === 'caller' ? voices[1] : voices[0];
+    u.pitch = role === 'caller' ? 0.8 : 1.05;
+    u.rate = 0.95;
+    u.onend = u.onerror = () => resolve();
+    synth.speak(u);
+    setTimeout(resolve, 15000);
+  });
+}
+
 function addBubble(role, text) {
   const log = $('#player-log');
   log.insertAdjacentHTML('beforeend', `<div class="bubble ${role}"><span class="speaker">${role === 'caller' ? 'You (caller)' : role === 'note' ? 'Behind the scenes' : 'GuardLine'}</span>${esc(text)}</div>`);
@@ -118,7 +135,7 @@ function showResult(final, extra = '') {
   $('#player-result').innerHTML = `<div class="card result">
     <p><span class="badge ${o.cls}">${o.label}</span></p>
     <p><strong>${esc(o.say)}</strong></p>
-    ${final.outcome === 'held' ? `<p class="small">Margaret heard first: “${esc(WHISPER.held('Dana'))}”</p>` : ''}
+    ${final.outcome === 'held' ? `<p class="small">Margaret heard first: “${esc(final.source === 'emergency_claim' ? WHISPER.emergency('Dana') : WHISPER.held('Dana'))}”</p>` : ''}
     ${final.outcome === 'blocked' ? `<p class="small">The caller was asked to leave a message, which goes to her family.</p>` : ''}
     <p>${esc(final.decision.reasoning)}</p>
     ${final.decision.red_flags.length ? `<p><strong>Warning signs:</strong> ${final.decision.red_flags.map(esc).join(', ')}</p>` : ''}
@@ -139,11 +156,14 @@ async function playScenario(id) {
   $('#reply-form').hidden = true;
   const r = await simulateCall(s, scriptedJudge(s));
   addBubble('receptionist', LINES.disclosure);
+  await speak('receptionist', LINES.disclosure);
   let roundIdx = 0;
   for (const e of r.transcript) {
     await sleep(reduceMotion ? 0 : (e.role === 'caller' ? 900 : 700));
     if (token !== playToken) return;
     addBubble(e.role, e.text);
+    await speak(e.role, e.text);
+    if (token !== playToken) return;
     if (e.role === 'receptionist' && e.text === LINES.waiting || (e.role === 'caller' && roundIdx > 0 && roundIdx < r.rounds.length && isAfterFollowup(r, e))) {
       const round = r.rounds[roundIdx++];
       if (round) addBubble('note', noteFor(round));
@@ -230,6 +250,7 @@ function renderOwnStart() {
 function say(text) {
   own.transcript.push({ role: 'receptionist', text, timestamp: new Date().toISOString() });
   addBubble('receptionist', text);
+  void speak('receptionist', text);
 }
 
 async function onReply(ev) {
@@ -294,7 +315,14 @@ function route() {
   const [view, arg] = h.split('/');
   if (view === 'calls') { show('calls'); renderCalls(); }
   else if (view === 'call') { show('call'); renderCallDetail(arg); }
-  else if (view === 'try') { ++playToken; show('try'); }
+  else if (view === 'try') { ++playToken; synth?.cancel(); show('try'); }
+  else if (view === 'own-title') {
+    show('try');
+    const t = document.getElementById('own-title');
+    t.setAttribute('tabindex', '-1');
+    t.focus();
+    return;
+  }
   else if (view === 'play') { show('player'); playScenario(arg); }
   else if (view === 'own') { show('player'); renderOwnStart(); }
   else if (view === 'how') { show('how'); }

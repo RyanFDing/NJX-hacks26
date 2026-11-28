@@ -119,7 +119,7 @@ The parent chooses, and the dashboard shows the choice: "Only calls that were st
 
 ### The demo visitor (phone, from a group chat link) (m8)
 
-1. Opens `https://www.rding.dev/NJX-hacks26/`. Sees one sentence of what it is, a "Demo with sample data" banner, and the first button "Hear a scam call get stopped" which plays the grandchild-in-jail call in one tap; the decision shows within 20 seconds.
+1. Opens `https://www.rding.dev/NJX-hacks26/`. Sees one sentence of what it is, a "Demo with sample data" banner, and the first button "Watch a scam call get stopped" which plays the grandchild-in-jail call in one tap; the decision shows within 20 seconds.
 2. "See a protected phone's calls": the dashboard on fictional calls, each badged "Sample".
 3. "Be the caller": scripted scenarios, labelled "Scripted sample run: caller lines and model answers are pre-written; the decision rules are the real ones."
 4. "Type your own": without a key, the real decision code runs with no model, so the result is only "Put through" or "Put through with a caution", with the warning words found listed and a note that a model decides in the real product. An "Advanced: use your own OpenAI key" section runs the real screener prompt; the key stays in the tab's memory and goes only to the model provider (M7).

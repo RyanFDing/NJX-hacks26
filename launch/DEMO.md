@@ -1,47 +1,47 @@
 # GuardLine demo scripts
 
-Every line below describes something the product does today. Everything shown on screen is the public demo (`https://www.rding.dev/NJX-hacks26/`) with fictional sample data, or the dashboard running on the seeded sample database (`npm run seed:demo`). Nothing here claims a real call was screened. If a real Twilio number is set up before the demo, the optional live-call beat in the stage script can replace the sample run; otherwise skip it.
+Every line below describes something the product does today. What is on screen is the public demo (`https://www.rding.dev/NJX-hacks26/`) with fictional sample data, the dashboard on the seeded sample database (`DB_PATH=demo.db npm run seed:demo`), or the deck (`launch/deck/`). Nothing here claims a real call was screened: the finished phone line has not yet taken a real call. Revised after the psychologist's launch review and the deck critic (`docs/reviews/PSYCH-LAUNCH-REVIEW.md`, `docs/reviews/DECK-CRITIC.md`).
 
 ## 90-second video
 
-Record on a phone-sized browser (390 × 844). Read slowly.
+Record on a phone-sized browser (390 × 844). Turn on "Read it aloud" in the call player so the lines are spoken by the browser's voices. Read slowly.
 
 | # | Spoken line | On screen |
 |---|---|---|
-| 1 | "This is my friend's mom. Fictional, but you know her. She answers every call, in case it's the pharmacy." | Demo home page. Banner: "Demo with sample data." |
-| 2 | "So scammers reach her too. When a scam starts with a phone call, the median loss for people over sixty was three thousand dollars last year." | Deck slide 2, the $3,000 card with its FTC source line. |
-| 3 | "GuardLine answers calls from numbers she hasn't saved. Here's the grandson-in-jail scam." | Tap "Hear a scam call get stopped." |
-| 4 | "It says it's an automated assistant, and asks three questions: who are you calling for, your name, what's it about." | The bubbles appear: disclosure, the three questions, the caller's answers. |
-| 5 | "He asks for bail money and says don't tell Mom. A model reads that, but code decides: stopping a call needs a near-certain score and a named reason." | "Behind the scenes" note, then the red "Stopped" result with its warning signs. |
-| 6 | "Her phone never rang. He's asked to leave a message, which goes to her family." | Result card: "The caller was asked to leave a message, which goes to her family." |
+| 1 | "Meet Margaret, seventy-eight. She's fictional. She answers every call, because it might be the pharmacy." | Demo home page. Banner: "Demo with sample data." |
+| 2 | "When a scam starts with a phone call, people over sixty lose a median of three thousand dollars, as the FTC reported it." | Deck slide 2, the $3,000 card with its source caption. |
+| 3 | "GuardLine answers calls from numbers she hasn't saved. Here's the grandson-in-jail scam." | Tap "Watch a scam call get stopped". |
+| 4 | "It says it's an automated assistant, and asks three questions: who are you calling for, your name, what's it about." | The bubbles appear and are read aloud: disclosure, the three questions, the caller's answers. |
+| 5 | "In this sample the model's answer is pre-written, but the rules that turn it into a decision are the real ones: stopping a call needs a near-certain score and a named reason." | "Behind the scenes" note, then the red "Stopped" result with its warning signs. |
+| 6 | "Her phone doesn't ring. He's asked to leave a message, which goes to her family." | Result card: "The caller was asked to leave a message, which goes to her family." |
 | 7 | "Now the pharmacy. Three questions, about forty seconds, put through. The caller never hears the word scam." | Back, tap "The pharmacy". Green "Put through". |
-| 8 | "When GuardLine isn't sure, it still rings her, but she hears a caution first, only she hears it." | Tap "The Medicare benefits call". Amber result with the "Careful. GuardLine is not sure about this caller…" line. |
+| 8 | "When GuardLine isn't sure, it still rings her, but she hears a caution first. Only she hears it." | Tap "The Medicare benefits call". Amber result with "Careful. GuardLine is not sure about this caller…". |
 | 9 | "And a caller who mentions a hospital is never stopped." | Tap "The hospital". Amber "Put through with a caution". |
-| 10 | "If GuardLine breaks, the call rings through. It never blocks on a guess." | "How it works" page, "What happens when something breaks". |
-| 11 | "Open source, runs on your own accounts, about twenty dollars a month at today's list prices. Try being the caller yourself." | "Be the caller" page, then the URL on screen. |
+| 10 | "It's built so that if anything breaks, the call rings through." | "How it works" page, "What happens when something breaks". |
+| 11 | "My estimate is about fifteen to twenty dollars a month for five unknown calls a day. The prices behind it come from search summaries, and I haven't checked them on the providers' pages yet. It's open source; try being the caller yourself." | Deck slide 10 (the cost table), then the URL. |
 
 ## 3-minute stage demo
 
-Two screens: the presenter's phone mirrored (demo site), and a laptop with the dashboard on the seeded sample database (`DB_PATH=demo.db npm run seed:demo`, then run the server with that `DB_PATH`). Say "sample" every time sample data is on screen.
+Before going on stage: open the demo on the presenting phone, choose "Be the caller" → "Advanced: use the real screener with your own OpenAI key", paste the presenter's key, and rehearse the live part five times so you know what comes back. Two people: the presenter speaks GuardLine's lines, a teammate speaks the caller's. Say "sample" every time sample data is on screen.
 
 | Time | Spoken line | On screen |
 |---|---|---|
 | 0:00 | "Hands up if a parent of yours has had a call from 'Medicare' this year." | Deck slide 1. |
-| 0:10 | "My friend's mom answers every call in case it's the pharmacy. Telling her 'don't pick up' means she misses the doctor. Her phone's built-in screening doesn't tell her daughter anything." | Deck slide 2. |
-| 0:30 | "GuardLine is a receptionist in front of her phone. Her saved contacts ring straight through. Everyone else hears an automated assistant ask three questions." | Deck slide 3. |
-| 0:45 | "Let me be the scammer." | Phone: demo, "Be the caller", "Type your own". |
-| 0:50 | (Type, as the caller:) "Margaret." / "It's your grandson." / "I'm in jail, I need bail money, don't tell Mom." | The chat fills in. Offline mode: "No model: keyword rules only, so the worst outcome is a caution." |
-| 1:10 | "With no model, GuardLine's rules can only add a caution: they never stop a call on keywords alone. With a model, here's the same call." | Tap "Hear a scam call get stopped" (scripted sample run). Red "Stopped". |
-| 1:30 | "If it isn't sure, it doesn't block. Your mom hears, before the call connects: 'Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call Dana.'" | Medicare sample: amber result with the whisper line. |
-| 1:50 | "And anyone who mentions an accident or a hospital always gets through. A real nurse and a scammer sound the same, so we choose the nurse." | Hospital sample: amber, "caller mentioned an emergency". |
-| 2:05 | "Her daughter sees this." | Laptop: dashboard on sample data. Weekly line, the stopped calls, a call's transcript and "Always let this number through". |
-| 2:25 | "If the server dies mid-call, Twilio rings her anyway. If the model is slow, it rings her with a caution. We test every one of those paths." | Deck slide 7, the fail-open table. |
-| 2:40 | "It costs cents a call, about twenty dollars a month for five unknown calls a day, at list prices. It's open source; a family sets it up in about an hour, with Mom beside them, and she confirms it herself by pressing 1." | Deck slide 10. |
-| 2:55 | "Try it now: rding.dev slash NJX-hacks26." | Deck slide 8. |
+| 0:10 | "Picture your mom. She answers every call in case it's the pharmacy. Telling her 'don't pick up' means she misses the doctor." | Deck slide 2. |
+| 0:30 | "GuardLine is a receptionist in front of her phone. Her saved contacts ring straight through. Everyone else hears an automated assistant ask three questions. And she decides: she presses 1 to keep it, 2 to turn it off." | Deck slide 3. |
+| 0:45 | "Give me a scam line. Anyone." (Teammate reads the judge's line as the caller; presenter types it and reads GuardLine's questions aloud.) | Phone mirrored: "Type your own" with the real screener and the presenter's key. |
+| 1:10 | "That's the real screening model, live, on a line one of you just gave me. The model proposes; GuardLine's own rules decide." | The live result: whatever came back, "Stopped" or "Put through with a caution", with its warning signs. |
+| 1:30 | "If it isn't sure, it doesn't block. Before the call connects, only she hears: 'Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call Dana.' And a caller who mentions an accident or a hospital always gets through. A real nurse and a scammer sound the same, so we choose the nurse." | Deck slide 6. |
+| 1:50 | "Her daughter sees this. These are sample calls." | Laptop: dashboard on the sample database. Weekly line, a stopped call's transcript, "Always let this number through". |
+| 2:05 | "iPhones and Pixels screen calls for the phone's owner. GuardLine protects her: on a flip phone or a landline, with the warning in her ear and the family in the loop." | Deck slide 4, the comparison table. |
+| 2:20 | "If anything breaks, the server, the model, the phone line, her phone still rings. Each of those paths has an automated test; real-phone tests are next." | Deck slide 8. |
+| 2:35 | "Cents a call, paid by the family, about fifteen to twenty dollars a month at our estimate. We're looking for ten pilot families: if your parent has a flip phone or a landline and gets scam calls, try it at this address." | Deck slide 12, the URL and the ask. |
+
+Slides 7, 9, 10 and 11 are for questions.
 
 ### Optional live-call beat (only with a real, tested Twilio setup)
 
-Replace 0:45 to 1:30 with a call from a volunteer's phone to the GuardLine number on speaker. Rehearse it twice first. If anything fails on stage, say "and when it fails, it rings her anyway" and show the dashboard entry, which will say "put through with a caution".
+Only if a real test call has worked beforehand: replace 0:45 to 1:10 with a call from a volunteer's phone to the GuardLine number on speaker. If anything fails on stage, say "and when it fails, it rings her anyway" and show the dashboard entry, which should say "Put through with a caution".
 
 ## Claims checklist
 
@@ -49,12 +49,13 @@ Replace 0:45 to 1:30 with a call from a volunteer's phone to the GuardLine numbe
 |---|---|
 | Says it is an automated assistant first | `src/core/lines.ts` `LINES.disclosure`, spoken by Twilio `<Say>` (`src/twiml.ts` `startScreening`) |
 | Three questions | `src/realtime.ts` `receptionistInstructions` |
-| Stopping needs a near-certain score and a named reason | `src/core/decision.ts` gates 3-4, tests in `tests/core.test.ts` |
-| Rules alone never stop a call | `offlineJudge` in `src/core/simulate.ts`; `tests/core.test.ts` |
-| She hears a caution when unsure | `WHISPER.held` via `<Number url>` (`src/call-flow.ts`, `src/twilio.ts` `/whisper`) |
-| Emergency mentions are never stopped | `detectEmergencyClaim` + gate in `applyGates`; `tests/call-flow.test.ts` |
-| Fails open | `tests/call-flow.test.ts` "CallFlow fails open", `tests/bridge.test.ts` |
+| She presses 1 to keep it, 2 to turn it off | `/voice/whisper` + `/voice/consent` (`src/twilio.ts`), `tests/twilio.test.ts` |
+| Stopping needs a near-certain score and a named reason | `src/core/decision.ts` gates; `tests/core.test.ts` |
+| The live demo runs the real screener prompt | `site/app.js` `liveJudge` uses `buildScreeningPrompt` from `src/core/prompt.ts` |
+| She hears a caution when unsure | `WHISPER.held` via `<Number url>` (`src/call-flow.ts`, `/voice/whisper`) |
+| Emergency mentions are never stopped | `detectEmergencyClaim` + gate in `applyGates`; `tests/call-flow.test.ts`, `tests/redteam.test.ts` |
+| The caller never hears "scam" | `NEVER_SAY` checks in `tests/core.test.ts` and `tests/call-flow.test.ts` |
+| If anything breaks, her phone rings | `tests/call-flow.test.ts` "fails open", `tests/bridge.test.ts`; real-phone tests pending |
 | Message for the family | `blockWithVoicemail`, `/voice/recording`, dashboard voice messages |
-| She confirms by pressing 1 | `/voice/whisper` + `/voice/consent` |
-| About $20 a month | `docs/COSTS.md` (estimate, list prices unverified) |
-| Median loss $3,000 for phone-initiated scams, 60+ | FTC Dec 2025 report via press coverage (search summary; open the PDF before quoting) |
+| About $15 to $20 a month | `docs/COSTS.md` (estimate, list prices from search summaries, unverified) |
+| Median loss $3,000 for phone-initiated scams, 60+ | FTC Dec 2025 report as reported in press coverage (open the PDF before quoting as fact) |

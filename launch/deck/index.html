@@ -50,6 +50,7 @@ ul.tight { margin: 0; padding-left: 1.1em; } ul.tight li { margin: 4px 0; }
 .url { font-size: clamp(20px, 3.6vw, 46px); font-weight: 800; color: var(--brand); word-break: break-all; }
 table { border-collapse: collapse; width: 100%; }
 td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: clamp(12px, 1.5vw, 19px); }
+.fill { background: var(--warn-bg); color: var(--warn); padding: 0 6px; border-radius: 4px; }
 .label { display: inline-block; border: 1px solid var(--warn); color: var(--warn); background: var(--warn-bg); border-radius: 999px; padding: 1px 10px; font-size: clamp(10px, 1.05vw, 13px); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .nav { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: var(--slide); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; color: var(--muted); }
 @media (max-width: 640px) {
@@ -70,23 +71,23 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 <section class="slide" aria-label="Slide 1">
   <p class="kicker">GuardLine</p>
   <h1>It answers the phone for your mom.</h1>
-  <p class="muted">Callers she hasn't saved hear an automated assistant first. Scams get stopped or arrive with a spoken caution. Real callers get through. You see every stopped call.</p>
-  <p class="small muted">First place, NJX × 1435 Capital hackathon, April 2026. This deck is the finished product.</p>
+  <p class="muted">Strangers get three polite questions. Likely scams are stopped, or ring through with a spoken caution. Real callers get through.</p>
+  <p class="small muted">Won first place at NJX × 1435 Capital, April 2026. Since then: audited our own winning build, closed its open dashboard and forgeable webhooks, and made every failure ring her phone. Built by <span class="fill">[team names]</span>. This deck describes the finished product; it has not yet taken a real call.</p>
   <span class="n">1</span>
 </section>
 
 <section class="slide" aria-label="Slide 2">
   <p class="kicker">The feeling</p>
-  <h2>"Mom, what did you tell him?"</h2>
+  <h2>She picks up because it might be the pharmacy.</h2>
   <div class="grid2">
     <div>
-      <p>Your mother lives two hours away. She answers every call in case it's the pharmacy. Twice this month a man said he was from Medicare. Once he said he was her grandson.</p>
-      <p>You can't screen her calls. She doesn't want an app. Telling her "don't pick up" means she misses the doctor.</p>
+      <p>Meet Margaret, 78 (she's fictional). She answers every call, because it might be the doctor. Twice this month a man said he was from Medicare. Once he said he was her grandson.</p>
+      <p>Her daughter lives two hours away. "Don't pick up" would mean missing the doctor.</p>
     </div>
     <div class="card">
       <p class="big">$3,000</p>
       <p>median loss when a scam starts with a phone call, people 60+, 2025</p>
-      <p class="small muted">FTC older-adults report, Dec 2025, read through press coverage of it (search summary, not the PDF): ftc.gov/system/files/ftc_gov/pdf/P144400-OlderAdultsReportDec2025.pdf</p>
+      <p class="small muted">Source: FTC older-adults report, Dec 2025, as reported in press coverage.</p>
     </div>
   </div>
   <span class="n">2</span>
@@ -96,7 +97,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
   <p class="kicker">The product in one picture</p>
   <h2>A receptionist in front of her phone</h2>
   <div class="flow" role="img" aria-label="An unknown caller reaches GuardLine, which asks three questions and then puts the call through, puts it through with a caution, or stops it.">
-    <div class="box">Unknown number calls her</div>
+    <div class="box">A number she hasn't saved calls</div>
     <div class="arrow" aria-hidden="true">→</div>
     <div class="box gl"><strong>GuardLine</strong><br>"Who are you calling for? Your name? What is it about?"</div>
     <div class="arrow" aria-hidden="true">→</div>
@@ -106,11 +107,27 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
       <span class="badge stop">Stopped, message for family</span>
     </div>
   </div>
-  <p class="muted" style="margin-top:20px">Saved numbers ring straight through, untouched. Works on any phone, flip phones and landlines included: her carrier forwards calls she doesn't answer, her phone silences unsaved numbers.</p>
+  <p style="margin-top:18px"><strong>She decides.</strong> On the first screened call she hears who set it up, and presses 1 to keep it or 2 to turn it off.</p>
+  <p class="small muted">Saved numbers ring straight through. Built for any phone with call forwarding, flip phones and landlines included; forwarding on real carriers is not yet tested.</p>
   <span class="n">3</span>
 </section>
 
 <section class="slide" aria-label="Slide 4">
+  <p class="kicker">Why not just use her iPhone?</p>
+  <h2>Built-in screening protects the phone. GuardLine protects her.</h2>
+  <table>
+    <tr><th></th><th>iPhone / Pixel</th><th>AI-for-seniors startups</th><th>GuardLine</th></tr>
+    <tr><td>Flip phone or landline</td><td>No</td><td>Some</td><td>Yes, via call forwarding</td></tr>
+    <tr><td>Family sees stopped calls</td><td>No</td><td>Yes</td><td>Yes, plus voice messages</td></tr>
+    <tr><td>She hears a warning before a doubtful call</td><td>No</td><td>Not found</td><td>Yes</td></tr>
+    <tr><td>She confirms it herself</td><td>n/a</td><td>Not found</td><td>Yes, presses 1</td></tr>
+    <tr><td>Rules you can read</td><td>No</td><td>No</td><td>Open source</td></tr>
+  </table>
+  <p class="small muted">Competitor features from public product pages and press, read through search summaries; not tested by us.</p>
+  <span class="n">4</span>
+</section>
+
+<section class="slide" aria-label="Slide 5">
   <p class="kicker">The demo moment <span class="label">Sample run</span></p>
   <div class="grid2">
     <div class="bubbles">
@@ -124,15 +141,15 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     <div>
       <p><span class="badge stop">Stopped</span></p>
       <p><strong>Warning signs:</strong> bail money for a relative, a request for secrecy, no name.</p>
-      <p>The caller hears: "I'm not able to put this call through. Please leave your name, your number and what it's about after the tone."</p>
-      <p>Her phone never rang. Her daughter gets a quiet alert.</p>
-      <p class="small muted">Scripted caller and pre-written model answer, run through GuardLine's real decision rules. Try it: the "Hear a scam call get stopped" button on the demo.</p>
+      <p>The caller hears: "I'm not able to put this call through right now. Please leave your name, your number and what it's about after the tone."</p>
+      <p>Her phone doesn't ring. Her daughter gets a quiet alert.</p>
+      <p class="small muted">Sample: the model's answer is pre-written; the rules that turn it into a decision are the real ones. Live on stage with a real model.</p>
     </div>
   </div>
-  <span class="n">4</span>
+  <span class="n">5</span>
 </section>
 
-<section class="slide" aria-label="Slide 5">
+<section class="slide" aria-label="Slide 6">
   <p class="kicker">When it isn't sure</p>
   <h2>She gets the warning, not just you</h2>
   <div class="grid2">
@@ -142,110 +159,94 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     </div>
     <div>
       <ul class="tight">
-        <li>A caller who mentions an accident, a hospital or the police is <strong>never stopped</strong>: put through at once, with that caution.</li>
+        <li>A caller who mentions an accident, a hospital or the police is <strong>never stopped</strong>: a real nurse and a scammer sound the same, so we choose the nurse.</li>
         <li>Blocking needs a near-certain score <em>and</em> a named reason.</li>
-        <li>The innocent caller hears three polite questions and "Putting you through now." No accusations, ever.</li>
+        <li>Innocent callers hear three polite questions. They never hear the word scam (tested).</li>
+        <li>A careful scammer may still be put through, with the caution.</li>
       </ul>
     </div>
   </div>
-  <span class="n">5</span>
-</section>
-
-<section class="slide" aria-label="Slide 6">
-  <p class="kicker">How it works</p>
-  <h2>The model proposes. Code decides.</h2>
-  <div class="grid3">
-    <div class="card"><p><strong>Twilio</strong></p><p>Her GuardLine number. Streams the call audio, dials her, records messages.</p></div>
-    <div class="card"><p><strong>Realtime voice model</strong></p><p>Asks the three questions. Never decides anything.</p></div>
-    <div class="card"><p><strong>Screening model</strong></p><p>Reads the transcript, proposes: put through, stop, or ask one more question.</p></div>
-  </div>
-  <p style="margin-top:18px">Deterministic rules turn the proposal into what happens: thresholds, red-flag keywords, emergency words, a 3-question cap, an 8-second model timeout, a 75-second deadline. The same decision code runs in the public demo.</p>
   <span class="n">6</span>
 </section>
 
 <section class="slide" aria-label="Slide 7">
+  <p class="kicker">How it works</p>
+  <h2>The model proposes. Code decides.</h2>
+  <div class="grid3">
+    <div class="card"><p><strong>Twilio</strong></p><p>Her GuardLine number. Streams the call, rings her, takes messages.</p></div>
+    <div class="card"><p><strong>Realtime voice model</strong></p><p>Asks the three questions. Decides nothing.</p></div>
+    <div class="card"><p><strong>Screening model</strong></p><p>Reads the transcript and proposes what to do.</p></div>
+  </div>
+  <p style="margin-top:18px">Fixed rules turn the proposal into what happens. Blocking needs a near-certain score and a named reason. The same code runs in the public demo.</p>
+  <span class="n">7</span>
+</section>
+
+<section class="slide" aria-label="Slide 8">
   <p class="kicker">Fail open</p>
   <h2>If anything breaks, her phone still rings</h2>
   <table>
     <tr><th>What fails</th><th>What happens</th></tr>
     <tr><td>Screening model slow or down</td><td>Put through with a caution after 8 s</td></tr>
     <tr><td>Voice model drops</td><td>Put through with a caution</td></tr>
-    <tr><td>Our server crashes mid-call</td><td>Twilio dials her (the &lt;Dial&gt; after the stream)</td></tr>
-    <tr><td>Our server is down</td><td>The number's fallback dials her directly</td></tr>
-    <tr><td>Twilio rejects our instruction</td><td>Stream dropped, so Twilio dials her</td></tr>
+    <tr><td>Our server crashes mid-call</td><td>Twilio rings her (the &lt;Dial&gt; after the stream)</td></tr>
+    <tr><td>Our server is down</td><td>A Twilio-hosted fallback rings her directly</td></tr>
+    <tr><td>Twilio rejects our instruction</td><td>Stream dropped, so Twilio rings her</td></tr>
   </table>
-  <p class="small muted">Each path has an automated test. The server-crash and fallback paths still need a real-phone test.</p>
-  <span class="n">7</span>
-</section>
-
-<section class="slide" aria-label="Slide 8">
-  <p class="kicker">It's live</p>
-  <h2>Try it on your phone now</h2>
-  <p class="url">rding.dev/NJX-hacks26</p>
-  <ul class="tight">
-    <li>Free public demo: sample calls, and "Be the caller" through the real decision rules. Paste your own OpenAI key to run the real screener.</li>
-    <li>To protect a real person: open source, runs on your own Twilio, OpenAI and Fly.io accounts. About an hour the first time, then a 9-step guided setup with her beside you.</li>
-  </ul>
-  <p class="small muted">Honest status: the finished product has not yet taken a real phone call. The hackathon build did, on stage.</p>
+  <p class="small muted">Each path has an automated test. Two still need a real-phone test.</p>
   <span class="n">8</span>
 </section>
 
 <section class="slide" aria-label="Slide 9">
   <p class="kicker">Numbers <span class="label">Scripted tests</span></p>
   <div class="grid3">
-    <div class="card"><p class="big">0</p><p>emergency callers stopped, across every scripted emergency call</p></div>
-    <div class="card"><p class="big">≤ 1</p><p>follow-up question for each scripted real caller; about 40 s to connect (estimate)</p></div>
-    <div class="card"><p class="big" id="tests-count">160+</p><p>automated tests, including forged webhooks, unauthenticated requests and every fail-open path</p></div>
+    <div class="card"><p class="big">0 of 20</p><p>scripted real callers stopped, hospital and police included; no emergency call ever stopped</p></div>
+    <div class="card"><p class="big">37 of 40</p><p>scripted scams got a caution from keyword rules alone (no model; rules tuned on these same scripts)</p></div>
+    <div class="card"><p class="big">~40 s</p><p>for a scripted real caller to be put through (estimate)</p></div>
   </div>
-  <p class="small muted" id="redteam-line">Red-team set of 60 invented calls, no model: keyword rules alone put a caution on 37 of 40 scams and 1 of 17 ordinary calls; they were tuned on the same scripts. No live catch rate exists yet; that needs real calls. docs/REDTEAM.md</p>
+  <p class="small muted">Invented calls, written and tuned by us; no live catch rate yet. docs/REDTEAM.md</p>
   <span class="n">9</span>
 </section>
 
 <section class="slide" aria-label="Slide 10">
   <p class="kicker">Money <span class="label">Estimate</span></p>
-  <h2>Cents per call. About $19 to $21 a month.</h2>
+  <h2>Cents per call. About $15 to $21 a month, at cost.</h2>
   <table>
     <tr><td>A call that is stopped</td><td>about 3 to 4 cents</td></tr>
     <tr><td>A call put through for 3 minutes</td><td>about 9 to 11 cents</td></tr>
-    <tr><td>Number + always-on server</td><td>about $5 a month</td></tr>
-    <tr><td>One person, 5 unknown calls a day, all put through</td><td>about $19 to $21 a month</td></tr>
+    <tr><td>One person, 5 unknown calls a day</td><td>about $15 (realistic mix) to $21 (all put through) a month</td></tr>
+    <tr><td>Comparable family service (Protect &amp; Assist)</td><td>$49.99 a month, list price</td></tr>
   </table>
-  <p class="small muted">Twilio, OpenAI and Fly.io list prices read through search summaries on 2026-11-28, not yet checked on the pricing pages. Arithmetic in docs/COSTS.md.</p>
+  <p>Business model to test in the pilot: a hosted plan for families whose parent has a flip phone or landline. The bar: 10 families pre-pay above our ~$21 cost.</p>
+  <p class="small muted">Built-in screening is free; carrier filters about $3 to $7 a line. Estimates from published list prices, to be re-checked; arithmetic in docs/COSTS.md.</p>
   <span class="n">10</span>
 </section>
 
 <section class="slide" aria-label="Slide 11">
   <p class="kicker">Why now</p>
-  <div class="grid2">
-    <ul class="tight">
-      <li>Real-time voice models now cost cents a call, and talk naturally enough to ask three questions.</li>
-      <li>Phones screen for their owners now (iPhone, Pixel), but not flip phones or landlines, and never for the family.</li>
-      <li>Scams moved to the phone and got personal: cloned voices, "grandson in jail".</li>
-    </ul>
-    <div class="card">
-      <p><strong>Who else</strong> <span class="small muted">(search summaries)</span></p>
-      <p class="small">iOS 26 and Pixel screen for the phone's owner, no family view. Carriers label spam. Startups such as CallClara and Protect &amp; Assist sell AI screening to families; the latter lists $49.99 a month.</p>
-      <p class="small"><strong>GuardLine:</strong> any phone, fail-open by design, she hears the caution, open source, about $20 a month at cost.</p>
-    </div>
-  </div>
+  <ul class="tight">
+    <li>Real-time voice models now cost cents a call, and talk naturally enough to ask three questions.</li>
+    <li>Phones screen for their owners now, for free, with no family view; flip phones and landlines get nothing.</li>
+    <li>Scams that start with a phone call cost older people the most per victim.</li>
+  </ul>
   <span class="n">11</span>
 </section>
 
 <section class="slide" aria-label="Slide 12">
-  <p class="kicker">What's next, and the ask</p>
+  <p class="kicker">Try it now, and the ask</p>
+  <p class="url">rding.dev/NJX-hacks26</p>
   <div class="grid2">
     <div>
       <p><strong>Next 60 days</strong></p>
       <ul class="tight">
         <li>Real-phone tests on the big three carriers, iPhone and Android.</li>
         <li>A 10-family pilot: real-caller hang-ups, cautions, time to connect.</li>
-        <li>A weekly "calls we stopped" summary; SMS screening.</li>
       </ul>
+      <p class="small muted">Honest status: the demo is live; the finished phone line has not yet taken a real call. To protect someone: open source, on your own Twilio, OpenAI and Fly.io accounts, about an hour including a 9-step guided setup with her beside you.</p>
     </div>
     <div class="card">
       <p><strong>The ask</strong></p>
       <ul class="tight">
-        <li>10 families with a parent who gets scam calls.</li>
+        <li>Your parent has a flip phone or a landline and gets scam calls? Be pilot family 1 of 10.</li>
         <li>An elder-law advisor for the consent and recording questions.</li>
         <li>Telephony and model credits for the pilot.</li>
       </ul>

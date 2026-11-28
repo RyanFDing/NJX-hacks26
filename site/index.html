@@ -31,11 +31,12 @@
       <h1 id="home-title">A phone line that answers strangers for your mom or dad.</h1>
       <p class="lead">When a number your parent hasn't saved calls, GuardLine answers first. It says it is an automated assistant, asks who is calling and why, and then puts the call through, puts it through with a spoken caution to your parent and an alert to you, or stops it. Saved numbers ring straight through.</p>
       <div class="cta-row">
-        <a class="btn primary" href="#play/grandchild-bail">Hear a scam call get stopped</a>
+        <a class="btn primary" href="#play/grandchild-bail">Watch a scam call get stopped</a>
         <a class="btn" href="#calls">See a protected phone's calls</a>
         <a class="btn" href="#try">Be the caller</a>
       </div>
       <ul class="facts">
+        <li><strong>Your parent says yes first.</strong> On the first screened call they hear who set it up, and press 1 to keep it or 2 to turn it off.</li>
         <li><strong>Nothing to install</strong> on your parent's phone.</li>
         <li><strong>If GuardLine is down or unsure,</strong> the call rings through. It never stops a call on a guess, and never stops a caller who mentions an emergency.</li>
         <li><strong>You see every stopped call</strong> on a web page, with what was said and why. A stopped caller can leave a message for you.</li>
@@ -60,7 +61,7 @@
     <!-- BE THE CALLER -->
     <section id="view-try" class="view" aria-labelledby="try-title" hidden>
       <h1 id="try-title">Be the caller</h1>
-      <p class="muted">You are calling Margaret's protected line (Margaret is fictional). Pick a call to watch, or type your own.</p>
+      <p class="muted">You are calling Margaret's protected line (Margaret is fictional). Pick a call to watch, or <a href="#own-title">type your own</a>.</p>
 
       <h2>Watch a call</h2>
       <p class="small muted">Scripted sample runs: the caller's lines and the model's answers are pre-written. The rules that turn the model's answer into what happens are GuardLine's real ones.</p>
@@ -71,8 +72,8 @@
       <details class="advanced">
         <summary>Advanced: use the real screener with your own OpenAI key</summary>
       <fieldset class="judge-choice">
-        <legend>Who judges your call?</legend>
-        <label><input type="radio" name="judge" value="offline" checked> No model: keyword rules only</label>
+        <legend>Who decides about your call?</legend>
+        <label><input type="radio" name="judge" value="offline" checked> Just the keyword rules (no key needed)</label>
         <label><input type="radio" name="judge" value="live"> The real screener prompt, using my own OpenAI key</label>
       </fieldset>
       <div id="key-fields" class="key-fields" hidden>
@@ -96,6 +97,7 @@
       <a class="back" href="#try">← Back</a>
       <h1 id="player-title">Calling Margaret</h1>
       <p class="small muted" id="player-label"></p>
+      <label class="speak-toggle"><input type="checkbox" id="speak"> Read it aloud (your browser's built-in voices, not GuardLine's)</label>
       <div class="phone" aria-live="polite" id="player-log"></div>
       <form id="reply-form" class="reply" hidden>
         <label for="reply-input" class="visually-hidden">Your reply as the caller</label>
