@@ -40,7 +40,7 @@ Every call that reaches the server produces exactly one record:
 | `confidence_score` | the screener's trust score, 0 to 1; never shown to the family as a number (m5) |
 | `risk_reasoning` | one or two sentences for the family, never spoken to anyone |
 | `red_flags` | JSON list of short labels |
-| `outcome` | `forwarded`, `held` (put through with a caution), `blocked`, `whitelisted`, `hung_up` (caller left before a decision) |
+| `outcome` | `forwarded`, `held` (put through with a caution), `blocked`, `whitelisted`, `hung_up` (caller left before a decision), `missed` (she did not answer a call GuardLine put through; the caller was offered a message) |
 | `decision_source` | `trusted`, `emergency`, `emergency_claim`, `screener`, `timeout`, `error`, `max_rounds`, `callback`, `caller`, `loop` |
 | `questions_asked` | receptionist questions after the opening line |
 | `screening_ms` | time from stream start to decision |
