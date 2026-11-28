@@ -60,8 +60,24 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
   .flow { grid-template-columns: 1fr; } .flow .arrow { transform: rotate(90deg); justify-self: center; }
   .nav { display: none; }
 }
+/* Projector: one slide fills the screen, the next one is not visible. */
+@media (min-width: 641px) {
+  html { scroll-snap-type: y mandatory; }
+  .deck { padding: 0; gap: 0; }
+  .slide {
+    width: 100%; height: 100vh; height: 100dvh; aspect-ratio: auto; border: none; border-radius: 0; scroll-snap-align: start;
+    padding: clamp(28px, 6vh, 72px) max(clamp(28px, 5vw, 80px), calc((100vw - 177.8vh) / 2 + 40px)) clamp(56px, 9vh, 96px);
+  }
+  .slide + .slide { border-top: 1px solid var(--line); }
+  /* Larger caps so the text reads from the back of a room on a 1080p projector. */
+  h1 { font-size: clamp(30px, 5.6vw, 92px); } h2 { font-size: clamp(22px, 3.4vw, 58px); }
+  p, li { font-size: clamp(14px, 1.7vw, 28px); } td, th { font-size: clamp(12px, 1.5vw, 25px); }
+  .b { font-size: clamp(12px, 1.45vw, 25px); } .flow .box { font-size: clamp(12px, 1.5vw, 25px); }
+  .small { font-size: clamp(11px, 1.1vw, 18px); } .big { font-size: clamp(36px, 6vw, 104px); }
+}
 @media print {
-  body { background: #fff; } .deck { padding: 0; gap: 0; } .slide { page-break-after: always; border: none; border-radius: 0; width: 100%; }
+  html { scroll-snap-type: none; }
+  body { background: #fff; } .deck { padding: 0; gap: 0; } .slide { page-break-after: always; border: none; border-radius: 0; width: 100%; height: auto; aspect-ratio: 16 / 9; }
   .nav { display: none; }
 }
 </style>
@@ -234,7 +250,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 
 <section class="slide" aria-label="Slide 12">
   <p class="kicker">Try it now, and the ask</p>
-  <p class="url">rding.dev/NJX-hacks26</p>
+  <p class="url"><a href="https://www.rding.dev/NJX-hacks26/" style="color: inherit; text-decoration: none;">rding.dev/NJX-hacks26</a></p>
   <div class="grid2">
     <div>
       <p><strong>Next 60 days</strong></p>
@@ -262,7 +278,8 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 // Keyboard navigation between slides.
 const slides = [...document.querySelectorAll('.slide')];
 let i = 0;
-const go = (n) => { i = Math.max(0, Math.min(slides.length - 1, n)); slides[i].scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+let navAt = 0; // while a key-driven smooth scroll passes other slides, don't let them reset i
+const go = (n) => { navAt = Date.now(); i = Math.max(0, Math.min(slides.length - 1, n)); slides[i].scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 addEventListener('keydown', (e) => {
   if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(i + 1); }
   if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(i - 1); }
@@ -270,7 +287,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'End') go(slides.length - 1);
   if (e.key.toLowerCase() === 'p') print();
 });
-const io = new IntersectionObserver((es) => es.forEach(en => { if (en.isIntersecting) i = slides.indexOf(en.target); }), { threshold: 0.6 });
+const io = new IntersectionObserver((es) => es.forEach(en => { if (en.isIntersecting && Date.now() - navAt > 1200) i = slides.indexOf(en.target); }), { threshold: 0.6 });
 slides.forEach(s => io.observe(s));
 </script>
 </body>
