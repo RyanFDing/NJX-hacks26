@@ -223,7 +223,7 @@ describe('Twilio webhooks', () => {
 
   it('only her key press can widen what the family sees', async () => {
     const q = await post(app, `/voice/setup-call?rid=${rid}&purpose=visibility`, { CallSid: 'CAv' });
-    expect(q.text).toContain('asks to see every call');
+    expect(q.text).toContain('asks to see all your calls');
     await post(app, `/voice/visibility?rid=${rid}`, { CallSid: 'CAv', Digits: '1' });
     expect(getRecipient(deps.db, rid)!.visibility).toBe('all');
   });
