@@ -51,6 +51,8 @@ function str(v: unknown, max: number): string | null {
  * choice)." with no number, name, reason or transcript (PRO-BAR M3).
  */
 export function detailsKept(r: RecipientRow, c: CallRecord): boolean {
+  // Kept nothing at the time (her default then): nothing to show even if she widens it later.
+  if (c.caller_number === '') return false;
   if (r.visibility === 'all') return true;
   // A call she did not pick up was one GuardLine had already put through (or a saved number):
   // under her default, its caller and any message stay private (PSYCH-REVIEW-6 M4).

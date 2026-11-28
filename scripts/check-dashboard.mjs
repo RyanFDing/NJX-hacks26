@@ -176,7 +176,7 @@ ok(/Walter/.test(t) && /Mom said yes on the phone on/.test(t) && /Dad said yes o
 await page.click('a:has-text("See calls") >> nth=0');
 await page.waitForSelector('text=This week: 8 checked, 2 stopped, 2 put through with a caution, 2 put through, 1 hung up.');
 t = await look('home', { shot: true });
-for (const s of ['Stopped', 'Put through with a caution', 'Hung up before a decision', 'GuardLine was sure', 'GuardLine was not sure', '1 setup step is not finished', 'Callers who hung up', 'Voice messages', 'Always let this number through', 'A call came through with a caution', 'Mom heard a warning on the call.', 'If you call, ask how Mom is first.', 'Other calls are listed without details.'])
+for (const s of ['Stopped', 'Put through with a caution', 'Caller hung up', 'GuardLine was sure', 'GuardLine was not sure', '1 setup step is not finished', 'Callers who hung up', 'Voice messages', 'Always let this number through', 'A call came through with a caution', 'Mom heard a warning on the call.', 'If you call, ask how Mom is first.', 'Other calls are listed without details.'])
   ok(t.includes(s), `home shows "${s}"`);
 if (process.env.DBG) console.log('HOME', t.slice(t.indexOf('All calls')));
 ok(t.includes("No details kept (Mom's choice).") && t.includes('Rang straight through. Not screened.') && !t.includes('Pat from the clinic') && !t.includes('No warning signs found'), 'clean calls are listed without details under "concerns"');

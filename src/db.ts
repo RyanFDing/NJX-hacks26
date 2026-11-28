@@ -70,6 +70,7 @@ export function initDb(db: DB): void {
   addColumn(db, 'calls', 'voicemail_sid TEXT');
   addColumn(db, 'calls', 'voicemail_seconds INTEGER');
   addColumn(db, 'calls', 'voicemail_text TEXT');
+  addColumn(db, 'calls', 'answered INTEGER NOT NULL DEFAULT 0');
   db.exec('CREATE INDEX IF NOT EXISTS calls_recipient_time ON calls (recipient_id, created_at)');
 
   // The old whitelist had UNIQUE(phone_number) across everyone; v2 is unique per person.
@@ -372,6 +373,17 @@ export function getCallById(db: DB, recipientId: string, id: string): CallRecord
 export function getCallBySid(db: DB, id: string): CallRecord | null {
   const r = db.prepare('SELECT * FROM calls WHERE id = ?').get(id) as CallRow | undefined;
   return r ? rowToCall(r) : null;
+}
+
+/** She picked up a call that was rung through (kept only as a flag, for the saved-number loop guard). */
+export function markAnswered(db: DB, callSid: string, recipientId: string): void {
+  db.prepare('UPDATE calls SET answered = 1 WHERE id = ? AND recipient_id = ?').run(callSid, recipientId);
+}
+
+/** A saved number rung through to her in the last `ms` that she did not pick up (or is still ringing). */
+export function recentUnansweredSaved(db: DB, recipientId: string, number: string, ms: number, now = Date.now()): boolean {
+  return !!db.prepare("SELECT 1 FROM calls WHERE recipient_id = ? AND caller_number = ? AND outcome = 'whitelisted' AND answered = 0 AND created_at >= ? LIMIT 1")
+    .get(recipientId, number, new Date(now - ms).toISOString());
 }
 
 /** Add a short fact about how the call ended to its reasoning (only for this person's call). */

@@ -108,6 +108,11 @@ describe('Twilio webhooks', () => {
     expect(back.text).not.toContain('<Dial');
     expect(back.text).toContain('<Record');
     expect(getCallById(deps.db, rid, 'CAs2')).toMatchObject({ outcome: 'missed' });
+    // If she picked up, the same saved number calling again soon is rung through (QA pass 4 #1).
+    addContact(deps.db, rid, { id: 'cs3', phone_number: '+15551230009', name: 'Linda', relationship: null, kind: 'trusted' });
+    await incoming('+15551230009', { CallSid: 'CAs3' });
+    await post(app, `/voice/after-dial?rid=${rid}`, { CallSid: 'CAs3', DialCallStatus: 'completed' });
+    expect((await incoming('+15551230009', { CallSid: 'CAs4' })).text).toContain('<Dial');
   });
 
   it('a saved emergency number with a failed caller-ID check still rings through, with a caution (m2)', async () => {

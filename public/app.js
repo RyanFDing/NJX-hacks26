@@ -27,7 +27,7 @@ const OUTCOME = {
   held: 'Put through with a caution',
   forwarded: 'Put through',
   whitelisted: 'Saved number',
-  hung_up: 'Hung up before a decision',
+  hung_up: 'Caller hung up',
   missed: 'did not pick up',
 };
 const SOURCE = {
@@ -440,7 +440,7 @@ async function viewPeople() {
       return h('li', { class: 'item' },
         h('div', { class: 'row' }, h('h2', { class: 'who grow', style: 'margin:0;font-size:1.15rem' }, h('a', { href: `#/p/${e}` }, p.name)), h('span', { class: 'muted' }, p.label)),
         h('div', { class: 'what' }, `GuardLine number ${fmtPhone(p.guardline_number)}`),
-        !p.live_at && !p.declined_at && h('div', { class: 'small' }, p.consent_at ? `GuardLine is paused. Turn it back on in Settings.` : `GuardLine is not answering ${p.label}'s calls yet. Finish setup step 8.`),
+        !p.live_at && !p.declined_at && h('div', { class: 'small' }, p.consent_at ? (isAdmin() ? 'GuardLine is paused. Turn it back on in Settings.' : 'GuardLine is paused. Ask the person who set up GuardLine to turn it back on.') : `GuardLine is not answering ${p.label}'s calls yet. Finish setup step 8.`),
         p.declined_at ? h('div', { class: 'small' }, `${p.label} said no, so GuardLine is off.`) : h('div', { class: 'small' }, consentLine(p)),
         !p.fallback_set && h('div', { class: 'small' }, notFinishedText(p) + ' (setup step 4)'),
         h('div', { class: 'row' }, h('a', { href: `#/p/${e}`, 'aria-label': `See calls for ${p.name}` }, 'See calls'), h('a', { href: `#/p/${e}/settings`, 'aria-label': `Settings for ${p.name}` }, 'Settings')));
@@ -833,10 +833,13 @@ async function viewSettings(rid) {
   } else if (!rec.declined_at) {
     statusKids.push(h('p', {}, `No. GuardLine is paused. Calls from numbers ${L} has not saved ring ${L}'s phone unchecked, and nothing is kept.`));
     if (!admin) statusKids.push(h('p', { class: 'small' }, 'Ask the person who set up GuardLine to turn it back on.'));
-    if (admin) {
+    if (admin && !rec.consent_at) {
+      // Without her yes, turning it back on goes through the setup call (go-live would refuse).
+      statusKids.push(h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: `#/p/${e}/setup/8` }, `Ask ${L} and turn it on`)));
+    } else if (admin) {
       const on = h('button', { type: 'button', class: 'btn primary' }, 'Turn back on');
       on.addEventListener('click', () => act(on, async () => { const r = await api('POST', `/recipients/${e}/go-live`, {}); recCache.set(rid, r && r.id ? r : { ...rec, live_at: new Date().toISOString() }); announce('GuardLine is on'); render(); }));
-      statusKids.push(h('div', { class: 'cta-row' }, on), !rec.consent_at && h('p', { class: 'small' }, h('a', { href: `#/p/${e}/setup/8` }, `${L} has not said yes yet: go to setup step 8`)));
+      statusKids.push(h('div', { class: 'cta-row' }, on));
     }
   }
   const liveSec = h('section', { class: 'card', 'aria-labelledby': 'live-h' }, ...statusKids.filter((x) => x));
