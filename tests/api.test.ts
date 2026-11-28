@@ -206,6 +206,33 @@ describe('API behaviour', () => {
     expect((await request(app).get(`/api/recipients/${rid}/calls`).set(auth)).body).toHaveLength(4);
   });
 
+  it('refuses numbers that would loop: GuardLine number equal to a real number, here or for another person', async () => {
+    const rid = addMargaret(deps.db).id;
+    expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ guardline_number: '+15550001111' })).status).toBe(400);
+    expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ real_number: '+15550002222' })).status).toBe(400);
+    const body = { name: 'Walter', label: 'Dad', real_number: '+15550007777', guardline_number: '+15550001111' };
+    expect((await request(app).post('/api/recipients').set(auth).send(body)).status).toBe(409);
+  });
+
+  it('malformed JSON is a 400, not a server error', async () => {
+    const res = await request(app).post('/api/login').set('Content-Type', 'application/json').send('{bad');
+    expect(res.status).toBe(400);
+  });
+
+  it('family codes ignore case, spaces and dashes', async () => {
+    const rid = addMargaret(deps.db).id;
+    const { body } = await request(app).post(`/api/recipients/${rid}/family-code`).set(auth);
+    const sloppy = body.code.toLowerCase().replace(/-/g, ' ');
+    expect((await request(app).post('/api/login').send({ secret: sloppy })).body.role).toBe('family');
+  });
+
+  it('a loop call is not counted as put through and cannot be trusted', async () => {
+    const rid = addMargaret(deps.db).id;
+    logCall(deps.db, { id: 'CAloop', recipient_id: rid, caller_number: '+15550002222', caller_name: null, stated_relationship: null, stated_purpose: null, knew_recipient_name: null, confidence_score: null, risk_reasoning: 'x', outcome: 'missed', decision_source: 'loop', transcript: null, created_at: new Date().toISOString() });
+    expect((await request(app).get(`/api/recipients/${rid}/summary`).set(auth)).body.week.put_through).toBe(0);
+    expect((await request(app).post(`/api/recipients/${rid}/calls/CAloop/trust`).set(auth)).status).toBe(400);
+  });
+
   it('validates settings', async () => {
     const rid = addMargaret(deps.db).id;
     expect((await request(app).patch(`/api/recipients/${rid}`).set(auth).send({ retention_days: 0 })).status).toBe(400);

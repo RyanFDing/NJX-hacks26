@@ -45,7 +45,7 @@ function str(v: unknown, max: number): string | null {
 export function visibleTo(r: RecipientRow, c: CallRecord): boolean {
   if (r.visibility === 'all') return true;
   if (c.voicemail_sid) return true;
-  return c.outcome === 'blocked' || c.outcome === 'held' || c.outcome === 'hung_up';
+  return c.outcome === 'blocked' || c.outcome === 'held' || c.outcome === 'hung_up' || c.outcome === 'missed';
 }
 
 /** The call as the dashboard sees it: no raw score, transcript parsed. */
@@ -115,6 +115,9 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (!real_number) return bad(res, 400, 'Please enter her real phone number, like 555 123 4567.');
     if (!guardline_number) return bad(res, 400, 'Please enter the GuardLine (Twilio) number, like 555 123 4567.');
     if (real_number === guardline_number) return bad(res, 400, 'Her real number and the GuardLine number must be different.');
+    if (listRecipients(db).some(o => o.real_number === guardline_number || o.guardline_number === real_number)) {
+      return bad(res, 409, "That number is already someone's real number or GuardLine number here.");
+    }
     const route = b.route === 'B' ? 'B' : 'A';
     const carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;
     try {
@@ -167,6 +170,13 @@ export function createApiRouter(deps: ApiDeps): Router {
       const d = Number(b.retention_days);
       if (!Number.isInteger(d) || d < 1 || d > 365) return bad(res, 400, 'Keep history for 1 to 365 days.');
       patch.retention_days = d;
+    }
+    const cur = req.recipient!;
+    const real = (patch.real_number as string | undefined) ?? cur.real_number;
+    const gl = (patch.guardline_number as string | undefined) ?? cur.guardline_number;
+    if (real === gl) return bad(res, 400, 'Her real number and the GuardLine number must be different.');
+    if (listRecipients(db).some(o => o.id !== cur.id && (o.real_number === gl || o.guardline_number === real))) {
+      return bad(res, 409, "That number is already someone's real number or GuardLine number here.");
     }
     try {
       res.json(toPublicRecipient(updateRecipient(db, req.recipient!.id, patch)!));
@@ -256,6 +266,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (!c || !visibleTo(req.recipient!, c)) return bad(res, 404, 'Call not found.');
     const n = normalizeNumber(c.caller_number);
     if (!n) return bad(res, 400, 'This caller has no usable number to save.');
+    if (n === req.recipient!.guardline_number || n === req.recipient!.real_number) return bad(res, 400, 'That is one of her own numbers, so it cannot be saved here.');
     const contact = { id: newId(), phone_number: n, name: str(req.body?.name, 60) ?? c.caller_name?.slice(0, 60) ?? 'Saved from a call', relationship: null, kind: 'trusted' as const };
     if (!addContact(db, req.recipient!.id, contact)) return bad(res, 409, 'That number is already saved.');
     res.status(201).json(contact);

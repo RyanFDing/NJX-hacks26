@@ -74,7 +74,9 @@ export interface GatedDecision {
 export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDecision {
   let d: ScreeningDecision = { ...input, red_flags: [...(input.red_flags || [])] };
   for (const hit of ctx.ruleHits) {
-    if (!d.red_flags.some(f => f.toLowerCase() === hit.label)) d.red_flags.push(hit.label);
+    // Skip a keyword finding the model already named in its own words ("gift cards" vs "asked for gift cards").
+    const key = hit.id.split('_')[0];
+    if (!d.red_flags.some(f => f.toLowerCase() === hit.label || f.toLowerCase().includes(key))) d.red_flags.push(hit.label);
   }
   let gate: string | undefined;
 

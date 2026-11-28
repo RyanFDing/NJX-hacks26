@@ -88,7 +88,7 @@ describe('Twilio webhooks', () => {
     const res = await incoming('+15550002222');
     expect(res.text).not.toContain('<Connect');
     expect(res.text).toContain('<Record');
-    expect(getCallById(deps.db, rid, 'CA100')).toMatchObject({ decision_source: 'loop' });
+    expect(getCallById(deps.db, rid, 'CA100')).toMatchObject({ outcome: 'missed', decision_source: 'loop' });
   });
 
   it('callback rule: someone who spoke and hung up gets through with a caution once, silent hang-ups do not', async () => {

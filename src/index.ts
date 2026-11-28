@@ -67,6 +67,14 @@ export function createApp(deps?: AppDeps): Express {
     api.use(sessionMiddleware(deps.db, deps.config));
     api.use(createApiRouter(deps));
     api.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      if ((err as { type?: string }).type === 'entity.parse.failed') {
+        res.status(400).json({ error: 'The request was not valid JSON.' });
+        return;
+      }
+      if ((err as { type?: string }).type === 'entity.too.large') {
+        res.status(413).json({ error: 'That is too long.' });
+        return;
+      }
       console.error('API error:', err instanceof Error ? err.message : err);
       res.status(500).json({ error: 'Something went wrong on the server. Please try again.' });
     });

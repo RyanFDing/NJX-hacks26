@@ -22,7 +22,8 @@ export interface ScreeningDecision {
 }
 
 /** What happened to the call. `held` means "put through with a caution". */
-export type Outcome = 'forwarded' | 'held' | 'blocked' | 'whitelisted' | 'hung_up';
+/** `missed`: she did not answer a call GuardLine had put through; the caller was offered a voice message. */
+export type Outcome = 'forwarded' | 'held' | 'blocked' | 'whitelisted' | 'hung_up' | 'missed';
 
 export type DecisionSource =
   | 'trusted'

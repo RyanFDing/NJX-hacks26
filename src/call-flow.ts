@@ -160,13 +160,6 @@ export class CallFlow {
     const record = this.record(gated, true);
     const outcome = gated.outcome!;
     const alreadyAlerted = outcome === 'blocked' && this.recentLowAlert('blocked');
-    try {
-      logCall(this.deps.db, record);
-    } catch (err) {
-      console.error(`[${this.callSid}] could not log call:`, err);
-    }
-
-    if (!alreadyAlerted) this.deps.alert(outcome, r);
 
     const base = this.deps.config.publicBaseUrl;
     const twiml = outcome === 'blocked'
@@ -184,12 +177,31 @@ export class CallFlow {
     try {
       await this.deps.control.updateCall(this.callSid, twiml);
       console.log(`[${this.callSid}] ${outcome} (${gated.source}) for caller ${maskNumber(this.callerNumber)}`);
+      this.save(record);
+      if (!alreadyAlerted) this.deps.alert(outcome, r);
     } catch (err) {
       console.error(`[${this.callSid}] could not update the call (${err instanceof Error ? err.message : err}); dropping the stream so Twilio dials her`);
-      // Even a stopped call rings through if we cannot control it: fail open.
+      // Even a stopped call rings through if we cannot control it: fail open. Record and alert
+      // what really happened: it rang her directly, with no caution (QA pass 2, issue 1).
       this.deps.dropStream();
+      const planned = { forwarded: 'put through', held: 'put through with a caution', blocked: 'stopped' }[outcome as 'forwarded' | 'held' | 'blocked'] ?? outcome;
+      this.save({
+        ...record,
+        outcome: 'held',
+        decision_source: 'error',
+        risk_reasoning: `GuardLine meant to ${planned === 'stopped' ? 'stop' : 'put through'} this call (${planned}) but could not reach Twilio, so it rang her directly without the caution. ${record.risk_reasoning ?? ''}`.trim(),
+      });
+      this.deps.alert('held', r);
     }
     this.state = 'done';
+  }
+
+  private save(record: CallRecord): void {
+    try {
+      logCall(this.deps.db, record);
+    } catch (err) {
+      console.error(`[${this.callSid}] could not log call:`, err);
+    }
   }
 
   private record(gated: GatedDecision, callerSpoke: boolean): CallRecord {

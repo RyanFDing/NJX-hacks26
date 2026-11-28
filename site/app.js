@@ -214,7 +214,9 @@ async function liveJudge({ transcript, round, ruleHits }) {
         ],
       }),
     });
-    if (!res.ok) throw new Error(`the model provider answered ${res.status}`);
+    if (res.status === 401 || res.status === 403) throw new Error('your key was not accepted');
+    if (res.status === 429) throw new Error('your key has run out of credit or hit a limit');
+    if (!res.ok) throw new Error(`the model provider had a problem (${res.status})`);
     const data = await res.json();
     return parseDecision(data.choices?.[0]?.message?.content || '', round);
   } finally {
@@ -259,7 +261,13 @@ async function onReply(ev) {
   ev.preventDefault();
   if (!own || own.busy) return;
   const text = $('#reply-input').value.trim();
-  if (!text) return;
+  if (!text) {
+    $('#reply-input').setAttribute('aria-invalid', 'true');
+    $('#reply-input').placeholder = 'Type what the caller says, then press Say it';
+    $('#reply-input').focus();
+    return;
+  }
+  $('#reply-input').removeAttribute('aria-invalid');
   $('#reply-input').value = '';
   own.transcript.push({ role: 'caller', text, timestamp: new Date().toISOString() });
   addBubble('caller', text);
@@ -286,7 +294,8 @@ async function screenRound() {
     gated = applyGates(decision, { followupsAsked: own.followups, hasFacts: false, ruleHits, vaguePurpose: isVaguePurpose(own.transcript), recipientName: RECIPIENT });
     }
   } catch (err) {
-    gated = failOpen('error', `The screener could not be reached (${err.message}), so the call is put through with a caution. That is what GuardLine does on a real call too.`, own.round);
+    const why = err.name === 'AbortError' ? 'it took too long' : /fetch|network/i.test(err.message) ? 'the provider could not be reached' : err.message;
+    gated = failOpen('error', `The screener did not answer (${why}), so the call is put through with a caution. That is what GuardLine does on a real call too.`, own.round);
     decision = gated.decision;
   }
   addBubble('note', noteFor({ decision, ruleHits }));

@@ -50,7 +50,7 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
     return;
   }
 
-  const log = (outcome: 'whitelisted' | 'held' | 'forwarded', source: 'trusted' | 'emergency' | 'callback' | 'loop', reasoning: string) =>
+  const log = (outcome: 'whitelisted' | 'held' | 'forwarded' | 'missed', source: 'trusted' | 'emergency' | 'callback' | 'loop', reasoning: string) =>
     logCall(db, {
       id: callSid, recipient_id: r.id, caller_number: from, caller_name: null, stated_relationship: null, stated_purpose: null,
       knew_recipient_name: null, confidence_score: null, risk_reasoning: reasoning, red_flags: [], outcome, decision_source: source,
@@ -59,7 +59,7 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
 
   // Loop guard: a call she did not answer, forwarded back by her carrier. Take a message instead.
   if (from === r.guardline_number) {
-    log('forwarded', 'loop', 'She did not answer a call GuardLine put through; the caller was offered a voice message.');
+    log('missed', 'loop', 'She did not answer a call GuardLine put through; the caller was offered a voice message.');
     xml(res, blockWithVoicemail({
       line: LINES.notAvailable,
       actionUrl: `${base}/voice/voicemail?rid=${rid}`,

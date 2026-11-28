@@ -9,6 +9,8 @@ export function normalizeNumber(input: string | null | undefined): string | null
   const trimmed = String(input).trim();
   const digits = trimmed.replace(/\D/g, '');
   if (trimmed.startsWith('+')) {
+    // North American numbers are exactly +1 and 10 digits; other countries 8 to 15 digits in total.
+    if (digits.startsWith('1')) return digits.length === 11 ? `+${digits}` : null;
     return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
   }
   if (digits.length === 10) return `+1${digits}`;

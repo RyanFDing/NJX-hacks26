@@ -177,8 +177,14 @@ export function randomTopic(): string {
   return `guardline-${crypto.randomBytes(15).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
 }
 
+/** Family codes are read out loud: ignore case, spaces and dashes. */
+export function normalizeFamilyCode(code: string): string {
+  const raw = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return (raw.match(/.{1,4}/g) ?? []).join('-');
+}
+
 export function hashCode(code: string): string {
-  return crypto.createHash('sha256').update(`guardline-family:${code}`).digest('hex');
+  return crypto.createHash('sha256').update(`guardline-family:${normalizeFamilyCode(code)}`).digest('hex');
 }
 
 // ── Recipients ───────────────────────────────────────────────────────────────
@@ -381,7 +387,7 @@ export interface WeekSummary { checked: number; stopped: number; caution: number
 
 export function getSummary(db: DB, recipientId: string, now = Date.now()): { week: WeekSummary; last_call_at: string | null } {
   const since = new Date(now - 7 * 86400e3).toISOString();
-  const rows = db.prepare("SELECT outcome, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome != 'whitelisted' GROUP BY outcome").all(recipientId, since) as { outcome: string; n: number; vm: number }[];
+  const rows = db.prepare("SELECT outcome, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome NOT IN ('whitelisted', 'missed') GROUP BY outcome").all(recipientId, since) as { outcome: string; n: number; vm: number }[];
   const week: WeekSummary = { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 };
   for (const r of rows) {
     week.checked += r.n;

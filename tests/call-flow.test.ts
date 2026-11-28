@@ -178,12 +178,17 @@ describe('CallFlow fails open (slice 4)', () => {
     expect(dropStream).toHaveBeenCalled();
   });
 
-  it('even a stopped call rings through if Twilio cannot be told to stop it', async () => {
-    const { deps, flow, dropStream } = setup(async () => reject);
+  it('even a stopped call rings through if Twilio cannot be told to stop it, and the record says so', async () => {
+    const { deps, r, flow, dropStream } = setup(async () => reject);
     deps.control.updateCall.mockRejectedValue(new Error('Twilio 503'));
     opening(flow, 'Buy gift cards now.');
     await vi.runAllTimersAsync();
     expect(dropStream).toHaveBeenCalled();
+    const c = getCallById(deps.db, r.id, 'CA1')!;
+    expect(c).toMatchObject({ outcome: 'held', decision_source: 'error' });
+    expect(c.risk_reasoning).toMatch(/could not reach Twilio/);
+    expect(deps.alert).toHaveBeenCalledWith('held', expect.anything());
+    expect(deps.alert).not.toHaveBeenCalledWith('blocked', expect.anything());
   });
 
   it('decides only once', async () => {
