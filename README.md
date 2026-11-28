@@ -5,10 +5,10 @@
 **Try the demo:** https://www.rding.dev/NJX-hacks26/ (sample data, nothing to install; "Be the caller" runs the real decision rules). The family dashboard and the 9-step setup are there too, on fictional data: https://www.rding.dev/NJX-hacks26/dashboard/
 
 <p>
-  <img src="docs/img/demo-home.png" alt="The demo's first screen on a phone: a sample-data banner, 'A phone line that answers strangers for your mom or dad', and a button 'Watch a scam call get stopped'." width="220">
+  <img src="docs/img/demo-home.png" alt="The demo's first screen on a phone: a sample-data banner, 'A phone line that answers strangers for your mom or dad', and a button 'Hear a scam call get stopped'." width="220">
   <img src="docs/img/demo-scam-stopped.png" alt="A sample grandson-in-jail scam call as chat bubbles, ending in a red 'Stopped' result with its warning signs." width="220">
   <img src="docs/img/dashboard-home.png" alt="The family dashboard on sample calls: this week's counts and a list of stopped and cautioned calls." width="220">
-  <img src="docs/img/dashboard-setup.png" alt="Setup step 5: how calls reach GuardLine, keeping her number or giving her a new one." width="220">
+  <img src="docs/img/dashboard-setup.png" alt="Setup step 8, Ask Dad and turn it on: what to say to your parent before GuardLine calls them to ask." width="220">
 </p>
 
 <sub>All screenshots use fictional sample data.</sub>
