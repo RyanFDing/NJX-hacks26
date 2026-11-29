@@ -64,7 +64,9 @@ const FACT_QUESTION_START = 'One more question from the family';
 
 /** The distinctive words of a saved fact: 3+ letters or digits, not a common word. */
 function factTokens(fact: string): string[] {
-  return (fact.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter(t => !COMMON_FACT_WORDS.has(t));
+  // A plural of a common word is common too ("horses", "churches"): CODE-REVIEW-5 m1.
+  const common = (t: string) => COMMON_FACT_WORDS.has(t) || (t.endsWith('es') && COMMON_FACT_WORDS.has(t.slice(0, -2))) || (t.endsWith('s') && COMMON_FACT_WORDS.has(t.slice(0, -1)));
+  return (fact.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter(t => !common(t));
 }
 
 /**
@@ -224,7 +226,7 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
 }
 
 /** The decision used when the screener fails, times out or the call runs too long: put it through with a caution. */
-export function failOpen(source: 'error' | 'timeout' | 'max_rounds', reasoning: string, iteration = 0): GatedDecision {
+export function failOpen(source: 'error' | 'timeout' | 'max_rounds' | 'busy', reasoning: string, iteration = 0): GatedDecision {
   return {
     action: 'warn',
     outcome: 'held',

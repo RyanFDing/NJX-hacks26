@@ -446,8 +446,9 @@ export interface WeekSummary { checked: number; stopped: number; caution: number
 /** `from`: count from this time instead of the last 7 days (the weekly push counts from its last send). */
 export function getSummary(db: DB, recipientId: string, now = Date.now(), allVisible = false, from?: string): { week: WeekSummary; last_call_at: string | null } {
   const since = from ?? new Date(now - 7 * 86400e3).toISOString();
-  // A call that rang straight through without a check is counted on its own, not as checked (CODE-REVIEW-3 m2).
-  const rows = db.prepare("SELECT outcome, decision_source = 'direct' AS direct, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL AND caller_number != '' AND (? OR outcome IN ('blocked', 'held', 'hung_up'))) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome NOT IN ('whitelisted', 'missed') AND is_test = 0 GROUP BY outcome, direct").all(allVisible ? 1 : 0, recipientId, since) as { outcome: string; direct: number | null; n: number; vm: number }[];
+  // A call that rang through without a check (GuardLine had a problem, or too many calls at once) is
+  // counted on its own, not as checked (CODE-REVIEW-3 m2, CODE-REVIEW-5 m2).
+  const rows = db.prepare("SELECT outcome, decision_source IN ('direct', 'busy') AS direct, COUNT(*) AS n, SUM(voicemail_sid IS NOT NULL AND caller_number != '' AND (? OR outcome IN ('blocked', 'held', 'hung_up'))) AS vm FROM calls WHERE recipient_id = ? AND created_at >= ? AND outcome NOT IN ('whitelisted', 'missed') AND is_test = 0 GROUP BY outcome, direct").all(allVisible ? 1 : 0, recipientId, since) as { outcome: string; direct: number | null; n: number; vm: number }[];
   const week: WeekSummary = { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0, not_checked: 0 };
   for (const r of rows) {
     week.messages += r.vm || 0;

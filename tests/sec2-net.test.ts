@@ -122,7 +122,7 @@ describe('security review 2: network limits', () => {
     await expect.poll(() => deps.control.updateCall.mock.calls.length).toBe(1);
     expect(deps.control.updateCall.mock.calls[0][0]).toBe('CAcap2');
     expect(deps.control.updateCall.mock.calls[0][1]).toContain('kind=held');
-    expect(getCallById(deps.db, r.id, 'CAcap2')).toMatchObject({ outcome: 'held', decision_source: 'error' });
+    expect(getCallById(deps.db, r.id, 'CAcap2')).toMatchObject({ outcome: 'held', decision_source: 'busy' });
     expect(deps.alert.mock.calls.filter(c => c[0] === 'held')).toHaveLength(1);
     expect(rt.connections()).toBe(1); // no voice session was opened for the over-cap call
     expect(activeCallCount()).toBe(1);

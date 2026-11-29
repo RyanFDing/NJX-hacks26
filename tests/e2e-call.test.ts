@@ -315,7 +315,7 @@ describe('end-to-end calls (Twilio and OpenAI faked at the edges)', () => {
     expect(twiml).toContain(`>${gl.r.real_number}</Number></Dial>`);
     expect(attr(twiml, /<Number url="([^"]+)"/)).toContain('kind=held');
     await expect.poll(() => getCallById(gl.deps.db, gl.r.id, second.sid)?.outcome).toBe('held');
-    expect(getCallById(gl.deps.db, gl.r.id, second.sid)).toMatchObject({ decision_source: 'error', caller_number: OTHER_CALLER });
+    expect(getCallById(gl.deps.db, gl.r.id, second.sid)).toMatchObject({ decision_source: 'busy', caller_number: OTHER_CALLER });
     // No voice session for the second call, and the first is still being screened.
     await tick(50);
     expect(rt.handshakes).toHaveLength(1);

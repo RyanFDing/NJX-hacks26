@@ -3,6 +3,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/index.js';
 import { isInternalHost } from '../src/api.js';
+import { sendAlert, buildAlert } from '../src/alerts.js';
+import { callerSaidAFact, FOLLOWUP_TEMPLATES } from '../src/core/index.js';
 import { resetAuthFailures } from '../src/auth.js';
 import { makeDeps, ADMIN, BASE } from './helpers.js';
 
@@ -24,5 +26,20 @@ describe('logout', () => {
       await request(app).post(path).set('Origin', BASE).set('Cookie', cookie);
       expect((await request(app).get('/api/me').set('Cookie', cookie)).status).toBe(401);
     }
+  });
+});
+
+describe('code review 5 minors', () => {
+  it('pushes never follow a redirect', async () => {
+    let init: any;
+    const f = (async (_u: string, i: any) => { init = i; return new Response('ok'); }) as any;
+    await sendAlert({ ntfy_server: 'https://ntfy.sh', ntfy_topic: 'guardline-x', ntfy_token: null }, buildAlert('held', { label: 'Mom', alert_forwarded: 0 })!, undefined, f);
+    expect(init.redirect).toBe('error');
+  });
+  it('a plural of a common word in a saved fact does not count as saying the fact', () => {
+    const t = (role: 'caller' | 'receptionist', text: string) => ({ role, text, timestamp: 't' });
+    const transcript = [t('receptionist', FOLLOWUP_TEMPLATES.fact('horse')), t('caller', 'The horses?')];
+    expect(callerSaidAFact(transcript, ['Our horses were Thunder and Lightning.'], 'Margaret')).toBe(false);
+    expect(callerSaidAFact([...transcript, t('caller', 'Thunder, I think.')], ['Our horses were Thunder and Lightning.'], 'Margaret')).toBe(true);
   });
 });

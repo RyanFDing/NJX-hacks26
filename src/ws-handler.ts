@@ -175,7 +175,7 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
         const forPerson = [...active].filter(f => f.recipientId === recipient.id).length;
         if (activeCallCount() >= deps.config.maxScreenings || forPerson >= deps.config.maxScreeningsPerPerson) {
           console.warn(`[${current.callSid}] too many calls being checked at once (${activeCallCount()} in all, ${forPerson} for this person); putting it through with a caution`);
-          void current.finish(failOpen('error', 'Too many calls were being checked at once, so this call was put through with a caution.'));
+          void current.finish(failOpen('busy', 'Too many calls were being checked at once, so this call was put through with a caution.'));
           return;
         }
         active.add(current);

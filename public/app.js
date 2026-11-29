@@ -200,7 +200,7 @@ const callLabel = (c) => (c.decision_source === 'direct' ? 'Put through, not che
 const outcomeBadge = (o) => h('span', { class: `badge ${oclass(o)}` }, h('span', { class: 'oicon small-icon' }, icon(o)), ' ', outcomeLabel(o));
 const outcomeIcon = (o) => h('span', { class: `oicon ${oclass(o)}` }, icon(o));
 // Only say what the data supports: "sure" on a stop, "not sure" on a caution, and for a clean put-through only that no warning signs were found.
-const sureText = (c) => (c.decision_source === 'direct' ? '' : c.outcome === 'blocked' ? (c.sure === true ? 'GuardLine was sure' : '')
+const sureText = (c) => (c.decision_source === 'direct' || c.decision_source === 'busy' ? '' : c.outcome === 'blocked' ? (c.sure === true ? 'GuardLine was sure' : '')
   : c.outcome === 'held' ? (c.sure === false ? 'GuardLine was not sure' : '')
   : c.outcome === 'forwarded' && !(c.red_flags && c.red_flags.length) ? 'No warning signs found' : '');
 

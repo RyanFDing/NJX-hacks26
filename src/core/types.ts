@@ -38,4 +38,6 @@ export type DecisionSource =
   | 'caller'
   | 'loop'
   /** Rang straight through with no check and no warning to her (restart, or Twilio unreachable). */
-  | 'direct';
+  | 'direct'
+  /** Too many calls were being checked at once: put through with the caution and no check (security review 2 M3). */
+  | 'busy';
