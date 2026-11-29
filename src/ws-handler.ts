@@ -153,6 +153,9 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
 
       if (msg.event === 'start') {
         if (flow) return;
+        // Shutdown began after this socket opened: refuse it now so Twilio's fallback <Dial> rings her,
+        // instead of starting a check the force-kill would cut (FAIL-OPEN-REVIEW-2 m1).
+        if (closing) { twilioWs.close(); return; }
         const p = takePendingStream(msg.start?.customParameters?.token, msg.start?.callSid);
         const recipient = p ? getRecipient(deps.db, p.recipientId) : null;
         if (!p || !recipient) {
