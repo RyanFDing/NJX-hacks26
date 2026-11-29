@@ -31,7 +31,7 @@ GuardLine's own log lines hold only these things:
 - one line per call: the call id, the outcome and why, and the caller's number shortened to its last 4 digits;
 - failures, in plain words.
 
-As a backstop, `src/log-hygiene.ts` checks every line before it is written, including error messages from Twilio or the model provider, which sometimes repeat a phone number. It masks phone numbers and email addresses (`[number …09]`, `[email]`) and cuts lines over 600 characters. `tests/ops.test.ts` checks that a call that goes wrong in many ways leaves no number, email or call text in the log.
+As a backstop, `src/log-hygiene.ts` checks every line before it is written, including error messages from Twilio or the model provider, which sometimes repeat a phone number. It masks phone numbers and email addresses (`[number …09]`, `[email]`) and cuts lines over 600 characters. A crash report goes through the same check. `tests/ops.test.ts` checks that a call that goes wrong in many ways leaves no number, email or call text in the log.
 
 That backstop does not catch names, street addresses or keys. If a provider's error message ever quoted one of those, it could appear in the log. GuardLine's own lines never include call text, passwords or keys. Even so, never paste logs anywhere public.
 

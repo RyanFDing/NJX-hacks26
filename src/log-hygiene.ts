@@ -55,3 +55,16 @@ export function installLogHygiene(target: Console = console): () => void {
   marked.__guardlineHygiene = restore;
   return restore;
 }
+
+/**
+ * Node prints an uncaught error itself, straight to stderr, past the console methods above. Route it
+ * through console.error instead, then exit as Node would (code 1); the host restarts the server, and
+ * a call whose media stream drops rings through to her (the <Dial> after <Connect>).
+ */
+export function logCrash(err: unknown, exit: (code: number) => void = (c) => process.exit(c)): void {
+  try { console.error('GuardLine stopped on an unexpected error:', err); } finally { exit(1); }
+}
+
+export function installCrashLogging(): void {
+  process.on('uncaughtException', (err) => logCrash(err));
+}

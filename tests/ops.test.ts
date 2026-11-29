@@ -6,7 +6,7 @@ import type { AddressInfo } from 'net';
 import type { Server } from 'http';
 import { getCallById } from '../src/db.js';
 import { LINES } from '../src/core/lines.js';
-import { installLogHygiene, redactLogText, MAX_LOG_LINE } from '../src/log-hygiene.js';
+import { installLogHygiene, redactLogText, MAX_LOG_LINE, logCrash } from '../src/log-hygiene.js';
 import { makeDeps, makeConfig, makeDb, addMargaret } from './helpers.js';
 
 const cleanups: (() => void)[] = [];
@@ -172,6 +172,19 @@ describe('log hygiene', () => {
     const out = redactLogText('x'.repeat(MAX_LOG_LINE + 500));
     expect(out.length).toBeLessThan(MAX_LOG_LINE + 60);
     expect(out).toMatch(/500 characters cut/);
+  });
+
+  it('a crash is logged through the same filter, then exits 1 as Node would', () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => { lines.push(a.map(String).join(' ')); });
+    const restore = installLogHygiene();
+    const exit = vi.fn();
+    try {
+      logCrash(new Error("The 'To' number +15558675309 is not valid"), exit);
+    } finally { restore(); spy.mockRestore(); }
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(lines.join('\n')).toContain('GuardLine stopped on an unexpected error');
+    expect(lines.join('\n')).not.toMatch(/867.?5309/);
   });
 
   it('a whole call that goes wrong in every way leaves no number, email or call text in the logs', async () => {
