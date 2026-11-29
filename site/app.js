@@ -305,7 +305,7 @@ function showResult(final, { questions, seconds, offline = false, typed = false,
     ${typed ? '' : chipsHtml(final.decision.red_flags)}
     ${offline && outcome === 'held' && final.decision.red_flags.length ? `<p class="caption">In the real product an AI judges this call too. It is stopped only if the AI is near-certain and names a reason: <a href="#play/grandchild-bail">see the grandson call (sample)</a>.</p>` : ''}
     ${whisper ? `<p class="whisper-note"><strong>Margaret heard first:</strong> “${esc(whisper)}”</p>` : ''}
-    <div class="actions" style="margin-top:16px">${callId ? `<a class="btn small primary" href="#call/${callId}">See what ${FAMILY} sees</a>` : ''}<a class="btn small" href="#try">Try another call</a><a class="btn small" href="#setup">Set it up for a parent</a></div>
+    <div class="actions" style="margin-top:16px">${callId ? `<a class="btn small primary" href="#call/${callId}">See what the family sees</a>` : ''}<a class="btn small" href="#try">Try another call</a><a class="btn small" href="#setup">Set it up for a parent</a></div>
   </div>`;
   const card = $('#player-result').querySelector('.result');
   if (card) { card.setAttribute('tabindex', '-1'); card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }); }
