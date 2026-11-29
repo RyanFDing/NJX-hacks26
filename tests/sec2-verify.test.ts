@@ -43,3 +43,12 @@ describe('code review 5 minors', () => {
     expect(callerSaidAFact([...transcript, t('caller', 'Thunder, I think.')], ['Our horses were Thunder and Lightning.'], 'Margaret')).toBe(true);
   });
 });
+
+describe('GET /api/session', () => {
+  it('answers 200 with role null when signed out, and the role when signed in', async () => {
+    const app = createApp(makeDeps());
+    expect((await request(app).get('/api/session')).body).toEqual({ role: null });
+    expect((await request(app).get('/api/session').set('Authorization', `Bearer ${ADMIN}`)).body).toMatchObject({ role: 'admin' });
+    expect((await request(app).get('/api/me')).status).toBe(401);
+  });
+});

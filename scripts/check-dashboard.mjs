@@ -64,6 +64,7 @@ async function api(route) {
   const hasCookie = S.loggedIn;
   if (p === '/login') { if (body.secret === 'toomany') return json(route, 429, { error: 'Too many tries.' }); if (body.secret !== 'family-pass' && body.secret !== 'admin-pass') return json(route, 401, { error: 'Wrong.' }); S.loggedIn = true; S.role = body.secret === 'admin-pass' ? 'admin' : 'family'; return json(route, 200, S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' }); }
   if (p === '/logout') { S.loggedIn = false; return json(route, 200, { ok: true }); }
+  if (p === '/session') return json(route, 200, !hasCookie ? { role: null } : S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' });
   if (!hasCookie) return json(route, 401, { error: 'Sign in first.' });
   if (p === '/me') return json(route, 200, S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' });
   if (p === '/service-status') return json(route, 200, { ok: S.svcOk, consecutive_failures: S.svcOk ? 0 : 3, last_failure_at: S.svcOk ? null : iso(2), last_success_at: iso(30) });

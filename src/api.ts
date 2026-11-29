@@ -143,6 +143,12 @@ export function createApiRouter(deps: ApiDeps): Router {
     res.json({ ok: true });
   });
 
+  // "Am I signed in?" without a 401: the sign-in page asks this on every load, and a 401 there showed
+  // as an error in the browser console (QA passes 7 to 9). /me keeps its 401 for scripts.
+  router.get('/session', (req, res) => {
+    res.json(req.session ? { role: req.session.role, recipientId: req.session.recipientId } : { role: null });
+  });
+
   router.use(requireSession);
   router.get('/me', (req, res) => {
     res.json({ role: req.session!.role, recipientId: req.session!.recipientId });

@@ -7,6 +7,7 @@ All `/api` routes need a session, except `POST /api/login`. JSON in and out. Err
 | method | path | body | result |
 |---|---|---|---|
 | POST | `/api/login` | `{ "secret": "..." }` (the admin password or a family code) | `200 { role: "admin" \| "family", recipientId?: string }` and an HttpOnly cookie `gl_session` (7 days). `401` on a wrong secret. `429` after 10 wrong tries in 15 minutes from one address (an IPv6 address counts by its /64), or after 100 wrong tries in 15 minutes from all addresses together. A request with the correct admin secret as a `Bearer` header is still accepted while an address is locked out. Changes (any non-GET) need an `Origin` equal to `PUBLIC_BASE_URL`. |
+| GET | `/api/session` | | `200 { role: "admin" \| "family", recipientId?: string }` when signed in, `200 { role: null }` when not (no 401, so the sign-in page loads without a console error). |
 | POST | `/api/logout` | | `200 { ok: true }`, cookie cleared. Ends every session of that role (or that family code), so a copied cookie stops working; other devices with the same login are signed out too. |
 | GET | `/api/me` | | `200 { role, recipientId? }` or `401` |
 

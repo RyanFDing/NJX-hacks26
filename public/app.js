@@ -310,7 +310,7 @@ async function render() {
     if (!session && hash !== '#/login') {
       // Server down or erroring: show the error page with Try again, not the sign-in form, so nobody
       // thinks their password is wrong (relay review 1500, UI #2).
-      try { session = await api('GET', '/me'); } catch (e) { if (e.status !== 401) throw e; session = null; }
+      try { const s = await api('GET', '/session'); session = s && s.role ? s : null; } catch (e) { if (e.status !== 401) throw e; session = null; }
       if (gen !== renderGen) return;
     }
     if (!session) {
