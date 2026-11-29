@@ -27,7 +27,7 @@ A day of work turned a one-person demo into something a non-engineer could, in p
 
 **Money to build.** The repo records no spend for the AI sessions and I have not invented one.
 
-**Money to run.** `docs/COSTS.md` estimates about $0.04 for a stopped call, about $0.11 for a put-through call, and $5 to $21 a month for one person at five unknown calls a day (fixed part $4.99: number, server, volume). It is an unverified estimate: the author's session could not open any provider pricing page, so every price comes from web-search summaries, and several inputs (audio tokens per minute, transcription and screener prices) are marked "from memory, unverified". The pricing-page links are in the file; confirm them before quoting a figure.
+**Money to run.** `docs/COSTS.md` estimates about $0.04 for a stopped call, about $0.11 for a put-through call, and about $15 to $21 a month for one person at five unknown calls a day, of which $4.99 is fixed (number, server, volume). It is an unverified estimate: the author's session could not open any provider pricing page, so every price comes from web-search summaries, and several inputs (audio tokens per minute, transcription and screener prices) are marked "from memory, unverified". The pricing-page links are in the file; confirm them before quoting a figure.
 
 **Effort.**
 
@@ -36,7 +36,7 @@ A day of work turned a one-person demo into something a non-engineer could, in p
 | Commits on `finish` not on `main` | 196 | `git log --oneline main..finish` |
 | Diff size | 157 files, 18,419 insertions, 4,890 deletions | `git diff --stat main..finish` |
 | Wall clock of the commits | 03:38 to 17:11 PST on 2026-11-28 | `git log` dates |
-| Tests | 66 passing at the audit; 262 logged in HANDOFF at 17:01 (counting `it(` lines in `tests/` gives 66 at `main` and 222 now, because parameterised tests expand) | `docs/AUDIT.md`, HANDOFF progress |
+| Tests | 66 passing at the audit; 262 logged in HANDOFF at 17:01; 335 at 17:20 once the parallel lanes added red-team and launch-kit tests (counting `it(` lines undercounts, because parameterised tests expand) | `docs/AUDIT.md`, HANDOFF progress |
 | `src/` size | about 1,540 lines at `main`, about 4,560 now (my `wc` of the git trees; HANDOFF's "about 3,000" at the start disagrees, so treat both loosely) | git |
 | Review files | 36 in `docs/reviews/`: 8 QA passes, 4 code reviews plus one of the PRO-BAR diff, 2 security reviews and a verification, 2 accessibility reviews, about 10 psychologist reviews, a fail-open review, a claims audit, a docs walkthrough, a deck critic, a polish review, relay reviews at 07:00, 11:00 and 15:00 | `docs/reviews/` |
 
@@ -49,12 +49,12 @@ Totals read from the top of each review file: the fail-open review had 2 blocker
 1. **Fail-open that fails closed in a loop.** The automatic fallback dialled her with the caller's own number, which her phone silences on the recommended route, and her carrier sent it straight back. The caller would ring forever, with no record, exactly when the server was down. Same review: other loops on silenced numbers. Source: `docs/reviews/FAIL-OPEN-REVIEW.md` B1. A second case: a saved number that rang again within 90 seconds of an unanswered ring was sent to a voice-message prompt and never rang her (`CODE-REVIEW-2.md` B1).
 2. **Consent promised before it was true.** Consent was asked on the first put-through call, after calls had already been screened, and the prompt had no "no" (`PSYCH-DASHBOARD-REVIEW.md` B1). The dashboard then labelled it "Confirmed by her". The fix was to take consent on a setup call before the number goes live (`docs/PRO-BAR.md` B1). A later walk found setup step 5 still changed her phone before she said yes, so a "no" left her callers cut off (`PSYCH-SETUP-WALK.md` B1); those steps moved to after her yes.
 3. **The sample dashboard taught surveillance.** It showed transcripts for clean calls that the real default keeps nothing for. Fix: sample rows read "Put through. No details kept (her choice)", and widening needs her own key press (`docs/PRO-BAR.md` M3).
-4. **An emergency word list is a recipe for scammers.** The public How-it-works page listed the words that are never stopped (`docs/PRO-BAR.md` minor). It came off the page, and the demo stopped showing "Emergency mentioned: yes/no". The list still ships in the open-source core, which `docs/DECISIONS.md` says plainly.
+4. **An emergency word list is a recipe for scammers.** The public How-it-works page listed the words that are never stopped (`docs/PRO-BAR.md` minor). It came off the page, and on calls a visitor types into the demo the decision card no longer says whether an emergency was heard. The list still ships in the open-source core, which `docs/DECISIONS.md` says plainly.
 5. **Caution push wording.** The push said she "took a call" and "heard a spoken caution" before her phone had rung, and a unit test pinned the wrong sentence (`CODE-REVIEW-4.md` M1). The test had been written to match the text, so it protected the error.
 6. **Deleted data surviving in the DB file.** "Permanently deletes" was not true: deleted transcripts stayed readable in the SQLite file and in every later backup (`1100-review.md` M1). Fixed with `secure_delete`, a checkpoint and a test.
 7. **A visitor's API key could go to any host.** The sample site's "API address" field let a key be sent anywhere (`SITE-CODE-REVIEW.md` blocker 1). It is now locked to `api.openai.com`, in the code and in the CSP.
 8. **Promise lines nobody had tested.** "If anything breaks, her phone still rings" appeared in the README and demo scripts while the fallback had never run on a real account (`CLAIMS-AUDIT.md` B1). The deck also said the hackathon build took a real call on stage, which nothing in the repo supports (`PSYCH-LAUNCH-REVIEW.md` B1). Both were reworded.
-9. **Prompt-injection in the scoring.** A model-set "fact matched" flag could turn a hold into a clean put-through (`SECURITY-REVIEW-2.md` H1). A first fix was itself incomplete and the verification pass caught that (`SECURITY-REVIEW-2-VERIFY.md` MAJOR 1).
+9. **Trusting a flag the model sets.** A model-set "fact matched" flag could turn a hold into a clean put-through (`SECURITY-REVIEW-2.md` H1). A first fix was itself incomplete and the verification pass caught that (`SECURITY-REVIEW-2-VERIFY.md` MAJOR 1).
 10. **Ordinary state bugs.** "Add another person" overwrote the last person because the wizard state was never reset (`DASHBOARD-CODE-REVIEW.md` blocker 1).
 
 ## What is still not proven
@@ -77,4 +77,4 @@ Totals read from the top of each review file: the fail-open review had 2 blocker
 6. **Treat model output as untrusted input.** A flag set by the model changed the decision. Anything a model can emit that lowers a safety gate needs a second condition it cannot control.
 7. **Use independent reviewers of different kinds.** Security, fail-open, psychology, claims, accessibility and QA each found things the others did not. Fresh reviewers caught flaws in earlier fixes, so verify the fix as well as the finding.
 8. **Setup is the product.** For a consumer app the first twenty minutes decide whether anyone gets there. Real setup still needs accounts, a card and a phone-carrier change, and nobody has watched a non-engineer do it. Test with a real person early.
-9. **Be plain about money and about what is unproven.** Unit costs and "not yet run on a real line" belong in the README. It is also the only claim a judge can't knock down.
+9. **Be plain about money and about what is unproven.** Unit costs and "not yet run on a real line" belong in the README.
