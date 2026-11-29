@@ -41,7 +41,7 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - One install per family (security review 2, H2): the README, DEPLOY, COSTS, the verdict and the public setup page now say one install is for one family with one trusted admin, and unrelated families must not share one, because the admin password reads everything. The per-family owner role is a design note only (`docs/next/FAMILY-OWNER-ROLE.md`).
 
 - Security review 2 trade-offs, each easy to reverse in `src/auth.ts` or `src/ws-handler.ts`:
-  - The correct admin Bearer secret now works while an address is locked out (your Azure finding). That means the lockout no longer slows guessing through Bearer: a guess gets 200 or 429. It rests on the secret being strong (the deploy script makes a random one; a hand-set one must be at least 12 characters). Use a long random `ADMIN_SECRET`.
+  - The correct admin Bearer secret works while an address is locked out after a few wrong tries (your Azure finding). Wrong Bearer secrets are still counted while locked, and after 30 wrong tries from one address, or 100 from everyone, even the correct secret waits 15 minutes, so a locked-out address cannot keep guessing (security review 2 verify, MAJOR 2). Use a long random `ADMIN_SECRET` all the same.
   - A global ceiling of 100 failed logins per 15 minutes means anyone can lock everyone out of the login form for 15 minutes. Calls and the Bearer secret are not affected.
   - Logging out ends every session of that role or family code, so a copied cookie stops working, but so does the same login on other devices.
   - The Origin check now accepts only `PUBLIC_BASE_URL`, so local development opened on another host cannot save changes.

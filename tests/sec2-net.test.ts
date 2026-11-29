@@ -147,6 +147,12 @@ describe('security review 2: sign-in limits', () => {
     expect((await request(app).get('/api/me').set('Authorization', `Bearer ${ADMIN}`)).status).toBe(200);
   });
 
+  it('a locked-out address cannot keep guessing: wrong Bearer secrets still count, and past 30 even the right one is refused', async () => {
+    const app = createApp(makeDeps());
+    for (let i = 0; i < 30; i++) await request(app).get('/api/me').set('Authorization', `Bearer wrong-${i}`);
+    expect((await request(app).get('/api/me').set('Authorization', `Bearer ${ADMIN}`)).status).toBe(429);
+  });
+
   it('M2: wrong logins from many addresses in one IPv6 /64 share one limit', async () => {
     const app = v6app();
     let last = 0;
@@ -161,8 +167,8 @@ describe('security review 2: sign-in limits', () => {
     const app = v6app();
     for (let i = 0; i < 100; i++) await request(app).post('/api/login').set('X-Forwarded-For', `198.51.100.${i}`).send({ secret: 'wrong' });
     expect((await request(app).post('/api/login').set('X-Forwarded-For', '203.0.113.200').send({ secret: 'wrong' })).status).toBe(429);
-    // Bearer with the right secret still works.
-    expect((await request(app).get('/api/me').set('X-Forwarded-For', '203.0.113.200').set('Authorization', `Bearer ${ADMIN}`)).status).toBe(200);
+    // Past the global ceiling even the right Bearer secret waits, or many addresses could keep guessing.
+    expect((await request(app).get('/api/me').set('X-Forwarded-For', '203.0.113.200').set('Authorization', `Bearer ${ADMIN}`)).status).toBe(429);
   });
 
   it('M2: 30,000 new addresses never block the event loop', () => {

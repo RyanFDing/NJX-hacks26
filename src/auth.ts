@@ -162,7 +162,7 @@ function bump(m: Map<string, Counter>, key: string, windowMs: number, now: numbe
 // ── Failed sign-ins ──────────────────────────────────────────────────────────
 // One budget per address (/64 for IPv6) for both the login form and Bearer headers: 10 wrong
 // secrets in 15 minutes, and 100 from everyone together, so many addresses cannot add up to an
-// unlimited guess rate (security review 2 M2). A correct Bearer secret is never refused (see below);
+// unlimited guess rate (security review 2 M2). A correct Bearer secret gets through an ordinary lockout but not the hard ceiling (see below);
 // the login form is (a stranger can lock the dashboard, never the calls).
 // shortcut: in memory, per process (one machine).
 const FAIL_WINDOW_MS = 15 * 60_000;
@@ -187,6 +187,18 @@ export function authBlocked(req: Request, now = Date.now()): boolean {
   return !!f && f.reset > now && f.count >= FAIL_MAX;
 }
 
+/**
+ * Past this many wrong secrets from one address, or the global ceiling, even the correct Bearer
+ * secret is refused, so a locked-out address cannot keep guessing and learn the answer from a 200
+ * (security review 2 verify, MAJOR 2). Below it, the owner who mistyped a few times still gets in.
+ */
+const HARD_FAIL_MAX = 30;
+export function authHardBlocked(req: Request, now = Date.now()): boolean {
+  if (globalFailures.reset > now && globalFailures.count >= GLOBAL_FAIL_MAX) return true;
+  const f = failures.get(clientIp(req));
+  return !!f && f.reset > now && f.count >= HARD_FAIL_MAX;
+}
+
 export function noteAuthFailure(req: Request, now = Date.now()): void {
   bump(failures, clientIp(req), FAIL_WINDOW_MS, now);
   if (globalFailures.reset <= now) globalFailures = { count: 0, reset: now + FAIL_WINDOW_MS };
@@ -206,13 +218,15 @@ export function sessionMiddleware(db: Database.Database, config: Config) {
   return (req: Request, res: Response, next: NextFunction) => {
     const auth = req.headers.authorization;
     if (auth?.startsWith('Bearer ')) {
-      // The secret is compared (in constant time) before the lockout is looked at: a correct
-      // secret always works, wrong ones stay limited (Azure deploy finding).
-      if (!safeEqual(auth.slice(7), config.adminSecret)) {
-        if (authBlocked(req)) {
-          res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
-          return;
-        }
+      // A correct secret works through an ordinary lockout (Azure deploy finding), but every wrong
+      // one is counted, even while locked, and past the hard ceiling nothing gets in.
+      const right = safeEqual(auth.slice(7), config.adminSecret);
+      if (authHardBlocked(req) || (!right && authBlocked(req))) {
+        if (!right) noteAuthFailure(req);
+        res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
+        return;
+      }
+      if (!right) {
         noteAuthFailure(req);
         res.status(401).json({ error: 'Please sign in.' });
         return;
@@ -220,7 +234,7 @@ export function sessionMiddleware(db: Database.Database, config: Config) {
       req.session = { role: 'admin', ver: '', exp: Date.now() + 60_000 };
     } else {
       req.session = readSessionToken(readCookie(req, COOKIE), db, config) ?? undefined;
-      if (req.method === 'POST' && req.path === '/logout' && req.session) {
+      if (req.method === 'POST' && /^\/logout\/?$/i.test(req.path) && req.session) {
         try { revokeSessions(db, req.session); } catch (err) { console.error('Could not end the sessions at logout:', err instanceof Error ? err.message : err); }
       }
     }
