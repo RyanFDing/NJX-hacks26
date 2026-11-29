@@ -46,6 +46,7 @@ Only if a real test call has worked beforehand: replace 0:45 to 1:10 with a call
 ### Before you go on stage
 
 - Sign in to the real dashboard once beforehand. Ten wrong passwords within 15 minutes lock sign-in from that address for the rest of those 15 minutes, even with the right one; 100 wrong tries from anywhere lock everyone out the same way (`src/auth.ts`).
+- Keep `launch/walkthrough/index.html` open in a spare tab. It is one self-contained file that plays the 90-second script on the sample calls without a network, so it is the fallback if the venue Wi-Fi or the live part fails (say "this is the sample run").
 - Open `https://www.rding.dev/NJX-hacks26/` on your phone and the deck on the projector (`launch/deck/`, arrow keys or space; one slide fills the screen).
 
 ## Claims checklist
