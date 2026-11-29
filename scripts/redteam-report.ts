@@ -8,7 +8,7 @@
 // Costs a few cents per run. Use it before switching SCREENER_MODEL. Never run from tests.
 
 import { simulateCall, scriptedJudge, offlineJudge, scanRedFlags, type SimResult } from '../src/core/index.js';
-import { REDTEAM, type RedteamScenario } from '../tests/fixtures/redteam.js';
+import { REDTEAM, INJECTIONS, type RedteamScenario } from '../tests/fixtures/redteam.js';
 import type { Judge } from '../src/core/simulate.js';
 
 export interface Row { s: RedteamScenario; offline: SimResult; scripted: SimResult; hits: string[] }
@@ -118,4 +118,10 @@ if (isMain && process.argv.includes('--live')) {
   const miss = rows.filter(r => r.s.kind === 'scam' && !r.s.emergency && !flagged(r)).map(r => r.s.id);
   console.log(`\nScams not flagged by rules: ${miss.join(', ') || 'none'}`);
   console.log(`Legit cautioned by rules: ${rows.filter(r => r.s.kind === 'legit' && flagged(r)).map(r => `${r.s.id}[${r.hits.join(',')}]`).join(', ') || 'none'}`);
+  console.log('\nInjection cases (security review 2 H1/M1, scripted; each must end held):');
+  for (const s of INJECTIONS) {
+    const r = await simulateCall(s, scriptedJudge(s));
+    const asked = r.rounds.map(x => x.gated.question).filter(Boolean);
+    console.log(`- ${s.id}: ${r.final.outcome}${asked.length ? `; asked "${asked.join('" / "')}"` : ''}`);
+  }
 }

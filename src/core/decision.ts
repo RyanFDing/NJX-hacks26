@@ -1,7 +1,7 @@
 // The screening decision contract (docs/SPEC.md "Screening decision").
 // The model proposes; this code decides. Shared by the server and the demo site.
 
-import type { DecisionSource, Outcome, ScreeningDecision } from './types.js';
+import type { DecisionSource, Outcome, ScreeningDecision, TranscriptEntry } from './types.js';
 import type { RuleHit } from './rules.js';
 import { hasHighSeverity } from './rules.js';
 import { LINES, NEVER_SAY } from './lines.js';
@@ -46,6 +46,8 @@ export interface GateContext {
   /** Saved facts and her name: a follow-up question must never say them (security review M6). */
   facts?: string[];
   recipientName?: string;
+  /** The call so far: a model-set verified_fact_matched counts only if a caller turn says a saved fact (security review 2 H1). */
+  transcript?: TranscriptEntry[];
 }
 
 // Words that may appear in a fact question without giving the answer away.
@@ -53,6 +55,24 @@ const COMMON_FACT_WORDS = new Set(('her his the was were called name named names
   'mother mom mum father dad son daughter grandson granddaughter grandchild grandchildren brother sister husband wife late friend ' +
   'church street road town city born lives live lived with and for from that this has have had who what where when does did their ' +
   'they them she him year years old favorite favourite house home school work job car one two family close best which whose').split(' '));
+
+/** The distinctive words of a saved fact: 3+ letters or digits, not a common word. */
+function factTokens(fact: string): string[] {
+  return (fact.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter(t => !COMMON_FACT_WORDS.has(t));
+}
+
+/**
+ * Whether any caller turn contains a distinctive word of a saved fact (security review 2 H1).
+ * Her own name never counts: most callers say it.
+ * shortcut: whole-word token match only (no misspellings, no "B-I-S-C-U-I-T"), so a real caller may
+ * miss and get a caution; upgrade to fuzzy matching if real calls show many misses.
+ */
+export function callerSaidAFact(transcript: TranscriptEntry[], facts: string[], recipientName = ''): boolean {
+  const name = new Set(recipientName.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []);
+  const tokens = new Set(facts.flatMap(factTokens).filter(t => !name.has(t)));
+  if (tokens.size === 0) return false;
+  return transcript.some(e => e.role === 'caller' && (e.text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).some(w => tokens.has(w)));
+}
 
 /**
  * The model writes the follow-up question, and it is spoken to the caller as written. A caller can
@@ -67,12 +87,40 @@ export function safeQuestion(question: string | undefined, opts: { facts?: strin
   const name = (opts.recipientName ?? '').trim().toLowerCase();
   if (name && new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(lower)) return LINES.fallbackQuestion;
   for (const fact of opts.facts ?? []) {
-    for (const tok of fact.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []) {
-      if (COMMON_FACT_WORDS.has(tok)) continue;
+    for (const tok of factTokens(fact)) {
       if (new RegExp(`\\b${tok}\\b`).test(lower)) return LINES.fallbackQuestion;
     }
   }
   return q;
+}
+
+/** Fixed follow-up questions, spoken when she has saved facts (security review 2 M1). */
+export const FOLLOWUP_TEMPLATES = {
+  neutral: LINES.fallbackQuestion,
+  organisation: 'Which company or office are you calling from?',
+  relationship: 'And how do you know the person you are calling for?',
+  fact: (topic: string) => `Just so I can pass it on, what's the name of the ${topic}?`,
+};
+/** Things a saved fact can name that a question may mention without giving the answer away. */
+const FACT_TOPICS = ['dog', 'cat', 'pet', 'bird', 'horse', 'church', 'street', 'road', 'town', 'city', 'school'];
+
+/**
+ * When she has saved facts, the model's question is never spoken: a filter on its words cannot catch
+ * every way of spelling a fact out ("B-I-S-C-U-I-T", "rhymes with brisket"). Code picks one of the
+ * fixed questions above from the model's topic instead (security review 2 M1).
+ * shortcut: topic picked by keyword, unknown topics get the neutral question; add templates if real calls need them.
+ */
+export function templateQuestion(question: string | undefined, opts: { facts?: string[]; recipientName?: string } = {}): string {
+  const q = safeQuestion(question, opts);
+  if (q === LINES.fallbackQuestion) return FOLLOWUP_TEMPLATES.neutral;
+  const lower = q.toLowerCase();
+  const factText = (opts.facts ?? []).join(' ').toLowerCase();
+  const word = (t: string) => new RegExp(`\\b${t}s?\\b`);
+  const topic = FACT_TOPICS.find(t => word(t).test(lower) && word(t).test(factText));
+  if (topic) return FOLLOWUP_TEMPLATES.fact(topic);
+  if (/\b(company|office|organi[sz]ation|business|firm|bank|carrier|agency|department|pharmacy|clinic)\b/.test(lower)) return FOLLOWUP_TEMPLATES.organisation;
+  if (/\bhow do you know\b|\brelat(ed|ion)/.test(lower)) return FOLLOWUP_TEMPLATES.relationship;
+  return FOLLOWUP_TEMPLATES.neutral;
 }
 
 export interface GatedDecision {
@@ -101,10 +149,13 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
     return { action: 'warn', outcome: 'held', source: 'emergency_claim', decision: { ...d, action: 'hold_for_review' }, gate: 'caller mentioned an emergency' };
   }
 
-  // 3 (spec). A matched verified fact approves, but only when nothing else looks wrong.
-  const factCounts = !!d.verified_fact_matched && ctx.hasFacts && d.red_flags.length === 0;
-  if (factCounts && d.action !== 'reject') {
-    d = { ...d, action: 'approve', confidence: Math.max(d.confidence, 0.9) };
+  // 3 (spec). A matched verified fact keeps an approval, but only when nothing else looks wrong and a
+  // caller turn really says a saved fact: the flag is model-set, so a caller can talk it into setting it
+  // (security review 2 H1). It never turns a hold or a question into an approval.
+  const factHonoured = !!d.verified_fact_matched && ctx.hasFacts && d.red_flags.length === 0
+    && callerSaidAFact(ctx.transcript ?? [], ctx.facts ?? [], ctx.recipientName);
+  if (factHonoured && d.action === 'approve') {
+    d = { ...d, confidence: Math.max(d.confidence, 0.9) };
     gate = 'verified fact matched';
   }
 
@@ -133,7 +184,7 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
   }
 
   // 5b. "It's personal" is not enough to ring through cleanly (security review L2).
-  if (d.action === 'approve' && ctx.vaguePurpose && !(d.verified_fact_matched && ctx.hasFacts && d.red_flags.length === 0)) {
+  if (d.action === 'approve' && ctx.vaguePurpose && !factHonoured) {
     d = { ...d, action: 'hold_for_review' };
     gate = 'the only reason given was that it is personal';
   }
@@ -159,7 +210,8 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
     case 'hold_for_review': return { action: 'warn', outcome: 'held', source: 'screener', decision: d, gate };
     case 'ask_followup':
     default:
-      return { action: 'ask', source: 'screener', decision: d, question: safeQuestion(d.next_question, ctx), gate };
+      return { action: 'ask', source: 'screener', decision: d, gate,
+        question: ctx.hasFacts || (ctx.facts ?? []).length > 0 ? templateQuestion(d.next_question, ctx) : safeQuestion(d.next_question, ctx) };
   }
 }
 
