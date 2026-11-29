@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEMO_SCENARIOS, LINES, WHISPER, scriptedJudge, simulateCall } from '../src/core/index.js';
+import { buildAlert } from '../src/alerts.js';
 
 const html = readFileSync('launch/walkthrough/index.html', 'utf8');
 const json = html.match(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/);
@@ -33,6 +34,11 @@ describe('launch walkthrough', () => {
       const whisper = r.final.outcome === 'forwarded' ? WHISPER.forwarded
         : r.final.outcome === 'held' ? (emergency ? WHISPER.emergency(data.family) : WHISPER.held(data.family)) : '';
       expect(call.whisper).toBe(whisper);
+      if (call.alert) {
+        const real = buildAlert(call.alert.kind, { label: 'Mom', alert_forwarded: 0 } as any)!;
+        expect(call.alert.kind).toBe(r.final.outcome);
+        expect([call.alert.title, call.alert.body]).toEqual([real.title, real.body]);
+      }
     });
   }
 
