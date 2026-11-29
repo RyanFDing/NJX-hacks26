@@ -493,8 +493,8 @@ async function familiesCard() {
     });
     return h('section', { class: 'card', 'aria-labelledby': 'fam-h' }, h('h2', { id: 'fam-h', style: 'margin-top:4px' }, fam.name),
       h('p', {}, 'This server is shared with other families. Only your family sees these calls: you, with this password, and anyone you give a family code. Other families and the person who runs the server cannot open them in the dashboard.'),
-      fam.owner_reset_at && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `The person who runs this server made a new password for your family on ${fullDate(fam.owner_reset_at)}.`), ' If you did not ask for that, make a new one now so only your family knows it.')),
-      h('p', { class: 'small' }, 'If the person who runs the server gave you this password, make a new one now so only your family knows it.'),
+      !fam.own_password && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, fam.owner_reset_at ? `The person who runs this server made a new password for your family on ${fullDate(fam.owner_reset_at)}.` : 'You are still using the password the person who runs this server gave you.'), ' Make a new one now so only your family knows it.')),
+      h('p', { class: 'small' }, fam.numbers.length ? `GuardLine numbers for your family: ${fam.numbers.map(fmtPhone).join(', ')}. Use one of these when you add someone.` : 'Your family has no GuardLine number yet. Ask the person who runs this server for one before you add someone.'),
       h('div', { class: 'cta-row' }, mk), out);
   }
   if (session.role !== 'admin') return null;
@@ -502,13 +502,16 @@ async function familiesCard() {
   try { fams = await api('GET', '/families'); } catch (e) { report(e); return null; }
   const out = h('div');
   const nameIn = h('input', { type: 'text', id: 'fam-name', maxlength: '60', autocomplete: 'off' });
+  const numIn = h('input', { type: 'tel', id: 'fam-number', autocomplete: 'off' });
   const add = h('button', { type: 'submit', class: 'btn' }, 'Add a family');
-  const form = h('form', {}, h('label', { for: 'fam-name' }, 'Family name'), h('p', { class: 'hint' }, 'For example, The Parks.'), nameIn, h('div', { class: 'cta-row' }, add));
+  const form = h('form', {}, h('label', { for: 'fam-name' }, 'Family name'), h('p', { class: 'hint' }, 'For example, The Parks.'), nameIn,
+    h('label', { for: 'fam-number' }, 'Their GuardLine number (optional)'), h('p', { class: 'hint' }, 'A number you bought in your Twilio account for them. You can add it later.'), numIn,
+    h('div', { class: 'cta-row' }, add));
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     act(add, async () => {
-      const r = await api('POST', '/families', { name: nameIn.value });
-      nameIn.value = '';
+      const r = await api('POST', '/families', { name: nameIn.value, ...(numIn.value.trim() ? { numbers: [numIn.value] } : {}) });
+      nameIn.value = ''; numIn.value = '';
       await render();
       const box = document.getElementById('fam-out');
       if (box) box.replaceChildren(familyPasswordBox(r.owner_secret, `The password for ${r.family.name}. Give it to the person who will set GuardLine up for that family, in person or on a call. They sign in with it and make a new one, so only they know it.`));
@@ -530,9 +533,19 @@ async function familiesCard() {
       if (!ok) return;
       await act(rm, async () => { await api('DELETE', `/families/${encodeURIComponent(f.id)}`, { confirm: f.name }); peopleNote = `${f.name} was removed.`; await render(); });
     });
+    const giveIn = h('input', { type: 'tel', id: `give-${f.id}`, autocomplete: 'off' });
+    const give = h('button', { type: 'submit', class: 'btn small' }, 'Give number');
+    const giveForm = h('form', { class: 'row' }, h('label', { for: `give-${f.id}`, class: 'small' }, 'Give them a GuardLine number'), giveIn, give);
+    giveForm.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      act(give, async () => { await api('POST', `/families/${encodeURIComponent(f.id)}/numbers`, { number: giveIn.value }); await render(); });
+    });
     return h('li', { class: 'item' },
       h('div', { class: 'row' }, h('strong', { class: 'grow' }, f.name), reset, rm),
-      h('div', { class: 'small' }, f.people ? `${f.people} protected, ${f.live} with GuardLine on.${f.fallback_set ? '' : ' The backup for when the server is down is not on for everyone yet.'}` : 'No one set up yet.'));
+      h('div', { class: 'small' }, f.people ? `${f.people} protected, ${f.live} with GuardLine on.${f.fallback_set ? '' : ' The backup for when the server is down is not on for everyone yet.'}` : 'No one set up yet.'),
+      h('div', { class: 'small' }, f.numbers.length ? `GuardLine numbers: ${f.numbers.map(fmtPhone).join(', ')}` : 'No GuardLine number yet.'),
+      !f.own_password && h('div', { class: 'small' }, 'Still using the password you gave them.'),
+      giveForm);
   });
   const intro = h('p', {}, 'Each family sets up and sees only their own calls, with their own password. You see how many people each family protects, never their calls.');
   // Most servers protect one family: until a second one is added, keep this folded away.
