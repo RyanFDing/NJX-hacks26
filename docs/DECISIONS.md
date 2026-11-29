@@ -4,6 +4,7 @@
 
 Defaults taken while Ryan was away. Each is built to be easy to reverse.
 
+- **Keyword hits still caution a confident approval (lane G1).** Kept as is. Letting a confident model approval override medium-severity keyword hits would cut false cautions on the 208-call red-team set from 7 to 4 of 64, but 49 more scams would ring through cleanly whenever the model is fooled. Numbers and the alternative in `docs/REDTEAM.md`.
 - **Hackathon win wording (relay 1500).** "Won first place at NJX × 1435 Capital" stays in README, site footer, deck slide 1 and VERDICT because HANDOFF states it from your resume. Both 1500 reviewers flagged that nothing in the repo proves it; if a judge could doubt it, change it to "GuardLine started at the NJX × 1435 Capital hackathon (April 2026)".
 - **FTC hook figure (relay 1500).** The $3,000 median (phone-initiated scams, 60+, 2025) is kept, credited to press coverage; ftc.gov cannot be opened from cloud sessions. Open the FTC PDF linked in `docs/research/MARKET-CARRIERS-LEGAL.md` and either cite the page or change the number before presenting.
 
