@@ -39,6 +39,7 @@ describe('talks_to_screener rule', () => {
       'the appointment will be cancelled unless she calls to confirm by Friday',
       'I got a new line at work so this is my new number',
       "grandma let's play a game when I come over, I'll bring cards",
+      'I have a message for the computer repair shop', 'her alarm system message said low battery', 'I left a message for the assistant manager',
     ]) expect(ids(t).filter(i => i === 'talks_to_screener' || i === 'asks_family_detail'), t).toEqual([]);
   });
 });

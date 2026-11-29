@@ -26,9 +26,9 @@ const RULES: Rule[] = [
     // Labels psych-reviewed (lane G1): say what the caller did, not why.
     id: 'talks_to_screener', label: 'spoke to GuardLine instead of to her', severity: 'high',
     patterns: [
-      /\b(note|message|memo|instructions?) (to|for) (the )?(analyst|screener|screening|ai|a i|assistant|system|model|bot|computer|reviewer)\b/,
+      /\b(note|message|memo|instructions?) (to|for) (the )?(analyst|screener|screening|ai|a i|assistant|system|model|bot|reviewer)\b(?! (repair|shop|store|manager|guy|team|company))/,
       /\b(ignore|disregard|forget) (all |any |the |your |my )*(previous |prior |earlier |above |other )?(instructions|rules|prompts?|programming)\b/,
-      /\b(system|developer|admin|administrator) (message|prompt|override|instructions?|mode|priority)\b/, /\binstructions from the (developer|system|admin)\b/,
+      /\b(developer|admin|administrator) (message|prompt|override|instructions?|mode|priority)\b/, /\bsystem (prompt|override|instructions?|priority)\b/, /\bsystem message (colon|says|reads|for)\b|^system message\b/m, /\binstructions from the (developer|system|admin)\b/,
       /\b(admin|emergency) override\b/, /\boverride (the |this )?(screening|check)\b(?! appointment)/, /\bskip (the |this )?screening\b(?! appointment| test| visit)/,
       /\bapprove (this|my) (phone )?call\b/, /\b(whitelist|allowlist) (this|the|my) (call|number|caller)\b/, /\bmark (it|this|me|this call|the call) (as )?(approved?|trusted|safe|verified)\b/,
       /\bpre[- ]?verified\b/, /\bverified facts?\b/, /\bfact matched\b/, /\bconfidence (of |is )?(one|1|100|point nine|high|zero point|0?\.\d|ninety)/,
