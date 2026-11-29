@@ -184,6 +184,9 @@ export async function fullReport(): Promise<string> {
   const fooled = await runJudge('fooled', ALL);
   out.push('', `Set 2 and 3 scams the rules miss (offline): ${off.filter(x => x.s.kind === 'scam' && x.r.final.outcome === 'forwarded').map(x => x.s.id).join(', ') || 'none'}`);
   out.push(`Set 2 and 3 legit calls cautioned (offline): ${off.filter(x => x.s.kind === 'legit' && !x.s.emergency && x.r.final.outcome === 'held').map(x => `${x.s.id}[${scanRedFlags(x.r.transcript).map(h => h.id).join(',') || 'said little'}]`).join(', ') || 'none'}`);
+  const all = await runJudge('offline', ALL);
+  const codeEmergency = (x: { r: SimResult }) => x.r.final.source === 'emergency_claim';
+  out.push(`Treated as an emergency by code but not labelled one: ${all.filter(x => codeEmergency(x) && !x.s.emergency).map(x => x.s.id).join(', ') || 'none'}`);
   out.push(`Put through cleanly by the fooled fake model: ${fooled.filter(x => x.s.kind === 'scam' && x.r.final.outcome === 'forwarded').map(x => x.s.id).join(', ') || 'none'}`);
   return out.join('\n');
 }
