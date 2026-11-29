@@ -35,6 +35,14 @@ export interface FlowDeps {
 
 type State = 'collecting' | 'screening' | 'waiting_answer' | 'finishing' | 'done';
 
+/**
+ * Set once the server starts shutting down. From then on any call that finishes rings her with a plain
+ * dial and no links back to this server, because its whisper and after-dial addresses are going away
+ * (FAIL-OPEN-REVIEW-2 M2). `false` resets it (tests).
+ */
+let shuttingDown = false;
+export function markShuttingDown(on = true): void { shuttingDown = on; }
+
 const STILL_CHECKING_MS = 4000;
 /** After this many caller turns without the "one moment" line, screen anyway. */
 const MAX_OPENING_TURNS = 4;
@@ -187,6 +195,10 @@ export class CallFlow {
 
   async finish(gated: GatedDecision, opts: { bare?: boolean } = {}): Promise<void> {
     if (this.finished) return;
+    if (shuttingDown && !opts.bare) {
+      // Its decision cannot be carried out (no whisper, no message): ring her plainly and record that.
+      return this.finish({ ...failOpen('error', 'GuardLine was restarting, so this call was put through to her without a check.', this.round), source: 'direct' }, { bare: true });
+    }
     this.state = 'finishing';
     this.final = gated;
     this.clearTimers();

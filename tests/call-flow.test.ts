@@ -254,6 +254,20 @@ describe('CallFlow fails open (slice 4)', () => {
     expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ caller_number: '', transcript: null });
   });
 
+  it('once shutdown starts, a call that finishes rings her plainly with no links back to this server (fail-open review 2 M2)', async () => {
+    const { markShuttingDown } = await import('../src/call-flow.js');
+    const { deps, r, flow } = setup(async () => approve);
+    markShuttingDown();
+    try {
+      opening(flow);
+      await vi.waitFor(() => expect(deps.control.updateCall).toHaveBeenCalled());
+      const twiml = lastTwiml(deps);
+      expect(twiml).toContain('<Dial');
+      expect(twiml).not.toContain('/voice/');
+      expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ outcome: 'held', decision_source: 'direct' });
+    } finally { markShuttingDown(false); }
+  });
+
   it('decides only once', async () => {
     const { deps, flow } = setup(async () => approve);
     opening(flow);

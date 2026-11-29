@@ -10,7 +10,7 @@ import type { CallControl } from './call-control.js';
 import type { ScreenInput } from './screener.js';
 import type { ScreeningDecision, RecipientRow } from './types.js';
 import type { AlertKind } from './alerts.js';
-import { CallFlow } from './call-flow.js';
+import { CallFlow, markShuttingDown } from './call-flow.js';
 import { takePendingStream } from './pending.js';
 import { getRecipient } from './db.js';
 import { addressKey } from './auth.js';
@@ -48,6 +48,7 @@ let closing = false;
 /** Shutting down: refuse new media streams (Twilio then runs the fallback <Dial>) (CODE-REVIEW-2 M2). */
 export function stopAcceptingStreams(): void {
   closing = true;
+  markShuttingDown();
 }
 
 export async function failOpenAll(): Promise<void> {
