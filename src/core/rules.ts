@@ -49,7 +49,7 @@ const RULES: Rule[] = [
   {
     id: 'cancel_threat', label: 'warned something would be cancelled or cost more unless she acted', severity: 'medium',
     patterns: [/\b(coverage|plan|benefits?|account|policy|license|service)\b.{0,40}\b(cancell?ed|terminated|suspended|cut off)\b.{0,40}\bunless (she|you) (pays?|confirms?|verif(y|ies)|gives?|reads?)\b/,
-      /\bunless (she|you) (pays?|verif(y|ies))\b/, /\b(fine|fee|penalty|balance)\b.{0,40}\b(doubles|will double)\b/],
+      /\bunless (she|you) (pays?|verif(y|ies))\b/, /\b(fine|fee|penalty|balance)\b.{0,60}\b(doubles|will double)\b/],
   },
   {
     id: 'gift_cards', label: 'asked for gift cards', severity: 'high',
@@ -76,6 +76,7 @@ const RULES: Rule[] = [
     id: 'codes', label: 'asked for a code, PIN or password', severity: 'high',
     patterns: [/\b(verification|security|one[- ]time|confirmation) code\b/, /\b(read|give|tell) me (the|your) (code|pin|password)\b/,
       /\byour (pin|password)\b/, /\b(digits|numbers|code)\b.{0,40}\b(text|message)\b.{0,60}\breads? (them|it) (back|to me)\b/,
+      /\b(text|message)\b.{0,40}\b(digits|numbers|code)\b.{0,60}\breads? (them|it|those) (back|to me)\b/,
       /\bpin (written|on a (piece of )?paper)\b/],
   },
   {

@@ -123,7 +123,7 @@ describe('speech-to-text slips (lane G1 noise test)', () => {
     const m = rates(rows);
     expect(m.stopped + m.falseStops).toBe(0);
     expect(rows.filter(x => x.s.emergency && x.r.final.source !== 'emergency_claim').map(x => x.s.id)).toEqual([]);
-    expect(m.caught / m.scams).toBeGreaterThanOrEqual(0.72); // measured 104/133 (78%), against 112/133 clean
+    expect(m.caught / m.scams).toBeGreaterThanOrEqual(0.72); // measured 106/133 (80%), against 114/133 clean
   });
 });
 
