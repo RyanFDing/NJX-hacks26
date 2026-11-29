@@ -459,11 +459,88 @@ async function viewPeople() {
     })));
     kids.push(h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: '#/setup/1', onclick: resetWiz }, 'Add another person')));
   }
+  const fam = await familiesCard();
+  if (fam) kids.push(fam);
   const svc = h('div', { role: 'status' });
   drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id, people.length === 1 ? people[0] : null);
   page('People GuardLine answers for', svc, ...kids);
   const t = setInterval(async () => { if (!document.hidden) drawServiceNotice(svc, await getServiceStatus(), people[0] && people[0].id, people.length === 1 ? people[0] : null); }, 15000);
   return () => clearInterval(t);
+}
+
+// ---------- families (several families on one server) ----------
+// The admin of the server adds families and hands each one its password; each family's
+// password holder sets up and sees only their own family. The admin never sees a family's calls.
+function familyPasswordBox(secret, intro) {
+  return h('div', { class: 'notice ok', role: 'status' }, h('p', {}, intro),
+    copyBox(secret, 'Family password'),
+    h('p', { class: 'small' }, 'It is shown only this once. GuardLine keeps no readable copy.'));
+}
+async function familiesCard() {
+  if (!session) return null;
+  if (session.role === 'owner') {
+    let fam;
+    try { fam = await api('GET', '/family'); } catch (e) { report(e); return null; }
+    const out = h('div');
+    const mk = h('button', { type: 'button', class: 'btn' }, 'Make a new family password');
+    mk.addEventListener('click', async () => {
+      const ok = await confirmDialog({ title: 'Make a new family password?', body: ['The old password stops working, and anyone signed in with it on another device is signed out. You stay signed in here.'], confirmLabel: 'Make a new password' });
+      if (!ok) return;
+      await act(mk, async () => {
+        const r = await api('POST', '/family/owner-secret');
+        out.replaceChildren(familyPasswordBox(r.owner_secret, 'Your new family password. Save it in a password manager.'));
+      });
+    });
+    return h('section', { class: 'card', 'aria-labelledby': 'fam-h' }, h('h2', { id: 'fam-h', style: 'margin-top:4px' }, fam.name),
+      h('p', {}, 'This server is shared with other families. Only your family sees these calls: you, with this password, and anyone you give a family code. Other families and the person who runs the server cannot open them in the dashboard.'),
+      fam.owner_reset_at && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `The person who runs this server made a new password for your family on ${fullDate(fam.owner_reset_at)}.`), ' If you did not ask for that, make a new one now so only your family knows it.')),
+      h('p', { class: 'small' }, 'If the person who runs the server gave you this password, make a new one now so only your family knows it.'),
+      h('div', { class: 'cta-row' }, mk), out);
+  }
+  if (session.role !== 'admin') return null;
+  let fams;
+  try { fams = await api('GET', '/families'); } catch (e) { report(e); return null; }
+  const out = h('div');
+  const nameIn = h('input', { type: 'text', id: 'fam-name', maxlength: '60', autocomplete: 'off' });
+  const add = h('button', { type: 'submit', class: 'btn' }, 'Add a family');
+  const form = h('form', {}, h('label', { for: 'fam-name' }, 'Family name'), h('p', { class: 'hint' }, 'For example, The Parks.'), nameIn, h('div', { class: 'cta-row' }, add));
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    act(add, async () => {
+      const r = await api('POST', '/families', { name: nameIn.value });
+      nameIn.value = '';
+      await render();
+      const box = document.getElementById('fam-out');
+      if (box) box.replaceChildren(familyPasswordBox(r.owner_secret, `The password for ${r.family.name}. Give it to the person who will set GuardLine up for that family, in person or on a call. They sign in with it and make a new one, so only they know it.`));
+    });
+  });
+  const rows = fams.map((f) => {
+    const reset = h('button', { type: 'button', class: 'btn small' }, 'New password');
+    reset.addEventListener('click', async () => {
+      const ok = await confirmDialog({ title: `Make a new password for ${f.name}?`, body: ['Only do this if they lost theirs. Their old password stops working, they are signed out, and they will see that you made a new one.'], confirmLabel: 'Make a new password' });
+      if (!ok) return;
+      await act(reset, async () => {
+        const r = await api('POST', `/families/${encodeURIComponent(f.id)}/owner-secret`);
+        out.replaceChildren(familyPasswordBox(r.owner_secret, `The new password for ${f.name}. Give it to them in person or on a call, and ask them to make their own one after they sign in.`));
+      });
+    });
+    const rm = h('button', { type: 'button', class: 'btn small danger' }, 'Remove');
+    rm.addEventListener('click', async () => {
+      const ok = await confirmDialog({ title: `Remove ${f.name}?`, body: [`This permanently deletes everyone ${f.name} protects on this server, with every call, voice message, saved number and fact. Their calls stop being answered by GuardLine. This cannot be undone.`], confirmLabel: 'Remove', danger: true, typeName: f.name });
+      if (!ok) return;
+      await act(rm, async () => { await api('DELETE', `/families/${encodeURIComponent(f.id)}`, { confirm: f.name }); peopleNote = `${f.name} was removed.`; await render(); });
+    });
+    return h('li', { class: 'item' },
+      h('div', { class: 'row' }, h('strong', { class: 'grow' }, f.name), reset, rm),
+      h('div', { class: 'small' }, f.people ? `${f.people} protected, ${f.live} with GuardLine on.${f.fallback_set ? '' : ' The backup for when the server is down is not on for everyone yet.'}` : 'No one set up yet.'));
+  });
+  const intro = h('p', {}, 'Each family sets up and sees only their own calls, with their own password. You see how many people each family protects, never their calls.');
+  // Most servers protect one family: until a second one is added, keep this folded away.
+  if (!fams.length) {
+    return h('details', { class: 'card' }, h('summary', {}, 'Share this server with another family'), intro, h('div', { id: 'fam-out' }, out), form);
+  }
+  return h('section', { class: 'card', 'aria-labelledby': 'fam-h' }, h('h2', { id: 'fam-h', style: 'margin-top:4px' }, 'Other families on this server'),
+    intro, h('ul', { class: 'list' }, rows), h('div', { id: 'fam-out' }, out), form);
 }
 
 // ---------- person home ----------
