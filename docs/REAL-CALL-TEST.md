@@ -15,7 +15,7 @@ You need: a Twilio account **upgraded from trial**, one Twilio number, an OpenAI
 
 1. From phone B, call the **Twilio number** directly.
 2. **Expect:** Polly voice says the disclosure; then the assistant asks "Who are you calling for?". Answer "Margaret" (or the name you entered), then a name, then "Her prescription is ready."
-3. **Expect:** "One moment, please.", then "Thank you. Putting you through now.", phone A rings showing the GuardLine number. Answer on A: you hear "This call was checked by GuardLine." then the consent question. Press 1.
+3. **Expect:** "One moment, please.", then "Thank you. Putting you through now.", phone A rings showing the GuardLine number. Answer on A: you hear "GuardLine spoke to this caller first." then the consent question. Press 1.
 4. **Check in the dashboard:** the call appears in "All calls" as "Put through. No details kept (Mom's choice)." under the default, or with its details if she pressed 1 on "Ask Mom on the phone"; the person shows "Mom said yes on the phone on <date>".
 5. **If the assistant is silent or the call drops after the disclosure:** look in `fly logs` for `Realtime: unhandled event type` and `realtime error`. The GA event names were taken from search summaries. Try `REALTIME_API=beta` only if OpenAI still serves the beta interface; otherwise fix the names in `src/realtime.ts` `normalizeEvent` / `sessionUpdate` and redeploy. Also check `REALTIME_MODEL`, `REALTIME_VOICE` and `TRANSCRIBE_MODEL` exist on the account.
 6. **If the screener fails:** logs say `screener failed (...); failing open` and the call should still ring A with a caution. Check `SCREENER_MODEL` (gpt-4o-mini shuts down 2027-01-14).
@@ -55,7 +55,7 @@ You need: a Twilio account **upgraded from trial**, one Twilio number, an OpenAI
 
 ## 7. Consent "no"
 
-1. On a fresh person (or after `PATCH declined_at` reset), answer the first clean call on A and press 2. **Expect:** "Thank you. GuardLine will stop answering your calls, and … will be told."; a high push "pressed 2"; the dashboard shows the red notice; the next call from B rings A directly with no assistant.
+1. On a fresh person (or after `PATCH declined_at` reset), answer the first clean call on A and press 2. **Expect:** "Thank you. GuardLine is off. Your phone will ring as it always did. … will get a note that it's off."; a default-priority push "GuardLine: not on"; the dashboard shows the red notice; the next call from B rings A directly with no assistant.
 
 ## 8. Clean up
 

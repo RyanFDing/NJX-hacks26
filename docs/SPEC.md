@@ -10,7 +10,7 @@ A family member can set up their older parent's phone so callers the parent has 
 
 1. **Fail open.** If GuardLine is down, slow, confused or unsure, the call rings through to the person. Blocking needs a confident, specific reason. Saved and emergency numbers always pass. An emergency claim is never blocked. (Rule 9, B2.)
 2. **The person stays in charge.** GuardLine filters; it does not decide who the person may talk to. She confirms it herself on her own phone (M3). A blocked caller can leave a message, which goes to the family, who can play it, let that number through with one tap, or tell her (M4). She is told how to turn it off (the fridge card).
-3. **Be polite to the innocent caller.** Three short questions, at most one follow-up, put through in under a minute (under 45 seconds when no follow-up is needed, estimated). No accusations spoken aloud. Never asks for medical details (m4).
+3. **Be polite to the innocent caller.** Three short questions, at most three short follow-ups, put through in under a minute (under 45 seconds when no follow-up is needed, estimated). No accusations spoken aloud. Never asks for medical details (m4).
 4. **The person on the line gets the warning.** When GuardLine is unsure, she hears a short caution before the call connects, not only the family (B3).
 5. **Say what happened, never more.** Every screen labels sample data as sample. No screen claims a call was screened, blocked or forwarded unless it was.
 6. **Least data.** Pushes carry no names, numbers or what was said. Transcripts expire. Delete means delete, including voice messages in Twilio (m6) and overwriting deleted rows in the database file (relay review 1100 M1); host snapshots keep copies for up to 14 days.
@@ -81,13 +81,13 @@ All fixed lines are spoken by Twilio `<Say>` or injected verbatim; the voice mod
 | waiting | "One moment, please." then, if no decision 4 s later, once: "Still checking, one moment." (m2) |
 | forward | "Thank you. Putting you through now." |
 | unsure | "Thank you. I'll put you through now." |
-| block (M4) | "I'm not able to put this call through. Please leave your name, your number and what it's about after the tone, and it will be passed on." |
+| block (M4) | "I'm not able to put this call through right now. Please leave your name, your number and what it's about after the tone, and it will be passed on." |
 | after a message | "Thank you. Goodbye." |
 | never said (tested, m3) | "scam", "fraud", "suspicious", "flagged", "verify your identity", "terminated", the model's reasoning |
 
 ## She says yes first: the setup call (PRO-BAR B1)
 
-A number is not live until she says yes. In setup step 8, with the family member beside her, the family presses "Call Mom now": GuardLine rings her phone from her GuardLine number and says, slowly, that it is a computer voice calling with the family member's help, what it will do, that the family will see stopped and cautioned calls and calls where the caller hung up on GuardLine, and will be told her answer; then 1 for yes, 2 for no, 3 to hear it again (exact words in `src/core/lines.ts` `SETUP_CALL`). 1 turns screening on. 2 keeps it off; the family gets a calm, default-priority note that it is her decision. No key changes nothing (if the family already went live with the fallback, the line says GuardLine is answering, not that it is off). Until she says yes, and while paused or after her no, calls to the GuardLine number are dialled straight to her from the GuardLine number (so the silence setting lets them ring), with no questions, and nothing is kept; if she does not pick up and her carrier sends the call back, the caller hears that she can't take it and no message can be left. A setup call she lets ring out is ended the same way and not logged. Changing her real number turns screening off until the new phone says yes. The family can instead choose, explicitly, to go live and let GuardLine ask her on the first call it puts through cleanly (the fallback). Widening what the family sees to every call needs her own key press on a second, similar call.
+A number is not live until she says yes. In setup step 8, with the family member beside her, the family presses "Call Mom now": GuardLine rings her phone from her GuardLine number and says, slowly, that it is a computer voice calling with the family member's help, what it will do, that the family will see a list of her calls, with the times, and what was said only on stopped and cautioned calls and calls where the caller hung up on GuardLine, and will be told her answer; then 1 for yes, 2 for no, 3 to hear it again (exact words in `src/core/lines.ts` `SETUP_CALL`). 1 turns screening on. 2 keeps it off; the family gets a calm, default-priority note that it is her decision. No key changes nothing (if the family already went live with the fallback, the line says GuardLine is answering, not that it is off). Until she says yes, and while paused or after her no, calls to the GuardLine number are dialled straight to her from the GuardLine number (so the silence setting lets them ring), with no questions, and nothing is kept; if she does not pick up and her carrier sends the call back, the caller hears that she can't take it and no message can be left. A setup call she lets ring out is ended the same way and not logged. Changing her real number turns screening off until the new phone says yes. The family can instead choose, explicitly, to go live and let GuardLine ask her on the first call it puts through cleanly (the fallback). Widening what the family sees to every call needs her own key press on a second, similar call.
 
 ## What she hears when she picks up (B3)
 
@@ -99,7 +99,7 @@ Played by Twilio `<Number url>` only to her, before the legs join. Fixed text, n
 | `held` (any source) | "Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call {family first name}." |
 | `whitelisted` | nothing; the call is not touched and shows the caller's own number |
 | `held` with `emergency_claim` (dashboard review M9) | "Careful. This caller says there is an emergency, and GuardLine could not check it. Before you send anything, hang up and call {family first name} or the hospital yourself." |
-| first call put through cleanly after setup (M3, dashboard review B1, M2) | the "checked" line, then "{Dana} set up GuardLine to answer calls from numbers you have not saved. If that is all right, press 1. If you do not want it, press 2. {Dana} will get a quiet note that it is off. To hear this again, press 3." Never asked after a caution. Pressing nothing still connects. 1 records her yes. 2 records her no, sends the family a high-priority push, and GuardLine stops answering her calls (they ring her directly, nothing is logged) until the family talks with her and resumes it. |
+| first call put through cleanly after setup (M3, dashboard review B1, M2) | the "checked" line, then "{Dana} set up GuardLine to answer calls from numbers you have not saved. If that is all right, press 1. If you do not want it, press 2. {Dana} will get a quiet note that it is off. To hear this again, press 3." Never asked after a caution. Pressing nothing still connects. 1 records her yes. 2 records her no, sends the family a calm, default-priority note, and GuardLine stops answering her calls (they ring her directly, nothing is logged) until the family talks with her and resumes it. |
 
 ## Alerts (M5)
 
@@ -107,9 +107,14 @@ Pushes go to an ntfy topic made of random characters, one per protected person; 
 
 | event | priority | text |
 |---|---|---|
-| `held` (any source) | high | "GuardLine put a call through to {Mom} with a caution. It may be happening now. Open to see." |
-| voice message left | high | "GuardLine stopped a call to {Mom} and the caller left a message. Open to listen." |
-| `blocked`, `hung_up` | low, at most once per caller number per day | "GuardLine stopped a call to {Mom}. Open to see." / "A caller hung up on GuardLine before it could decide. Open to see." |
+| `held` (any source) | high | "{Mom} took a call GuardLine wasn't sure about, and heard a spoken caution first. If {Mom} may still be on that call, phoning now is a good idea. Details are in the app." |
+| rang through unchecked (`direct`: restart or Twilio error) | high | "GuardLine had a problem, so a call went straight to {Mom} unchecked. Open to see who called." |
+| voice message left | high | "A caller GuardLine stopped left a message for {Mom}. Listen in case it's real." |
+| message after she did not pick up | default | "A caller left {Mom} a message after {Mom} did not pick up. Open to listen." |
+| `blocked`, `hung_up` | low, at most once per caller number per day | "GuardLine stopped a call to {Mom}. Open to see." / "A caller to {Mom} hung up on GuardLine before it could decide. Open to see." |
+| she pressed 2 | default | "{Mom} chose not to use GuardLine. Their calls ring through as before. It is their decision. If you want to, ask what worried them." |
+| screening not working (several failures) | high | "GuardLine could not check the last few calls to {Mom}. Those calls still ring through, with a caution. Most often the OpenAI account is out of credit. Open to see." |
+| weekly summary | low | counts only ("GuardLine: this week" / "GuardLine: a quiet week") |
 | `forwarded` | none by default (setting: on) | "GuardLine put a call through to {Mom}." |
 | test | high | "This is a test from GuardLine. Real alerts look like this." |
 
@@ -123,7 +128,7 @@ The parent chooses, and the dashboard shows the choice: "Only calls that were st
 
 ### The demo visitor (phone, from a group chat link) (m8)
 
-1. Opens `https://www.rding.dev/NJX-hacks26/`. Sees one sentence of what it is, a "Demo with sample data" banner, and the first button "Watch a scam call get stopped" which plays the grandchild-in-jail call in one tap; the decision shows within 20 seconds.
+1. Opens `https://www.rding.dev/NJX-hacks26/`. Sees one sentence of what it is, a "Demo with sample data" banner, and the first button "Hear a scam call get stopped" which plays the grandchild-in-jail call in one tap; the decision shows within 20 seconds.
 2. "See a protected phone's calls": the dashboard on fictional calls, each badged "Sample".
 3. "Be the caller": scripted scenarios, labelled "Scripted sample run: caller lines and model answers are pre-written; the decision rules are the real ones."
 4. "Type your own": without a key, the real decision code runs with no model, so the result is only "Put through" or "Put through with a caution", with the warning words found listed and a note that a model decides in the real product. An "Advanced: use your own OpenAI key" section runs the real screener prompt; the key stays in the tab's memory and goes only to the model provider (M7).
@@ -134,14 +139,14 @@ The parent chooses, and the dashboard shows the choice: "Only calls that were st
 Step 0, before the screens, is honest about time (M6): "About an hour the first time: 30 to 45 minutes to make the Twilio, OpenAI and Fly.io accounts and deploy, then 15 minutes of setup screens. Have her with you for the conversation, her phone settings and the test call." The guide is the README section "Protect someone".
 
 1. Opens the dashboard URL, enters the admin password. Empty state: "No one protected yet. Add the person you want to protect." The first screen shows the estimated monthly cost with links to the pricing pages.
-2. **Talk to her first.** The three sentences to say (from `docs/PSYCH-RESEARCH.md`), and her choice of what the family sees. No tick box; her own confirmation comes on the test call (M3).
-3. **Who are we protecting?** Her first name as callers would say it, a relation label for alerts ("Mom"), her real phone number, and the family member's first name for the caution line.
-4. **Her GuardLine number.** Paste the Twilio number. GuardLine checks the Twilio account: a trial account must be upgraded first, because callers would hear Twilio's trial message (M6). One click points the number at the server and sets the fallback URL; the dashboard shows whether the fallback is set.
+2. **Talk to them first.** The sentences to say (from `docs/PSYCH-RESEARCH.md`), and what the family will and won't see. Her own yes comes on the setup call in step 8.
+3. **Who GuardLine answers for.** Her first name as callers would say it, a relation label for alerts ("Mom"), her real phone number, and the family member's first name for the caution line.
+4. **The GuardLine number.** Paste the Twilio number. GuardLine checks the Twilio account: a trial account must be upgraded first, because callers would hear Twilio's trial message (M6). One click points the number at the server and sets the fallback URL; the dashboard shows whether the fallback is set.
 5. **How calls reach GuardLine.** Route A (recommended) with the dial code for her carrier, the phone setting, saving "GuardLine call" in her contacts, and how to undo each. Route B with its warning. (B1)
-6. **People who always get through.** Before the test call: the pharmacy, the doctor's office and the 3 closest people from her own contacts, plus "Hospital and emergency" numbers. Optional: one fact only close family would know and a stranger could not find online, like the name of her first dog; not names of children, grandchildren or her late husband (M1).
+6. **Saved numbers.** Before the test call: the pharmacy, the doctor's office and the 3 closest people from her own contacts, plus "Hospital and emergency" numbers. Optional: one fact only close family would know and a stranger could not find online, like the name of her first dog; not names of children, grandchildren or her late husband (M1).
 7. **Alerts.** Install ntfy, tap the link to subscribe to the generated topic, send a test alert (the loud one).
-8. **Test call.** Tell her first. From a phone not in her contacts, call **her real number** (route A) or the GuardLine number (route B). The page shows the call when it lands. Then "Did her phone ring, showing GuardLine call?" and "Did she press 1?" Yes finishes setup; No shows the likely causes. Then call from a saved contact and check it rings straight through (B1).
-9. **Done.** What happens on the next scam call, a printable fridge card for her (what GuardLine is, the family member's number, the carrier code to turn forwarding off), and how to pause GuardLine.
+8. **Ask Mom and turn it on.** With her beside you, press "Call Mom now": GuardLine rings her and asks (see "She says yes first" above); her 1 turns her number on. Only then change her phone. Then the test call: from a phone not in her contacts, call **her real number** (route A) or the GuardLine number (route B). The page shows the call when it lands. Then "Did her phone ring, showing GuardLine call?" Yes finishes setup; No shows the likely causes. Then call from a saved contact and check it rings straight through (B1).
+9. **Setup finished.** What happens on the next scam call, a printable fridge card for her (what GuardLine is, the family member's number, the carrier code to turn forwarding off), and how to pause GuardLine.
 
 ## Slices
 

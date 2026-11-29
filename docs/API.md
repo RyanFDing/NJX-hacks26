@@ -37,6 +37,8 @@ interface Recipient {
   preset: 'clear' | 'warn_more' | 'never_stop'; // how strict: 'clear' = Stop only clear scams (recommended); see GET /api/presets
   weekly_summary: boolean;    // one counts-only summary push a week (default on), sent between 5 and 9 PM in time_zone when known
   time_zone: string | null;  // IANA name from the setup browser; admin may PATCH it
+  visibility_declined_at: string | null; // she pressed 2 on the share-every-call question; asking again is refused (409) for 30 days
+  reached_at: string | null; // first call logged for her (the setup test can be seen); cleared when real_number changes
   live_at: string | null;     // screening is on. Null until she says yes on the setup call (or the admin goes live with the first-call fallback); calls to a number that is not live are dialled to her from the GuardLine number with no questions, and are not kept. A new `real_number` resets `live_at` and `consent_at`
   fallback_set: boolean;     // last setup check found a fallback URL on the number
   has_family_code: boolean;
@@ -47,9 +49,9 @@ interface Recipient {
 | method | path | who | body / notes |
 |---|---|---|---|
 | GET | `/api/recipients` | admin: all; family: own | `Recipient[]` |
-| POST | `/api/recipients` | admin | `{ name, label, family_name, real_number, guardline_number, route?, carrier? }` → `201 Recipient`. Numbers may be typed in any US format; they are normalised. `409` if the GuardLine number is already used. |
+| POST | `/api/recipients` | admin | `{ name, label, family_name, real_number, guardline_number, route?, carrier?, time_zone? }` → `201 Recipient`. Numbers may be typed in any US format; they are normalised. `409` if the GuardLine number is already used. |
 | GET | `/api/recipients/:rid` | both | `Recipient` |
-| PATCH | `/api/recipients/:rid` | admin (all fields); family (`visibility` narrowing, `alert_forwarded`; a family session gets 403 for `live`, `preset`, `weekly_summary`, `retention_days` and for widening `visibility`; other admin-only fields it sends are ignored) | any subset of the create fields plus `visibility` (`'concerns'` only: widening to `'all'` needs her key press via setup/call-her), `live: false` (pause), `alert_forwarded`, `retention_days`, `ntfy_server`, `ntfy_token` (send `""` to clear); admin may send `declined_at: null` to resume after she said no |
+| PATCH | `/api/recipients/:rid` | admin (all fields); family (only `visibility` narrowing and `alert_forwarded`; sending any other field, such as `live`, `preset`, `weekly_summary`, `retention_days`, names, numbers, `route`, `carrier`, `time_zone`, `ntfy_*` or `declined_at`, returns 403, as does widening `visibility`) | any subset of the create fields plus `visibility` (`'concerns'` only: widening to `'all'` needs her key press via setup/call-her), `live: false` (pause), `alert_forwarded`, `retention_days`, `preset`, `weekly_summary`, `time_zone`, `ntfy_server`, `ntfy_token` (send `""` to clear; a new `ntfy_server` without a token drops the old token); admin may send `declined_at: null` to resume after she said no |
 | DELETE | `/api/recipients/:rid` | admin | Removes the person and all their data, including voice messages in Twilio and the Twilio fallback flow. `200 { ok, recordings, recordings_pending, fallback_removed }` |
 | POST | `/api/recipients/:rid/delete-data` | admin | Deletes all calls, voice messages (also in Twilio), saved numbers and facts for this person; keeps the settings. `200 { deleted: { calls, contacts, facts, recordings }, recordings_pending }` where `recordings_pending` counts voice messages Twilio did not delete yet (retried hourly). |
 | POST | `/api/recipients/:rid/family-code` | admin | Makes a new family code (shown once): `200 { code }`. Replaces any old one. |
@@ -65,7 +67,7 @@ interface Call {
   caller_name: string | null;
   stated_purpose: string | null;
   outcome: 'forwarded' | 'held' | 'blocked' | 'whitelisted' | 'hung_up' | 'missed'; // missed: she did not answer a call GuardLine put through; the caller was offered a voice message (decision_source 'loop')
-  decision_source: string | null; // trusted | emergency | emergency_claim | screener | timeout | error | max_rounds | callback | caller | loop
+  decision_source: string | null; // trusted | emergency | emergency_claim | screener | timeout | error | max_rounds | callback | caller | loop | direct (rang through unchecked: restart or Twilio error)
   sure: boolean | null;            // true when the screener was confident; the score itself is not exposed
   risk_reasoning: string | null;
   red_flags: string[];
@@ -76,6 +78,7 @@ interface Call {
   voicemail_seconds: number | null;
   voicemail_text: string | null; // written transcript of the voice message (may arrive a few seconds after the message)
   details_kept: boolean;           // false: listed by her choice with no number, name, reason or transcript
+  is_test: boolean;                // the family's own setup test call
   created_at: string;
 }
 ```
@@ -87,7 +90,7 @@ interface Call {
 | POST | `/api/recipients/:rid/calls/:id/test` | admin: mark the family's own setup test call (left out of the caution banner and the week's counts) |
 | GET | `/api/recipients/:rid/calls/:id/voicemail` | `audio/mpeg` stream, proxied from Twilio |
 | POST | `/api/recipients/:rid/calls/:id/trust` | admin: `{ name? }` adds the caller's number to the saved list → `201 Contact` |
-| GET | `/api/recipients/:rid/summary` | `{ week: { checked, stopped, caution, put_through, hung_up, messages }, last_call_at }` (last 7 days; `messages` counts only messages the family may hear) |
+| GET | `/api/recipients/:rid/summary` | `{ week: { checked, stopped, caution, put_through, hung_up, messages, not_checked }, last_call_at }` (last 7 days; `messages` counts only messages the family may hear; `not_checked` counts calls that rang through unchecked because GuardLine had a problem, and they are not in `checked`; test calls and missed calls are left out) |
 
 ## Saved numbers and facts
 
@@ -111,7 +114,7 @@ interface Fact { id: string; fact: string; created_at: string; }
 |---|---|---|
 | POST | `/api/recipients/:rid/alerts/test` | Sends the loud test push. `200 { ok: true }` or `502 { error }` if ntfy refused. |
 | GET | `/api/recipients/:rid/setup/status` | `{ twilio_account: 'full' \| 'trial' \| 'unknown', number_found: boolean, voice_url_ok: boolean, fallback_set: boolean, fallback_twiml: string, voice_url: string, contacts: number, consent_at, last_call_at }` |
-| POST | `/api/recipients/:rid/setup/connect-number` | Points the Twilio number's voice URL at this server (needs the number to be in the server's Twilio account). `200 status` as above, or `400 { error }` with a plain reason. |
+| POST | `/api/recipients/:rid/setup/connect-number` | admin. Points the Twilio number's voice URL at this server (needs the number to be in the server's Twilio account). `200 status` as above, or `400 { error }` with a plain reason. |
 | POST | `/api/recipients/:rid/setup/call-her` | admin. `{ purpose: 'consent' \| 'visibility' }`. GuardLine rings her real number from her GuardLine number and asks: consent (1 yes turns screening on, 2 no keeps it off and tells the family, 3 repeats), or visibility (1 lets the family see every call, 2 keeps it to stopped and cautioned calls). `200 { ok, purpose }` or `502 { error }`. |
 | POST | `/api/recipients/:rid/go-live` | admin. Turns screening on. Needs her yes (`consent_at`); with `{ without_consent: true }` it goes live and GuardLine asks her on the first call it puts through cleanly (fallback). `409` if she said no or has not said yes. |
 | POST | `/api/recipients/:rid/setup/auto-fallback` | admin. Creates a Twilio-hosted Studio flow that rings her and sets it as the number's fallback URL, so calls still reach her if this server is down. `200 status`, or `502 { error }` saying to use the manual TwiML Bin steps. |

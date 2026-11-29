@@ -1,6 +1,6 @@
 # Deploying and running GuardLine on Fly.io
 
-This takes about 10 to 20 minutes (estimate; not yet timed by a real person). Have these ready before you start: a Fly.io account (it asks for a card), a Twilio account that has been upgraded from the free trial and has one phone number, and an OpenAI account with some credit. You will paste three secret values. Nothing is connected to a real phone until you finish the dashboard steps, so if something stops, nobody's calls are affected.
+Once the three accounts exist, this takes about 10 to 20 minutes (estimate; not yet timed by a real person). Making the accounts first adds 20 to 30 minutes, and the setup screens about 15 more, which is why the README says about an hour in all. Have these ready before you start: a Fly.io account (it asks for a card), a Twilio account that has been upgraded from the free trial and has one phone number, and an OpenAI account with some credit. You will paste three secret values. Nothing is connected to a real phone until you finish the dashboard steps, so if something stops, nobody's calls are affected.
 
 This script has not yet been run by many people. If a message makes no sense, stop and ask: it is not you.
 
@@ -80,7 +80,7 @@ The server answers `GET https://<app>.fly.dev/health` with `{"status":"ok"}`. An
 
 **Twilio balance.** If your Twilio balance runs out, calls stop being screened and may fail to reach her at all, and the Twilio-hosted fallback stops too. In the Twilio console, open Billing and turn on **auto-recharge**, and keep the card current.
 
-**OpenAI credit.** If your OpenAI credit runs out (or the key is wrong or revoked), GuardLine fails open: calls ring through to her unscreened, and the family gets a push alert titled "GuardLine: screening is not working". If you get that alert, add credit at platform.openai.com and make a test call. Consider turning on OpenAI's auto-recharge too.
+**OpenAI credit.** If your OpenAI credit runs out (or the key is wrong or revoked), GuardLine fails open: calls ring through to her without being screened, she hears a spoken caution first, and the family gets a push alert titled "GuardLine: screening is not working". If you get that alert, add credit at platform.openai.com and make a test call. Consider turning on OpenAI's auto-recharge too.
 
 **Wrong `PUBLIC_BASE_URL`.** Twilio signs every webhook with the exact address it called. If `PUBLIC_BASE_URL` does not match (typo, `http` instead of `https`, old app name, trailing slash), every call fails the signature check and is not screened. The server logs it: `Twilio signature check failed for ... PUBLIC_BASE_URL must be exactly the address set in Twilio.` See it with `fly logs --app <app>`. Fix:
 
