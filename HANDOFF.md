@@ -36,6 +36,13 @@ You are a cloud session. You have this repo and nothing else: no chat history, n
 - Stack: Node, TypeScript, Express 5, Twilio Media Streams over WebSocket, OpenAI Realtime for voice, a chat model for screening (`src/screener.ts`), SQLite, a vanilla JS dashboard in `public/`, Vitest (about 67 tests at the start of the session; 219 at 15:00). About 3,000 lines in `src/`.
 - Why it is not a product: it protects exactly one person, configured through `.env` on the developer's laptop behind ngrok. The dashboard and its API have no login, and they hold personal facts and call transcripts. The demo dashboard ran on seeded fake calls (`scripts/seed-demo.ts`). Nobody but the builder can set it up.
 
+**Ryan's first five, in order** (details in `docs/DECISIONS.md`):
+1. One real call: a Twilio number, an OpenAI key and a deploy (Fly, or Azure with a volume), then `docs/REAL-CALL-TEST.md` from the top, including F1 to F10. Nothing has run on a real phone line yet.
+2. Read "For Ryan to review" in `docs/DECISIONS.md`. The ones most worth a look: unchecked calls keep no details under her default; no one-tap trust on sure stops; the security trade-offs (Bearer secret during a lockout, the global login ceiling, logout ending every session); M4 not done (saved numbers are screened only when the caller ID check fails).
+3. Decide on lane G2's per-family owner role (branch `claude/owner-role`, paused at 17:50); until it is merged, one install is for one family.
+4. Confirm prices in `docs/COSTS.md` and the carrier codes against the linked pages.
+5. Copy `docs/for-ryan/ci.yml` into `.github/workflows/`, then open the pull request from `finish` to `main` when you are happy.
+
 ## Product decisions (defaults Ryan can overturn)
 
 **G1. Be straight about money.** Every screened call costs real money (a phone number, per-minute telephony, model audio). It cannot be free for strangers on Ryan's bill. So the product has three parts: a free public demo anyone can open, a "protect one person in 15 minutes" self-setup that a non-engineer can follow with their own accounts, and one deployment able to protect several people so a family or a friend group shares one install.
