@@ -44,3 +44,13 @@ describe('summary and test marking with unchecked calls', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('message count with withheld details', () => {
+  it('a voice message on a call that kept no details is not counted as one the family can hear', () => {
+    const db = makeDb(); const r = addMargaret(db);
+    const now = Date.now();
+    logCall(db, base({ id: 'CAw', recipient_id: r.id, outcome: 'held', decision_source: 'direct', caller_number: '', created_at: new Date(now - 3600e3).toISOString() }));
+    db.prepare("UPDATE calls SET voicemail_sid = 'RE1' WHERE id = 'CAw'").run();
+    expect(getSummary(db, r.id, now).week.messages).toBe(0);
+  });
+});

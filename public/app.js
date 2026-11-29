@@ -1510,8 +1510,10 @@ async function step8() {
       }
       if (rec.live_at) {
         const calls = await api('GET', `/recipients/${e}/calls?since=${encodeURIComponent(since)}&limit=5`);
-        if (calls.length && !shown && calls[0].id !== lastDirectId) {
-          const c = calls[0];
+        // Prefer a checked call: two can land between polls (CODE-REVIEW-4 follow-up).
+        const pick = calls.find((x) => x.decision_source !== 'direct') || calls[0];
+        if (pick && !shown && pick.id !== lastDirectId) {
+          const c = pick;
           const direct = c.decision_source === 'direct';
           // An unchecked call is not the test: keep waiting for the next call (CODE-REVIEW-4 M2).
           if (direct) lastDirectId = c.id; else { shown = true; wiz.testSeen[rid] = true; }
