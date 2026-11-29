@@ -488,19 +488,21 @@ async function familiesCard() {
     let fam;
     try { fam = await api('GET', '/family'); } catch (e) { report(e); return null; }
     const out = h('div');
+    let warnBox = null;
     const mk = h('button', { type: 'button', class: 'btn' }, 'Make a new family password');
     mk.addEventListener('click', async () => {
       const ok = await confirmDialog({ title: 'Make a new family password?', body: ['The old password stops working, and anyone signed in with it on another device is signed out. You stay signed in here.'], confirmLabel: 'Make a new password' });
       if (!ok) return;
       await act(mk, async () => {
         const r = await api('POST', '/family/owner-secret');
+        if (warnBox) warnBox.remove(); // the server's runner no longer knows it
         out.replaceChildren(familyPasswordBox(r.owner_secret, 'Your new family password.', 'Write it down and keep it somewhere safe, or save it in a password manager. If you lose it, the person who runs this server can make you a new one.'));
       });
     });
     return h('section', { class: 'card', 'aria-labelledby': 'fam-h' }, h('h2', { id: 'fam-h', style: 'margin-top:4px' }, fam.name),
       h('p', {}, 'This server is shared with other families. Other families cannot see your calls. The person who runs this server cannot see them in GuardLine, but they do run the server, so you are trusting them with it, as you would a relative who keeps your spare key. Only you and anyone you give a family code can open these calls.'),
       h('p', { class: 'small' }, 'Your family password lets you change everything. A family code is for relatives who only need to look. Make one in Settings.'),
-      !fam.own_password && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, fam.owner_reset_at ? `The person who runs this server made a new password for your family on ${fullDate(fam.owner_reset_at)}.` : 'You are still using the password the person who runs this server gave you.'), ' Make a new one now, so the one they gave you stops working.')),
+      !fam.own_password && (warnBox = h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, fam.owner_reset_at ? `The person who runs this server made a new password for your family on ${fullDate(fam.owner_reset_at)}.` : 'You are still using the password the person who runs this server gave you.'), ' Make a new one now, so the one they gave you stops working.'))),
       h('p', { class: 'small' }, fam.numbers.length ? `GuardLine numbers for your family: ${fam.numbers.map(fmtPhone).join(', ')}. Use one of these when you add someone.` : 'Your family has no GuardLine number yet. Ask the person who runs this server for one before you add someone.'),
       h('div', { class: 'cta-row' }, mk), out);
   }
