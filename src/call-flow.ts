@@ -65,6 +65,10 @@ export class CallFlow {
     }, CALL_DEADLINE_MS);
   }
 
+  get recipientId(): string {
+    return this.deps.recipient.id;
+  }
+
   private get finished(): boolean {
     return this.state === 'finishing' || this.state === 'done';
   }

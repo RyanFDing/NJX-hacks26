@@ -13,6 +13,8 @@ import type { AlertKind } from './alerts.js';
 import { CallFlow } from './call-flow.js';
 import { takePendingStream } from './pending.js';
 import { getRecipient } from './db.js';
+import { addressKey } from './auth.js';
+import { failOpen } from './core/decision.js';
 import { normalizeEvent, realtimeHeaders, realtimeUrl, receptionistInstructions, sessionUpdate, stopAutoResponses } from './realtime.js';
 
 export interface BridgeDeps {
@@ -52,12 +54,13 @@ export async function failOpenAll(): Promise<void> {
 
 export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocketServer {
   const wss = new WebSocketServer({ server, path: '/media-stream', maxPayload: 64 * 1024 });
-  // Sockets that have not yet sent a valid start: capped per address and overall, and closed after
-  // 5 s (security review L3). Per address, so one stranger cannot crowd out Twilio's streams and
-  // switch screening off for everyone (relay review 1100 M3). A handshake Twilio signed skips the caps.
-  let unstarted = 0;
+  // Sockets that have not yet sent a valid start: capped per address (IPv6 by /64) and closed after
+  // 5 s (security review L3). There is no overall cap: one let strangers on a few addresses fill it
+  // and switch screening off for everyone (security review 2 H3, relay review 1100 M3). A handshake
+  // Twilio signed skips the cap.
+  // shortcut: unsigned handshakes are still accepted, because no real call has yet confirmed that
+  // Twilio signs the stream upgrade; once one does, refuse unsigned sockets outright.
   const perIp = new Map<string, number>();
-  const MAX_UNSTARTED = 50;
   const MAX_UNSTARTED_PER_IP = 3;
   const wsHttpUrl = `${deps.config.publicBaseUrl}/media-stream`;
   const signedByTwilio = (req: IncomingMessage): boolean => {
@@ -71,25 +74,25 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
     if (deps.config.trustProxy) {
       // Fly sets this itself; the first X-Forwarded-For entry is client-controlled, so it is not used.
       const fly = req.headers['fly-client-ip'];
-      if (typeof fly === 'string' && fly) return fly;
+      if (typeof fly === 'string' && fly) return addressKey(fly);
     }
-    return req.socket.remoteAddress || 'unknown';
+    return addressKey(req.socket.remoteAddress);
   };
 
   wss.on('connection', (twilioWs: WebSocket, req: IncomingMessage) => {
     if (closing) { twilioWs.close(); return; }
     const trusted = signedByTwilio(req);
     const ip = clientIp(req);
-    if (!trusted && (unstarted >= MAX_UNSTARTED || (perIp.get(ip) ?? 0) >= MAX_UNSTARTED_PER_IP)) {
-      console.warn(`Media stream refused: too many unstarted connections${unstarted >= MAX_UNSTARTED ? '' : ' from one address'}`);
+    if (!trusted && (perIp.get(ip) ?? 0) >= MAX_UNSTARTED_PER_IP) {
+      console.warn('Media stream refused: too many unstarted connections from one address');
       twilioWs.close();
       return;
     }
     let counted = !trusted;
-    if (counted) { unstarted++; perIp.set(ip, (perIp.get(ip) ?? 0) + 1); }
+    if (counted) perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
     const uncount = () => {
       if (!counted) return;
-      counted = false; unstarted--;
+      counted = false;
       const n = (perIp.get(ip) ?? 1) - 1;
       if (n > 0) perIp.set(ip, n); else perIp.delete(ip);
     };
@@ -160,6 +163,15 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
           },
         }, p.callSid, p.callerNumber);
         flow = current;
+
+        // Too many calls being screened at once (overall or for this person): ring her with the
+        // caution and no voice session, logged as held with one alert (security review 2 M3).
+        const forPerson = [...active].filter(f => f.recipientId === recipient.id).length;
+        if (activeCallCount() >= deps.config.maxScreenings || forPerson >= deps.config.maxScreeningsPerPerson) {
+          console.warn(`[${current.callSid}] too many calls being checked at once (${activeCallCount()} in all, ${forPerson} for this person); putting it through with a caution`);
+          void current.finish(failOpen('error', 'Too many calls were being checked at once, so this call was put through with a caution.'));
+          return;
+        }
         active.add(current);
         current.start();
 

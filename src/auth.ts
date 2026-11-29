@@ -1,6 +1,7 @@
 // Dashboard login, session cookies, per-person access, rate limits and Twilio webhook signatures.
 
 import crypto from 'crypto';
+import net from 'net';
 import type { NextFunction, Request, Response } from 'express';
 import twilio from 'twilio';
 import type Database from 'better-sqlite3';
@@ -40,12 +41,30 @@ function mac(db: Database.Database, data: string): string {
   return crypto.createHmac('sha256', sessionKey(db)).update(data).digest('base64url');
 }
 
-/** Admin sessions end when ADMIN_SECRET changes; family sessions end when their code is replaced or removed. */
+/**
+ * Signing out ends every session of that role (or that person's family code), so a copied cookie
+ * stops working at logout (security review 2 L1).
+ * shortcut: logout signs out every device of that role or person, not just this one; per-device
+ * revocation needs a sessions table, add one if families complain about being signed out.
+ */
+function epochKey(role: Session['role'], recipientId?: string): string {
+  return role === 'admin' ? 'logout_epoch:admin' : `logout_epoch:family:${recipientId ?? ''}`;
+}
+function logoutEpoch(db: Database.Database, role: Session['role'], recipientId?: string): string {
+  const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(epochKey(role, recipientId)) as { value: string } | undefined;
+  return row?.value ?? '0';
+}
+export function revokeSessions(db: Database.Database, s: Pick<Session, 'role' | 'recipientId'>): void {
+  db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(epochKey(s.role, s.recipientId), crypto.randomBytes(9).toString('base64url'));
+}
+
+/** Admin sessions end when ADMIN_SECRET changes; family sessions end when their code is replaced or removed. Both end at logout. */
 function currentVer(db: Database.Database, config: Config, role: Session['role'], recipientId?: string): string | null {
-  if (role === 'admin') return mac(db, `admin:${config.adminSecret}`).slice(0, 16);
+  if (role === 'admin') return mac(db, `admin:${config.adminSecret}:${logoutEpoch(db, 'admin')}`).slice(0, 16);
   const r = recipientId ? getRecipient(db, recipientId) : null;
   if (!r?.family_code_hash) return null;
-  return mac(db, `family:${r.family_code_hash}`).slice(0, 16);
+  return mac(db, `family:${r.family_code_hash}:${logoutEpoch(db, 'family', r.id)}`).slice(0, 16);
 }
 
 export function makeSessionToken(s: Pick<Session, 'role' | 'recipientId'>, db: Database.Database, config: Config, now = Date.now()): string {
@@ -93,36 +112,85 @@ export function cookieHeader(token: string, config: Config, maxAgeMs = SESSION_M
   return `${COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure}`;
 }
 
+// ── Client addresses ─────────────────────────────────────────────────────────
+
+/**
+ * The key one client is limited by: an IPv4 address as is, an IPv6 address by its /64, since one
+ * home or server is usually given a whole /64 (security review 2 H3, M2).
+ */
+export function addressKey(ip: string | undefined): string {
+  if (!ip) return 'unknown';
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const bare = ip.split('%')[0];
+  if (!net.isIPv6(bare)) return ip;
+  const [head, tail] = bare.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const rightGroups = right.reduce((n, g) => n + (g.includes('.') ? 2 : 1), 0);
+  const groups = [...left, ...Array(Math.max(0, 8 - left.length - rightGroups)).fill('0'), ...right];
+  return `${groups.slice(0, 4).map(g => parseInt(g, 16).toString(16)).join(':')}::/64`;
+}
+
+/**
+ * A map of per-address counters that can never grow past `max` entries or block the event loop:
+ * expired entries are pruned on an unref'd timer, and when full the oldest entry is dropped.
+ */
+const MAX_TRACKED = 10_000;
+const PRUNE_MS = 60_000;
+type Counter = { count: number; reset: number };
+function counterMap(): Map<string, Counter> {
+  const m = new Map<string, Counter>();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of m) if (v.reset <= now) m.delete(k);
+  }, PRUNE_MS).unref();
+  return m;
+}
+function bump(m: Map<string, Counter>, key: string, windowMs: number, now: number): Counter {
+  let c = m.get(key);
+  if (!c || c.reset <= now) {
+    c = { count: 0, reset: now + windowMs };
+    m.delete(key);
+    if (m.size >= MAX_TRACKED) m.delete(m.keys().next().value!);
+    m.set(key, c);
+  }
+  c.count++;
+  return c;
+}
+
 // ── Failed sign-ins ──────────────────────────────────────────────────────────
-// One budget per address for both the login form and Bearer headers: 10 wrong secrets in 15 minutes.
+// One budget per address (/64 for IPv6) for both the login form and Bearer headers: 10 wrong
+// secrets in 15 minutes, and 100 from everyone together, so many addresses cannot add up to an
+// unlimited guess rate (security review 2 M2). A correct Bearer secret is never refused (see below);
+// the login form is (a stranger can lock the dashboard, never the calls).
 // shortcut: in memory, per process (one machine).
 const FAIL_WINDOW_MS = 15 * 60_000;
 const FAIL_MAX = 10;
-const failures = new Map<string, { count: number; reset: number }>();
+const GLOBAL_FAIL_MAX = 100;
+const failures = counterMap();
+let globalFailures: Counter = { count: 0, reset: 0 };
 
 function clientIp(req: Request): string {
-  return req.ip || req.socket.remoteAddress || 'unknown';
+  return addressKey(req.ip || req.socket.remoteAddress);
 }
 
 /** For tests. */
 export function resetAuthFailures(): void {
   failures.clear();
+  globalFailures = { count: 0, reset: 0 };
 }
 
 export function authBlocked(req: Request, now = Date.now()): boolean {
+  if (globalFailures.reset > now && globalFailures.count >= GLOBAL_FAIL_MAX) return true;
   const f = failures.get(clientIp(req));
   return !!f && f.reset > now && f.count >= FAIL_MAX;
 }
 
 export function noteAuthFailure(req: Request, now = Date.now()): void {
-  const ip = clientIp(req);
-  let f = failures.get(ip);
-  if (!f || f.reset <= now) {
-    f = { count: 0, reset: now + FAIL_WINDOW_MS };
-    failures.set(ip, f);
-    if (failures.size > 10_000) for (const [k, v] of failures) if (v.reset <= now) failures.delete(k);
-  }
-  f.count++;
+  bump(failures, clientIp(req), FAIL_WINDOW_MS, now);
+  if (globalFailures.reset <= now) globalFailures = { count: 0, reset: now + FAIL_WINDOW_MS };
+  globalFailures.count++;
 }
 
 /** Check a login secret: the admin password or a family code. */
@@ -138,11 +206,13 @@ export function sessionMiddleware(db: Database.Database, config: Config) {
   return (req: Request, res: Response, next: NextFunction) => {
     const auth = req.headers.authorization;
     if (auth?.startsWith('Bearer ')) {
-      if (authBlocked(req)) {
-        res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
-        return;
-      }
+      // The secret is compared (in constant time) before the lockout is looked at: a correct
+      // secret always works, wrong ones stay limited (Azure deploy finding).
       if (!safeEqual(auth.slice(7), config.adminSecret)) {
+        if (authBlocked(req)) {
+          res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
+          return;
+        }
         noteAuthFailure(req);
         res.status(401).json({ error: 'Please sign in.' });
         return;
@@ -150,6 +220,9 @@ export function sessionMiddleware(db: Database.Database, config: Config) {
       req.session = { role: 'admin', ver: '', exp: Date.now() + 60_000 };
     } else {
       req.session = readSessionToken(readCookie(req, COOKIE), db, config) ?? undefined;
+      if (req.method === 'POST' && req.path === '/logout' && req.session) {
+        try { revokeSessions(db, req.session); } catch (err) { console.error('Could not end the sessions at logout:', err instanceof Error ? err.message : err); }
+      }
     }
     next();
   };
@@ -186,7 +259,8 @@ export function sameOriginWrites(config: Config) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
     const origin = req.headers.origin;
-    if (origin && origin !== allowed && origin !== `${req.protocol}://${req.headers.host}`) {
+    // Only our own public origin: the request's Host header is not trusted (security review 2 L5).
+    if (origin && origin !== allowed) {
       res.status(403).json({ error: 'Cross-site request refused.' });
       return;
     }
@@ -199,17 +273,10 @@ export function sameOriginWrites(config: Config) {
 // Move to a shared store if it ever runs on more than one machine.
 
 export function rateLimit(opts: { windowMs: number; max: number; message?: string }) {
-  const hits = new Map<string, { count: number; reset: number }>();
+  const hits = counterMap();
   return (req: Request, res: Response, next: NextFunction) => {
     const now = Date.now();
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    let h = hits.get(ip);
-    if (!h || h.reset <= now) {
-      h = { count: 0, reset: now + opts.windowMs };
-      hits.set(ip, h);
-      if (hits.size > 10_000) for (const [k, v] of hits) if (v.reset <= now) hits.delete(k);
-    }
-    h.count++;
+    const h = bump(hits, addressKey(req.ip || req.socket.remoteAddress), opts.windowMs, now);
     if (h.count > opts.max) {
       res.setHeader('Retry-After', Math.ceil((h.reset - now) / 1000));
       res.status(429).json({ error: opts.message ?? 'Too many requests. Please wait a minute.' });

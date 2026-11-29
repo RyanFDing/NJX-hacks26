@@ -25,6 +25,9 @@ export interface Config {
   dbPath: string;
   port: number;
   trustProxy: boolean;
+  /** Most calls screened at once, in all and for one person; more ring through with a caution. */
+  maxScreenings: number;
+  maxScreeningsPerPerson: number;
   /** Legacy single-person settings from the hackathon .env, imported once (see db.migrateLegacyEnv). */
   legacy: {
     twilioPhoneNumber?: string;
@@ -67,6 +70,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dbPath: env.DB_PATH || 'guardline.db',
     port: parseInt(env.PORT || '3000', 10),
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
+    maxScreenings: positiveInt(env.MAX_SCREENINGS, 20),
+    maxScreeningsPerPerson: positiveInt(env.MAX_SCREENINGS_PER_PERSON, 3),
     legacy: {
       twilioPhoneNumber: env.TWILIO_PHONE_NUMBER || undefined,
       recipientPhoneNumber: env.RECIPIENT_PHONE_NUMBER || undefined,
@@ -75,4 +80,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       whitelistNumbers: whitelistRaw ? whitelistRaw.split(',').map(n => n.trim()).filter(Boolean) : [],
     },
   };
+}
+
+function positiveInt(v: string | undefined, fallback: number): number {
+  const n = Number(v);
+  return v && Number.isInteger(n) && n > 0 ? n : fallback;
 }
