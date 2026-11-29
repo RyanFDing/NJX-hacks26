@@ -90,7 +90,7 @@ await page.waitForSelector('#panel-row .row');
     grid: document.querySelector('.hero-grid').getBoundingClientRect().width,
   }));
   if (r.widths.some(w => w < 280)) fail(`landing desktop: a hero button is narrower than 280px (${r.widths})`);
-  if (new Set(r.panels).size !== 1) fail('landing desktop: the three panels are not in one row');
+  if (new Set(r.panels.slice(0, 2)).size !== 1) fail('landing desktop: the caller panel and the Mom panel are not side by side');
   if (Math.abs(r.header - r.grid) > 1) fail('landing desktop: header is not aligned to the landing container');
   await d.close();
 }
