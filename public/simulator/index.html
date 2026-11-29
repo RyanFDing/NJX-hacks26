@@ -9,9 +9,9 @@
 </head>
 <body class="sim">
   <main class="sim-main">
-    <p class="sim-label">Practice line. No phone call is made, nobody's phone rings, and nothing you type is saved.</p>
+    <p class="sim-label">Practice line. No phone call is made and nobody's phone rings. What you type is sent to the AI service that checks calls, and kept in memory only until the practice call ends (at most 15 minutes). It is not logged or stored. Please don't type real names, numbers or private details.</p>
     <h1>Be the caller</h1>
-    <p class="sim-lede">You are calling <strong>Margaret</strong>, a made-up person. GuardLine answers the way it answers a real call. Say who you are and why you are calling: a pharmacy, a delivery driver, a grandchild, or a scammer.</p>
+    <p class="sim-lede">You are calling <strong>Margaret</strong>, a made-up person. GuardLine says the same words and makes the same checks as on a real call; here you type instead of speaking. Type what a caller would say: a pharmacy, a delivery driver, a grandchild, or a scammer. GuardLine may ask something only real family would know.</p>
     <p class="sim-judge" id="judge" aria-live="polite"></p>
 
     <section class="sim-panel" aria-labelledby="talk-title">
@@ -33,7 +33,7 @@
       <div class="sim-cards">
         <div class="sim-card"><h3>You heard</h3><p id="r-caller"></p></div>
         <div class="sim-card" id="r-phone-card"><h3>Margaret's phone</h3><p id="r-phone"></p><p class="sim-whisper" id="r-whisper" hidden></p></div>
-        <div class="sim-card"><h3>Her family sees</h3><p id="r-family"></p><ul id="r-flags"></ul><p class="sim-meta" id="r-meta"></p></div>
+        <div class="sim-card"><h3>What her family would see</h3><p id="r-family"></p><ul id="r-flags"></ul><p class="sim-meta" id="r-meta"></p></div>
       </div>
     </section>
   </main>

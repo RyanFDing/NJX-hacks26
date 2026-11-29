@@ -65,6 +65,8 @@ describe('simulator: a call', () => {
     expect(input.recipientName).toBe(SIM_PERSON.name);
     expect(input.callerNumber).toBe(SIM_PERSON.callerNumber);
     expect(input.transcript.filter((e: any) => e.role === 'caller').map((e: any) => e.text)).toEqual(PHARMACY);
+    // A finished call is dropped at once.
+    expect((await request(app).post(`/simulator/api/calls/${id}/say`).send({ text: 'hello?' })).status).toBe(404);
     // Nothing is written to the database.
     expect(deps.db.prepare('SELECT COUNT(*) AS n FROM calls').get()).toEqual({ n: 0 });
   });
@@ -82,15 +84,17 @@ describe('simulator: a call', () => {
     const { app } = appWith(screen);
     const { last } = await call(app, ["There's been a car accident, she's in the hospital."]);
     expect(last.body.done).toBe(true);
-    expect(last.body.result).toMatchObject({ action: 'warn', source: 'emergency_claim', whisper: WHISPER.emergency(SIM_PERSON.familyName), judge: 'none' });
+    expect(last.body.result).toMatchObject({ action: 'warn', source: 'emergency_claim', whisper: WHISPER.emergency(SIM_PERSON.familyName), judge: 'none', questionsAsked: 1 });
     expect(screen).not.toHaveBeenCalled();
   });
 
   it('fails open when the screener throws', async () => {
-    const { app } = appWith(vi.fn(async () => { throw new Error('timeout'); }));
+    const { app } = appWith(vi.fn(async () => { throw new Error('401 Incorrect API key sk-live-123'); }));
     const { last } = await call(app, PHARMACY);
     expect(last.body.lines).toEqual([LINES.waiting, LINES.unsure]);
-    expect(last.body.result).toMatchObject({ action: 'warn', outcome: 'held', source: 'error', whisper: WHISPER.held(SIM_PERSON.familyName) });
+    // No one judged it, and the provider's error text is never shown.
+    expect(last.body.result).toMatchObject({ action: 'warn', outcome: 'held', source: 'error', whisper: WHISPER.held(SIM_PERSON.familyName), judge: 'none' });
+    expect(JSON.stringify(last.body)).not.toContain('sk-live');
   });
 
   it('speaks a fixed follow-up (she has saved facts) and never the fact itself', async () => {

@@ -3,8 +3,8 @@
 // emergency check, the real screener model (deps.screen) and the real decision gates.
 //
 // Off unless SIMULATOR_ENABLED=1. No telephony, no database: the person being protected is the
-// fictional "Margaret" below, nothing is logged or stored, and a call lives in memory for at most
-// SESSION_TTL_MS. Strict per-address and global limits, and a daily spend cap on model requests;
+// fictional "Margaret" below, nothing is logged or stored, and a call lives in memory until it ends,
+// at most SESSION_TTL_MS. Strict per-address and global limits, and a daily spend cap on model requests;
 // past the cap, rounds are judged by the offline keyword check and labelled as such.
 
 import express, { type Request, type Response, type NextFunction, type Router } from 'express';
@@ -243,8 +243,10 @@ export class SimSession {
           followupsAsked: this.followups, hasFacts: facts.length > 0, ruleHits,
           vaguePurpose: isVaguePurpose(this.transcript), facts, recipientName: SIM_PERSON.name, transcript: this.transcript,
         });
-      } catch (err) {
-        gated = failOpen('error', `The screener did not answer (${err instanceof Error ? err.message : 'unknown error'}), so the call was put through with a caution.`, round);
+      } catch {
+        // The provider's error text is never shown (PSYCH-REVIEW-SIMULATOR M2), and no one judged the call (M1).
+        this.lastJudge = 'none';
+        gated = failOpen('error', 'GuardLine could not reach its checker, so the call was put through with a caution.', round);
       }
     }
     if (gated.action === 'ask') {
@@ -275,7 +277,7 @@ export class SimSession {
       redFlags: g.decision.red_flags,
       gate: g.gate ?? null,
       judge: this.lastJudge,
-      questionsAsked: 3 + this.followups,
+      questionsAsked: this.transcript.filter(e => e.role === 'receptionist' && (OPENING as readonly string[]).includes(e.text)).length + this.followups,
     };
     return { lines: [line], done: true, result: this.result };
   }
@@ -323,12 +325,13 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
   api.use(express.json({ limit: '4kb' }));
   api.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
+    sweep();
     if (req.method === 'POST' && opts.allowedOrigin && req.headers.origin && req.headers.origin !== new URL(opts.allowedOrigin).origin) {
-      res.status(403).json({ error: 'Cross-site request refused.' });
+      res.status(403).json({ error: 'This page could not send your message. Please open the practice line from GuardLine\'s own page and try again.' });
       return;
     }
     const wait = perAddress.hit(addressKey(req.ip || req.socket.remoteAddress), now());
-    if (wait) return limited(res, wait, 'Too many tries. Please wait a minute.');
+    if (wait) return limited(res, wait, 'That was a lot of messages quickly. Please wait a minute and try again.');
     next();
   });
 
@@ -337,10 +340,9 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
   });
 
   api.post('/calls', (req, res) => {
-    sweep();
     const t = now();
     const mine = perAddressCalls.hit(addressKey(req.ip || req.socket.remoteAddress), t);
-    if (mine) return limited(res, mine, 'You have started a lot of practice calls. Please try again later.');
+    if (mine) return limited(res, mine, 'That is the limit for practice calls from this connection for now. Please try again in an hour.');
     const all = globalCalls.hit('all', t);
     if (all) return limited(res, all, 'The practice line is busy. Please try again later.');
     if (sessions.size >= s.maxSessions) return limited(res, 60, 'The practice line is busy. Please try again in a minute.');
@@ -353,7 +355,7 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
   api.post('/calls/:id/say', async (req, res) => {
     const sess = sessions.get(String(req.params.id));
     if (!sess || now() - sess.createdAt > SESSION_TTL_MS) {
-      res.status(404).json({ error: 'This practice call has ended. Start a new one.' });
+      res.status(404).json({ error: 'This practice call has ended (calls last 15 minutes). Start a new one.' });
       return;
     }
     const text = typeof req.body?.text === 'string' ? req.body.text.replace(/\s+/g, ' ').trim() : '';
@@ -362,7 +364,7 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
       return;
     }
     if (text.length > MAX_CALLER_CHARS) {
-      res.status(400).json({ error: `Please keep it under ${MAX_CALLER_CHARS} characters.` });
+      res.status(400).json({ error: `That is too long. Please keep it to ${MAX_CALLER_CHARS} characters or fewer.` });
       return;
     }
     if (sess.busy) {
@@ -371,7 +373,10 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
     }
     sess.busy = true;
     try {
-      res.json(await sess.callerSays(text));
+      const out = await sess.callerSays(text);
+      // A finished call is dropped at once: nothing the caller typed is kept after it ends.
+      if (out.done) sessions.delete(String(req.params.id));
+      res.json(out);
     } finally {
       sess.busy = false;
     }
@@ -379,8 +384,8 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
 
   api.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const type = (err as { type?: string }).type;
-    if (type === 'entity.parse.failed') return void res.status(400).json({ error: 'The request was not valid JSON.' });
-    if (type === 'entity.too.large') return void res.status(413).json({ error: 'That is too long.' });
+    if (type === 'entity.parse.failed') return void res.status(400).json({ error: 'That message could not be read. Please try again.' });
+    if (type === 'entity.too.large') return void res.status(413).json({ error: `That is too long. Please keep it to ${MAX_CALLER_CHARS} characters or fewer.` });
     // Never log the caller's words.
     console.error('Simulator error:', err instanceof Error ? err.name : 'unknown');
     res.status(500).json({ error: 'Something went wrong. Please start a new practice call.' });
