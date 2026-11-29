@@ -458,6 +458,15 @@ await go('#/p/r3/card'); await page.waitForSelector('.fridge');
 t = await look('card', { shot: true });
 ok(/a computer voice called GuardLine answers first/.test(t) && /GuardLine spoke to the caller first\./.test(t) && /Hang up and call Alex at/.test(t) && /For all your other calls, Alex sees only that they happened\./.test(t) && /\*73/.test(t) && /Screen Unknown Callers/.test(t) && /If you want it off: tell Alex\./.test(t), 'fridge card text');
 await page.fill('#fam-phone', '555 555 0166'); ok((await page.locator('.fridge').innerText()).includes('555 555 0166'), 'family phone printed on the card');
+// A push opened while signed out comes back to that person's calls after sign-in (DASHBOARD-AUDIT M3).
+S.expectHttp = true;
+await page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Sign out').click(); });
+await page.waitForSelector('#secret'); S.expectHttp = false;
+await page.goto(base + '#/p/r1'); await page.waitForSelector('#secret');
+await page.fill('#secret', 'admin-pass'); await page.click('button:has-text("Sign in")');
+await page.waitForSelector('#week-h');
+ok(page.url().endsWith('#/p/r1'), 'a push link opened while signed out lands on that person after sign-in');
+await go('#/p/r2/card'); await page.waitForSelector('.fridge');
 // family session lands on its one person
 S.expectHttp = true;
 await page.evaluate(() => { document.querySelector('.linkbtn').click(); });
