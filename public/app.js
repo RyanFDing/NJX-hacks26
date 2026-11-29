@@ -488,7 +488,15 @@ function summaryBlock(s, rec, calls = []) {
       isAdmin() ? h('p', {}, 'If you think calls are missing, ', h('a', { href: `#/p/${e}/setup/8` }, 'make a test call (setup step 8)'), '.') : h('p', {}, 'If you think calls are missing, ask the person who set up GuardLine to make a test call.'));
   }
   const last = s.last_call_at ? ` Last call: ${dayTime(s.last_call_at)}` : '';
-  return h('p', { class: 'summary' }, `This week: ${w.checked || 0} checked, ${w.stopped || 0} stopped, ${w.caution || 0} put through with a caution, ${w.put_through || 0} put through, ${w.hung_up || 0} hung up${w.not_checked ? `, ${w.not_checked} not checked` : ''}.${last}`);
+  // Counts as tiles, not one long sentence (DASHBOARD-AUDIT m7). Screen readers get the same words.
+  const tile = (n, word) => h('li', {}, h('strong', {}, String(n)), ' ', word);
+  const dh = s.last_call_at ? dayHeader(s.last_call_at) : '';
+  const lastWord = s.last_call_at ? ` · last call ${dh === 'Today' || dh === 'Yesterday' ? dh.toLowerCase() : dh} ${shortTime(s.last_call_at)}` : '';
+  return h('section', { 'aria-labelledby': 'week-h' },
+    h('h2', { id: 'week-h', class: 'summary' }, 'This week'),
+    h('ul', { class: 'tiles' }, tile(w.stopped || 0, 'stopped'), tile(w.caution || 0, 'with a caution'), tile(w.put_through || 0, 'put through'), tile(w.hung_up || 0, 'hung up'),
+      w.not_checked ? tile(w.not_checked, 'not checked') : null),
+    h('p', { class: 'small muted' }, `${w.checked || 0} ${(w.checked || 0) === 1 ? 'call' : 'calls'} checked${lastWord}`));
 }
 
 function trustButton(rid, call, label = 'Always let this number through', withHint = true, quiet = false) {

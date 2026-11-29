@@ -239,3 +239,7 @@ ol.codes li { margin: 4px 0; }
 .top nav a[aria-current="page"] { color: var(--brand); }
 .linkbtn.quiet { font-size: var(--t-cap); min-height: 44px; padding: 0; }
 .code { vertical-align: middle; }
+/* The week's counts as tiles (DASHBOARD-AUDIT m7). */
+.tiles { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: var(--s2); padding: 0; margin: var(--s2) 0; }
+.tiles li { border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--s2) var(--s3); }
+.tiles strong { display: block; font-size: 1.6rem; line-height: 1.2; }

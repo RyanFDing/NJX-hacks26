@@ -176,7 +176,8 @@ let t = await look('people', { shot: true });
 ok(/Walter/.test(t) && /Mom said yes on the phone on/.test(t) && /Dad said yes on the phone on/.test(t) && /Grandpa said no, so GuardLine is off\./.test(t), 'people list content');
 // 3 person home
 await page.click('a:has-text("See calls") >> nth=0');
-await page.waitForSelector('text=This week: 8 checked, 2 stopped, 2 put through with a caution, 2 put through, 1 hung up.');
+await page.waitForSelector('#week-h');
+ok(/2\s+stopped/.test(await page.locator('.tiles').innerText()) && /2\s+with a caution/.test(await page.locator('.tiles').innerText()) && /8 calls checked/.test(await page.innerText('body')), 'week counts as tiles');
 t = await look('home', { shot: true });
 for (const s of ['Stopped', 'Put through with a caution', 'Caller hung up', 'GuardLine was sure', 'GuardLine was not sure', "Not finished: if GuardLine's server is down", 'Callers who hung up', 'Voice messages', 'Always let this number through', 'A call came through with a caution', 'If Mom answered, Mom heard the caution first.', 'If you call, ask how Mom is doing before you ask about this call.', 'Other calls are listed without details.'])
   ok(t.includes(s), `home shows "${s}"`);
@@ -185,7 +186,7 @@ ok(t.includes("No details kept (Mom's choice).") && t.includes('Rang straight th
 ok((await page.locator('.logrow.plain a, .logrow.plain button').count()) === 0 && (await page.locator('.logrow.plain').count()) === 4, 'redacted rows have no actions');
 ok((await page.locator('.daygroup h3').count()) >= 2 && (await page.locator('.logmain .oicon svg').count()) >= 8, 'call log has day headers and an icon on every row');
 ok(await page.evaluate(() => { const r = document.querySelector('a.logmain'); const k = [...r.children].map((c) => c.getBoundingClientRect()); return getComputedStyle(r).display === 'grid' && k.every((b) => b.right <= r.getBoundingClientRect().right + 1); }), 'log row grid keeps the time inside the row');
-ok(t.indexOf('This week:') < t.indexOf('A call came through with a caution') && t.indexOf('A call came through with a caution') < t.indexOf('Voice messages') && t.indexOf('Voice messages') < t.indexOf('Callers who hung up'), 'home order: week summary first, then caution, voice messages, hung up (POLISH-REVIEW MAJOR 5)');
+ok(t.indexOf('This week') < t.indexOf('A call came through with a caution') && t.indexOf('A call came through with a caution') < t.indexOf('Voice messages') && t.indexOf('Voice messages') < t.indexOf('Callers who hung up'), 'home order: week summary first, then caution, voice messages, hung up (POLISH-REVIEW MAJOR 5)');
 ok((await page.locator('a[href="tel:+15555550101"]').count()) >= 1 && !/Call Mom now/.test(t) && !/may still be on the phone/.test(t), 'Call Mom is a tel: link, no urgency wording');
 // Unfinished setup is shown open, near the top, not folded away (DASHBOARD-AUDIT M4).
 ok((await page.locator('.notice.stop').first().innerText()).includes("Not finished: if GuardLine's server is down, calls will not reach Mom"), 'home setup notice wording, shown open');
