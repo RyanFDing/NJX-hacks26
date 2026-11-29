@@ -7,7 +7,7 @@ import { initDb, migrateLegacyEnv } from './db.js';
 import { createVoiceRouter } from './twilio.js';
 import { setupWebSocketServer } from './ws-handler.js';
 import { makeShutdown } from './shutdown.js';
-import { installLogHygiene } from './log-hygiene.js';
+import { installCrashLogging, installLogHygiene } from './log-hygiene.js';
 import { applyPendingRestore } from './restore.js';
 import { createApiRouter } from './api.js';
 import { rateLimit, sameOriginWrites, sessionMiddleware, twilioSignature } from './auth.js';
@@ -131,6 +131,7 @@ export function createServer_(deps: AppDeps): Server {
 async function main() {
   // No phone numbers, emails or long call text in the host's logs (src/log-hygiene.ts).
   installLogHygiene();
+  installCrashLogging();
   const { loadConfig } = await import('./config.js');
   let config: Config;
   let db: Database.Database;

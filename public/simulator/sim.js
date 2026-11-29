@@ -77,16 +77,20 @@
     }
     var q = res.questionsAsked === 1 ? '1 question asked. ' : res.questionsAsked + ' questions asked. ';
     $('r-meta').textContent = q + (JUDGED_BY[res.judge] || '');
-    $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Focus the heading so a screen reader announces the outcome, then bring it into view (review 2 N1).
+    $('result-title').focus({ preventScroll: true });
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('result').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
   }
 
-  function end() {
+  function end(focusStart) {
     callId = null;
     form.hidden = true;
     startBtn.hidden = false;
     startBtn.textContent = 'Call again';
     $('scripts').hidden = false;
-    startBtn.focus();
+    pickScript(null);
+    if (focusStart) startBtn.focus();
   }
 
   function pickScript(name) {
@@ -100,21 +104,32 @@
     c.setAttribute('aria-pressed', 'false');
     c.addEventListener('click', function () {
       pickScript(c.getAttribute('data-script'));
-      if (callId) { prefill(); input.focus(); } else startCall();
+      startCall(c);
     });
   });
 
   startBtn.addEventListener('click', function () {
     pickScript(null);
-    startCall();
+    startCall(startBtn);
   });
 
-  function startCall() {
+  var starting = false;
+  function setStarting(on) {
+    starting = on;
+    startBtn.disabled = on;
+    Array.prototype.forEach.call(document.querySelectorAll('.sim-chip'), function (c) { c.disabled = on; });
+  }
+
+  /** `from`: the button that started it, focused again if the start fails (A11Y-SIMULATOR M1). */
+  function startCall(from) {
+    // One call at a time: a double click must not start two (review 2 N3).
+    if (starting || callId) return;
     err.textContent = '';
-    startBtn.disabled = true;
-    log.textContent = '';
-    $('result').hidden = true;
+    setStarting(true);
     post('calls').then(function (j) {
+      // Clear the last call only once a new one has started, so a refused try keeps it (N4).
+      log.textContent = '';
+      $('result').hidden = true;
       callId = j.id;
       $('judge').textContent = JUDGE[j.judge] || '';
       say(j.lines);
@@ -124,7 +139,10 @@
       prefill();
       input.focus();
     }).catch(function (e) { err.textContent = e.message; })
-      .then(function () { startBtn.disabled = false; });
+      .then(function () {
+        setStarting(false);
+        if (!callId && from) from.focus();
+      });
   }
 
   form.addEventListener('submit', function (ev) {
@@ -142,15 +160,15 @@
       prefill();
       say(j.lines);
       if (j.done) {
+        end(false);
         showResult(j.result, j.lines[j.lines.length - 1] || '');
-        end();
       }
     }).catch(function (e) {
       // The line was not taken: remove it and keep it in the box to send again.
       wait.remove();
       mine.remove();
       err.textContent = e.message;
-      if (e.status === 404 || e.status === 500) end();
+      if (e.status === 404 || e.status === 500) end(true);
     }).then(function () {
       btn.disabled = false;
       input.disabled = false;

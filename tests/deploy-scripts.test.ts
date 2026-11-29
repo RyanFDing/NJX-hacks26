@@ -41,10 +41,13 @@ case "$1 $2" in
   "group exists") echo "\${FAKE_GROUP_EXISTS:-false}"; exit 0 ;;
   "acr show") echo "fake.azurecr.io"; exit 0 ;;
   "acr credential") echo "acrpassword-xyz"; exit 0 ;;
-  "storage account") case "$3" in keys) echo "storagekey-xyz" ;; list) [ "\${FAKE_STORAGE_LIST_RC:-0}" = 0 ] || exit 1 ;; esac; exit 0 ;;
+  "storage account") case "$3" in keys) echo "storagekey-xyz" ;; list) [ "\${FAKE_STORAGE_LIST_RC:-0}" = 0 ] || exit 1; echo "\${FAKE_STORAGE:-}" ;; esac; exit 0 ;;
+  "acr list") echo "\${FAKE_ACR:-}"; exit 0 ;;
 esac
 case "$1 $2 $3" in
   "containerapp list "*) echo "\${FAKE_APPS:-}"; exit 0 ;;
+  "containerapp revision list") echo "\${FAKE_OLD_REV:-}"; exit 0 ;;
+  "containerapp update "*) exit "\${FAKE_UPDATE_RC:-0}" ;;
   "containerapp secret list") [ "\${FAKE_SECRET_LIST_RC:-0}" = 0 ] || exit 1; printf '%s\\n' \${FAKE_SECRET_NAMES:-}; exit 0 ;;
   "containerapp env show")
     case "$args" in
@@ -57,7 +60,15 @@ exit 0
 `;
 
 const FAKE_CURL = `#!/usr/bin/env bash
+case "$*" in
+  *"/api/recipients"*) printf '%s' "\${FAKE_API_CODE:-401}"; exit 0 ;;
+  *"/voice/incoming"*) printf '%s' "\${FAKE_VOICE_CODE:-403}"; exit 0 ;;
+esac
+[ "\${FAKE_HEALTH_RC:-0}" = 0 ] || exit 7
 echo '{"ok":true}'
+`;
+const FAKE_SLEEP = `#!/usr/bin/env bash
+exit 0
 `;
 
 let dir: string;
@@ -67,7 +78,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'deploy-test-'));
   logFile = join(dir, 'calls.log');
   writeFileSync(logFile, '');
-  for (const [name, body] of [['flyctl', FAKE_FLY], ['az', FAKE_AZ], ['curl', FAKE_CURL]] as const) {
+  for (const [name, body] of [['flyctl', FAKE_FLY], ['az', FAKE_AZ], ['curl', FAKE_CURL], ['sleep', FAKE_SLEEP]] as const) {
     writeFileSync(join(dir, name), body);
     chmodSync(join(dir, name), 0o755);
   }
@@ -134,6 +145,17 @@ describe('deploy-fly.sh', () => {
     expect(r.calls.some((c) => c.startsWith('deploy'))).toBe(false);
   }, 20000);
 
+  it('checks the locks after a deploy, and warns when one is off', () => {
+    const ok = run(FLY_SCRIPT, { FAKE_STATUS_RC: '0', FAKE_SECRETS_JSON: '[{"name":"ADMIN_SECRET"}]' });
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain('Checked: the dashboard');
+    writeFileSync(logFile, '');
+    const open = run(FLY_SCRIPT, { FAKE_STATUS_RC: '0', FAKE_SECRETS_JSON: '[{"name":"ADMIN_SECRET"}]', FAKE_API_CODE: '200' });
+    expect(open.stdout).toContain('Warning: one safety check after the deploy did not pass');
+    expect(open.stdout).toContain('Run this same command again in a minute'); // an upgrade: her number is already connected
+    expect(open.stdout).not.toContain('Do not connect her number yet');
+  }, 20000);
+
   it('keeps an existing admin password and deploys one machine', () => {
     const r = run(FLY_SCRIPT, { FAKE_STATUS_RC: '0', FAKE_SECRETS_JSON: '[{"Name":"ADMIN_SECRET"}]' });
     expect(r.status, r.stderr).toBe(0);
@@ -156,6 +178,8 @@ describe('deploy-fly.sh', () => {
     const m = set.match(/ADMIN_SECRET=(\S+)/);
     expect(m).not.toBeNull();
     expect(r.stdout).toContain(`Admin password:   ${m![1]}`);
+    // Shown before the deploy too, so a failed build or slow start cannot lose it.
+    expect(r.stdout.indexOf('Admin password:')).toBeLessThan(r.stdout.indexOf('Building and deploying'));
     expectNoSecrets(r);
   }, 20000);
 });
@@ -177,6 +201,9 @@ describe('deploy-azure.sh', () => {
     const r = run(AZURE_SCRIPT, {
       FAKE_GROUP_EXISTS: 'true',
       FAKE_APPS: 'guardline-test',
+      FAKE_ACR: 'glguardlinetestabc123',
+      FAKE_STORAGE: 'glguardlinetabc123',
+      FAKE_OLD_REV: 'guardline-test--rev1',
       FAKE_SECRET_NAMES: 'twilio-account-sid twilio-auth-token openai-api-key admin-secret registry-password',
       FAKE_STORAGE_LIST_RC: '1',
     });
@@ -187,10 +214,72 @@ describe('deploy-azure.sh', () => {
     }
   }, 20000);
 
+  it('existing app: an empty registry or storage answer stops the script; an upgrade never creates either', () => {
+    const base = {
+      FAKE_GROUP_EXISTS: 'true\r', // as az.exe prints it from WSL
+      FAKE_APPS: 'guardline-test\r',
+      FAKE_SECRET_NAMES: 'twilio-account-sid twilio-auth-token openai-api-key admin-secret registry-password',
+    };
+    const r = run(AZURE_SCRIPT, { ...base, FAKE_ACR: 'glguardlinetestabc123' }); // storage comes back empty
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('no place for its saved calls');
+    for (const cmd of ['containerapp create', 'storage account create', 'containerapp env storage set', 'containerapp update']) {
+      expect(r.calls.some((c) => c.startsWith(cmd)), cmd).toBe(false);
+    }
+    writeFileSync(logFile, '');
+    const ok = run(AZURE_SCRIPT, { ...base, FAKE_ACR: 'glguardlinetestabc123', FAKE_STORAGE: 'glguardlinetabc123', FAKE_OLD_REV: 'guardline-test--rev1' });
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.calls.some((c) => c.startsWith('acr create') || c.startsWith('storage account create') || c.startsWith('containerapp create'))).toBe(false);
+    // The old copy is stopped before the new one starts: never two copies on one SQLite file.
+    const deact = ok.calls.findIndex((c) => c.startsWith('containerapp revision deactivate') && c.includes('guardline-test--rev1'));
+    const upd = ok.calls.findIndex((c) => c.startsWith('containerapp update'));
+    expect(deact).toBeGreaterThanOrEqual(0);
+    expect(deact).toBeLessThan(upd);
+  }, 20000);
+
+  describe('Azure upgrade safety (review 2)', () => {
+    const up = {
+      FAKE_GROUP_EXISTS: 'true',
+      FAKE_APPS: 'guardline-test',
+      FAKE_SECRET_NAMES: 'twilio-account-sid twilio-auth-token openai-api-key admin-secret registry-password',
+      FAKE_ACR: 'glguardlinetestabc123',
+      FAKE_STORAGE: 'glguardlinetabc123',
+      FAKE_OLD_REV: 'guardline-test--rev1',
+    };
+    it('every upgrade makes a new revision, even on the same commit', () => {
+      const r = run(AZURE_SCRIPT, up);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.calls.find((c) => c.startsWith('containerapp update'))).toMatch(/--revision-suffix d\d+/);
+    }, 20000);
+    it('a failed update switches the old version back on and says so', () => {
+      const r = run(AZURE_SCRIPT, { ...up, FAKE_UPDATE_RC: '1' });
+      expect(r.status).not.toBe(0);
+      const deact = r.calls.filter((c) => c.startsWith('containerapp revision deactivate'));
+      expect(deact.some((c) => /--revision guardline-test--d\d+/.test(c))).toBe(true); // the new one is stopped
+      expect(r.calls.some((c) => c.startsWith('containerapp revision activate') && c.includes('guardline-test--rev1'))).toBe(true);
+      expect(r.stdout).toContain('The old version was switched back on.');
+    }, 20000);
+    it('a new version that never answers /health is replaced by the old one again', () => {
+      const r = run(AZURE_SCRIPT, { ...up, FAKE_HEALTH_RC: '1' });
+      expect(r.status).not.toBe(0);
+      expect(r.calls.some((c) => c.startsWith('containerapp revision activate') && c.includes('guardline-test--rev1'))).toBe(true);
+      expect(r.stderr).toContain('did not answer');
+    }, 20000);
+    it('an empty registry answer on an upgrade stops before anything is created', () => {
+      const r = run(AZURE_SCRIPT, { ...up, FAKE_ACR: '' });
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain('no place for its program files');
+      expect(r.calls.some((c) => c.startsWith('acr create') || c.startsWith('containerapp update') || c.startsWith('containerapp revision deactivate'))).toBe(false);
+    }, 20000);
+  });
+
   it('existing app: never sets admin-secret, switches the image', () => {
     const r = run(AZURE_SCRIPT, {
       FAKE_GROUP_EXISTS: 'true',
       FAKE_APPS: 'guardline-test',
+      FAKE_ACR: 'glguardlinetestabc123',
+      FAKE_STORAGE: 'glguardlinetabc123',
+      FAKE_OLD_REV: 'guardline-test--rev1',
       FAKE_SECRET_NAMES: 'twilio-account-sid twilio-auth-token openai-api-key admin-secret registry-password',
     });
     expect(r.status, r.stderr).toBe(0);
@@ -212,6 +301,9 @@ describe('deploy-azure.sh', () => {
     const r = run(AZURE_SCRIPT, {
       FAKE_GROUP_EXISTS: 'true',
       FAKE_APPS: 'guardline-test',
+      FAKE_ACR: 'glguardlinetestabc123',
+      FAKE_STORAGE: 'glguardlinetabc123',
+      FAKE_OLD_REV: 'guardline-test--rev1',
       FAKE_SECRET_NAMES: 'twilio-account-sid twilio-auth-token openai-api-key admin-secret registry-password',
       OPENAI_BASE_URL: 'https://example-resource.openai.azure.com/openai/v1',
       SCREENER_MODEL: 'screener-deployment',

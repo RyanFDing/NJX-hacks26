@@ -248,7 +248,7 @@ footer { max-width:1120px; margin:0 auto; padding:0 16px 40px; color:var(--muted
     { "scene": "call:grandchild-bail", "part": "talk", "say": "It says it's an automated assistant, and asks three questions: who are you calling for, your name, what's it about." },
     { "scene": "call:grandchild-bail", "part": "decide", "say": "In this sample the model's answer is pre-written, but the rules that turn it into a decision are the real ones: stopping a call needs a near-certain score and a named reason." },
     { "scene": "call:grandchild-bail", "part": "result", "say": "Her phone doesn't ring. He's asked to leave a message, which goes to her family." },
-    { "scene": "call:pharmacy", "part": "all", "say": "Now the pharmacy. Three questions, about forty seconds by our estimate, put through. The caller never hears the word scam." },
+    { "scene": "call:pharmacy", "part": "all", "say": "Now the pharmacy. Three questions, about forty seconds by our estimate, put through. GuardLine's own lines never say the word scam." },
     { "scene": "call:medicare-advisor", "part": "all", "say": "When GuardLine isn't sure, it still rings her, but she hears a caution first. Only she hears it." },
     { "scene": "call:hospital", "part": "all", "say": "And a caller who says it's an emergency is always put through, with a warning to her." },
     { "scene": "breaks", "say": "It's built so that if the screening fails, the call rings through. If the server is down, calls ring straight to her once the backup is on." },
@@ -375,7 +375,7 @@ footer { max-width:1120px; margin:0 auto; padding:0 16px 40px; color:var(--muted
   function buildScene(s) {
     sceneEl.innerHTML = s.els.map((e, k) => `<div class="el off" data-k="${k}">${e.html}</div>`).join('');
     $('scene-name').innerHTML = `<b>${esc(s.name)}</b>`;
-    $('scene-tag').textContent = s.key === 'cost' ? 'Estimate' : 'Sample data';
+    $('scene-tag').textContent = s.key === 'cost' ? 'Estimate' : s.key === 'stat' ? 'Reported figure' : s.key === 'breaks' ? 'How it is built' : 'Sample data';
     shownScene = s;
   }
   function render() {

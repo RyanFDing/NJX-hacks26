@@ -6,7 +6,7 @@ import type { AddressInfo } from 'net';
 import type { Server } from 'http';
 import { getCallById } from '../src/db.js';
 import { LINES } from '../src/core/lines.js';
-import { installLogHygiene, redactLogText, MAX_LOG_LINE } from '../src/log-hygiene.js';
+import { installLogHygiene, redactLogText, MAX_LOG_LINE, logCrash } from '../src/log-hygiene.js';
 import { makeDeps, makeConfig, makeDb, addMargaret } from './helpers.js';
 
 const cleanups: (() => void)[] = [];
@@ -107,7 +107,9 @@ describe('graceful shutdown with a call in flight', () => {
     expect(exit).toHaveBeenCalledWith(0);
   }, 12_000);
 
-  it('refuses a new media stream once shutdown has begun, so no call starts screening on a dying server', async () => {
+  // Note: the listening socket closes at once, so this passes on TCP refusal alone; the bridge's own
+  // stopAcceptingStreams guard covers an upgrade already in flight and is not separately proven here.
+  it('a new media stream once shutdown has begun never starts a check', async () => {
     const rt = fakeRealtime(() => {});
     const { deps, r, server, wsUrl } = await start(rt);
     const exit = vi.fn();
@@ -148,6 +150,17 @@ describe('log hygiene', () => {
     }
     expect(redactLogText('reply to grandson.fake@example.com now')).toBe('reply to [email] now');
     expect(redactLogText('/voice/incoming?From=%2B15558675309&To=%2b15550001111')).toBe('/voice/incoming?From=[number …09]&To=[number …11]');
+    for (const n of ['tel%3A%2B15558675309', 'to_15558675309', '555/867/5309', '555\u00A0867\u00A05309']) expect(redactLogText(n)).not.toMatch(/867.?5309/);
+    expect(redactLogText('at 2026-11-28 17:21:40 UTC')).toBe('at 2026-11-28 17:21:40 UTC');
+    const big = 'x'.repeat(400_000) + ' +15558675309';
+    const t = Date.now();
+    expect(redactLogText(big)).toMatch(/characters cut/);
+    // A cut never leaves half an email or number behind.
+    const edge = 'y '.repeat(397) + 'grandson.fake@example.com and +15558675309 ' + 'z'.repeat(2000);
+    const cut = redactLogText(edge);
+    expect(cut).not.toMatch(/grandson|example|5558675309|867/);
+    expect(cut).toMatch(/\[\d+ characters cut\]/);
+    expect(Date.now() - t).toBeLessThan(2000); // without the early cut this took minutes
   });
 
   it('leaves ids, dates, ports, counts and masked numbers alone', () => {
@@ -159,6 +172,19 @@ describe('log hygiene', () => {
     const out = redactLogText('x'.repeat(MAX_LOG_LINE + 500));
     expect(out.length).toBeLessThan(MAX_LOG_LINE + 60);
     expect(out).toMatch(/500 characters cut/);
+  });
+
+  it('a crash is logged through the same filter, then exits 1 as Node would', () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => { lines.push(a.map(String).join(' ')); });
+    const restore = installLogHygiene();
+    const exit = vi.fn();
+    try {
+      logCrash(new Error("The 'To' number +15558675309 is not valid"), exit);
+    } finally { restore(); spy.mockRestore(); }
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(lines.join('\n')).toContain('GuardLine stopped on an unexpected error');
+    expect(lines.join('\n')).not.toMatch(/867.?5309/);
   });
 
   it('a whole call that goes wrong in every way leaves no number, email or call text in the logs', async () => {

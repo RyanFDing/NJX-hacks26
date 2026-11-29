@@ -34,7 +34,7 @@ fail() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
 on_error() {
   say "" >&2
   if [ "${APP_FOUND:-0}" = 1 ]; then
-    say "Something stopped, and the upgrade did not finish. Open your dashboard address: if it loads, the version that was running before is still running. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
+    say "Something stopped, and the upgrade did not finish. Open your dashboard address. If it loads, GuardLine is running. If it does not load, wait two minutes and try again; if you finished setup step 4, her calls ring through to her meanwhile. Then run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
   else
     say "Something stopped. Nothing is connected to a real phone yet, so no one is affected. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
   fi
@@ -90,9 +90,12 @@ APP_FOUND=0
 SECRET_NAMES=""
 GROUP_EXISTS="$("$AZ" group exists --name "$AZ_RESOURCE_GROUP" 2>/dev/null)" || fail "Could not ask Azure about the resource group ${AZ_RESOURCE_GROUP}.
   Nothing was changed, and the admin password was not touched. Check your internet connection and that you are logged in (az account show), then run this command again." # check: prints true or false
+GROUP_EXISTS="${GROUP_EXISTS//$'\r'/}" # az.exe from WSL ends lines with CR
+[ "$GROUP_EXISTS" = "true" ] || [ "$GROUP_EXISTS" = "false" ] || fail "Azure gave an answer this script does not understand about ${AZ_RESOURCE_GROUP}. Nothing was changed, and the admin password was not touched. Run this command again."
 if [ "$GROUP_EXISTS" = "true" ]; then
   FOUND_NAMES="$("$AZ" containerapp list --resource-group "$AZ_RESOURCE_GROUP" --query "[].name" -o tsv 2>/dev/null)" || fail "Could not read the list of servers in ${AZ_RESOURCE_GROUP} from Azure.
   Nothing was changed, and the admin password was not touched. Check your internet connection and that you are logged in (az account show), then run this command again."
+  FOUND_NAMES="${FOUND_NAMES//$'\r'/}"
   if printf '%s\n' "$FOUND_NAMES" | grep -qx "$APP_NAME"; then APP_FOUND=1; fi
 fi
 if [ "$APP_FOUND" = 1 ]; then
@@ -100,6 +103,7 @@ if [ "$APP_FOUND" = 1 ]; then
   SECRET_NAMES="$("$AZ" containerapp secret list --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --query "[].name" -o tsv 2>/dev/null)" || fail "Could not read the settings of the existing server ${APP_NAME} from Azure (az containerapp secret list failed).
   Nothing was changed, and the admin password was not touched. Check your internet connection and that you are logged in (az account show), then run this command again."
 fi
+SECRET_NAMES="${SECRET_NAMES//$'\r'/}"
 has_secret() { printf '%s\n' "$SECRET_NAMES" | grep -qx "$1"; }
 
 # ask_secret VARNAME AZURE-SECRET-NAME "prompt" REGEX "what to say when the shape is wrong"
@@ -133,7 +137,9 @@ ask_secret TWILIO_ACCOUNT_SID twilio-account-sid "Twilio Account SID" '^AC[0-9a-
   "That does not look like a Twilio Account SID. It starts with AC and is 34 characters long. Copy it again from the first page of the Twilio Console and paste it here."
 ask_secret TWILIO_AUTH_TOKEN twilio-auth-token "Twilio Auth Token" '^[0-9a-zA-Z]{20,64}$' \
   "That does not look like a Twilio Auth Token. Copy it again from the first page of the Twilio Console (click Show) and paste it here."
-ask_secret OPENAI_API_KEY openai-api-key "OpenAI API key" '^sk-[^[:space:]]+$' \
+KEY_RE='^sk-[^[:space:]"\\]+$'
+[ -z "$OPENAI_BASE_URL" ] || KEY_RE='^[^[:space:]"\\]{20,}$' # another provider (for example Azure OpenAI): its keys do not start with sk-
+ask_secret OPENAI_API_KEY openai-api-key "OpenAI API key" "$KEY_RE" \
   "That does not look like an OpenAI key. It starts with sk-. Make a new one at platform.openai.com and paste it here."
 
 if [ "$APP_FOUND" = 0 ] && [ -t 0 ]; then
@@ -144,7 +150,7 @@ fi
 
 if [ "$APP_FOUND" = 1 ] && [ -t 0 ]; then
   say ""
-  say "This will replace the running server with a new version. For a minute, a call may be put through to her without being checked. Late evening is the quietest time."
+  say "This will stop the running server and start a new version. It takes a minute or two. During that time, if you finished setup step 4, her calls ring through to her without being checked. Late evening is the quietest time, because fewer calls come in."
   say "If you have not made a backup this week, do it first:  GUARDLINE_URL=<your dashboard address> npm run backup"
   read -r -p "Press Enter to upgrade now, or Ctrl-C to stop. " _
 fi
@@ -158,6 +164,13 @@ say "Preparing the resource group ${AZ_RESOURCE_GROUP} ..."
 # linked in place of the old one would start the server on no data and hide every saved call.
 ACR_NAME="$("$AZ" acr list --resource-group "$AZ_RESOURCE_GROUP" --query "[0].name" -o tsv 2>/dev/null)" || fail "Could not read the image registry in ${AZ_RESOURCE_GROUP} from Azure.
   Nothing else was changed. Check your internet connection and that you are logged in (az account show), then run this command again."
+ACR_NAME="${ACR_NAME//$'\r'/}"
+if [ -z "$ACR_NAME" ] && [ "$APP_FOUND" = 1 ]; then
+  fail "The server ${APP_NAME} exists, but Azure shows no place for its program files in ${AZ_RESOURCE_GROUP}.
+  Nothing was changed and the running server was not touched. This usually means the wrong resource group. Run it again with the one you used the first time:
+    AZ_RESOURCE_GROUP=<that name> APP_NAME=${APP_NAME} npm run deploy:azure
+  If you do not remember it, send this message to whoever is helping you."
+fi
 if [ -z "$ACR_NAME" ]; then
   ACR_NAME="gl${APP_SLUG:0:20}$(openssl rand -hex 3)" # 5-50 letters and digits, globally unique
   say "Creating the image registry ${ACR_NAME} ..."
@@ -167,17 +180,28 @@ fi
 # Upgrade: a managed identity with the AcrPull role, so no password exists at all.
 "$AZ" acr update --name "$ACR_NAME" --admin-enabled true >/dev/null # check: --admin-enabled
 ACR_SERVER="$("$AZ" acr show --name "$ACR_NAME" --query loginServer -o tsv)"
+ACR_SERVER="${ACR_SERVER//$'\r'/}"
 ACR_PASSWORD="$("$AZ" acr credential show --name "$ACR_NAME" --query "passwords[0].value" -o tsv)" # check: query path
+ACR_PASSWORD="${ACR_PASSWORD//$'\r'/}"
 
 # Storage account and Azure Files share for /data.
 STORAGE_NAME="$("$AZ" storage account list --resource-group "$AZ_RESOURCE_GROUP" --query "[0].name" -o tsv 2>/dev/null)" || fail "Could not read the data storage in ${AZ_RESOURCE_GROUP} from Azure.
   Your saved calls were not touched. Check your internet connection and that you are logged in (az account show), then run this command again."
+STORAGE_NAME="${STORAGE_NAME//$'\r'/}"
+if [ -z "$STORAGE_NAME" ] && [ "$APP_FOUND" = 1 ]; then
+  # A new, empty share linked in place of hers would start the server with no data.
+  fail "The server ${APP_NAME} exists, but Azure shows no place for its saved calls in ${AZ_RESOURCE_GROUP}.
+  Your saved calls were not touched and the running server was not touched. This usually means the wrong resource group. Run it again with the one you used the first time:
+    AZ_RESOURCE_GROUP=<that name> APP_NAME=${APP_NAME} npm run deploy:azure
+  If you do not remember it, send this message to whoever is helping you."
+fi
 if [ -z "$STORAGE_NAME" ]; then
   STORAGE_NAME="gl${APP_SLUG:0:12}$(openssl rand -hex 3)" # 3-24 lowercase letters and digits, globally unique
   say "Creating the storage account ${STORAGE_NAME} ..."
   "$AZ" storage account create --name "$STORAGE_NAME" --resource-group "$AZ_RESOURCE_GROUP" --location "$AZ_LOCATION" --sku Standard_LRS --kind StorageV2 >/dev/null
 fi
 STORAGE_KEY="$("$AZ" storage account keys list --account-name "$STORAGE_NAME" --resource-group "$AZ_RESOURCE_GROUP" --query "[0].value" -o tsv)" # check: flags
+STORAGE_KEY="${STORAGE_KEY//$'\r'/}"
 say "Preparing the data share (1 GB) ..."
 "$AZ" storage share-rm create --resource-group "$AZ_RESOURCE_GROUP" --storage-account "$STORAGE_NAME" --name guardline-data --quota 1 >/dev/null # --quota is in GiB (checked in azure-cli storage _params.py)
 
@@ -192,6 +216,7 @@ fi
 unset STORAGE_KEY
 
 ENV_DOMAIN="$("$AZ" containerapp env show --name "$ENV_NAME" --resource-group "$AZ_RESOURCE_GROUP" --query properties.defaultDomain -o tsv)"
+ENV_DOMAIN="${ENV_DOMAIN//$'\r'/}"
 [ -n "$ENV_DOMAIN" ] || fail "Azure did not give an address for the hosting environment. Run this command again."
 BASE_URL="https://${APP_NAME}.${ENV_DOMAIN}"
 
@@ -215,6 +240,7 @@ if [ "$APP_FOUND" = 0 ]; then
   ( umask 077; : > "$YAML" ) # the file holds secret values: owner only
   chmod 600 "$YAML"
   ENV_ID="$("$AZ" containerapp env show --name "$ENV_NAME" --resource-group "$AZ_RESOURCE_GROUP" --query id -o tsv)"
+  ENV_ID="${ENV_ID//$'\r'/}"
 
   EXTRA_ENV=""
   [ -z "$OPENAI_BASE_URL" ] || EXTRA_ENV+="
@@ -301,6 +327,12 @@ YAMLEOF
   # uid/gid 1000 is the node user; nobrl because SQLite byte-range locks fail on SMB.
   say "Creating the app ${APP_NAME} ..."
   "$AZ" containerapp create --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --yaml "$YAML" >/dev/null # check: --yaml with a volume
+  # Shown now as well as at the end: if the first start is slow and this script stops, a re-run
+  # would only say "unchanged" (code review G4 minor 7).
+  say ""
+  say "Admin password:   ${ADMIN_SECRET_NEW}"
+  say "                  You need it to open the dashboard. Save it in your password manager or write it on paper now."
+  say ""
 else
   SET_ARGS=("registry-password=${ACR_PASSWORD}")
   [ -z "$TWILIO_ACCOUNT_SID" ] || SET_ARGS+=("twilio-account-sid=${TWILIO_ACCOUNT_SID}")
@@ -318,8 +350,35 @@ else
   [ -z "$OPENAI_BASE_URL" ] || ENV_VARS+=("OPENAI_BASE_URL=${OPENAI_BASE_URL}")
   [ -z "$SCREENER_MODEL" ]  || ENV_VARS+=("SCREENER_MODEL=${SCREENER_MODEL}")
   UPDATE_ARGS+=(--set-env-vars "${ENV_VARS[@]}")
+  # Container Apps starts the new revision before it stops the old one, and with nobrl SQLite's locks
+  # do nothing between them: stop the old copy first. Calls in progress are put through by the
+  # server's shutdown; new calls ring through by Twilio's fallback until the new copy answers.
+  OLD_REV="$("$AZ" containerapp revision list --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --query "[?properties.active].name | [0]" -o tsv)" # check: query
+  OLD_REV="${OLD_REV//$'\r'/}"
+  # A new suffix every run, so a re-run on the same commit (same image tag) still makes a new
+  # revision instead of leaving the old one switched off and nothing running (review 2 BLOCKER).
+  REV_SUFFIX="d$(date +%s)"
+  NEW_REV="${APP_NAME}--${REV_SUFFIX}"
+  UPDATE_ARGS+=(--revision-suffix "$REV_SUFFIX")
+  if [ -n "$OLD_REV" ]; then
+    say "Stopping the running version (if you finished setup step 4, her calls ring through to her meanwhile) ..."
+    "$AZ" containerapp revision deactivate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$OLD_REV" >/dev/null || fail "Azure would not stop the running version. It is most likely still running as before. Run this command again; it is safe. If it fails again, send the last 20 lines above to whoever is helping you." # check: deactivating the only revision in Single mode
+  fi
+  # switch_back: stop the new revision and turn the old one on again; says truthfully whether that worked.
+  switch_back() {
+    "$AZ" containerapp revision deactivate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$NEW_REV" >/dev/null 2>&1 || true
+    [ -n "$OLD_REV" ] || return 0 # nothing was running before, so there is nothing to switch back on
+    if "$AZ" containerapp revision activate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$OLD_REV" >/dev/null 2>&1; then
+      say "The old version was switched back on."
+    else
+      say "The old version could NOT be switched back on. If you finished setup step 4, her calls still ring through to her, just not checked. Easiest fix: run this same command again; it is safe and starts a fresh copy. If it fails again, send the last 20 lines above to whoever is helping you."
+    fi
+  }
   say "Switching the server to the new version ..."
-  "$AZ" containerapp update "${UPDATE_ARGS[@]}" >/dev/null # check: update keeps volumes, probes and scale
+  if ! "$AZ" containerapp update "${UPDATE_ARGS[@]}" >/dev/null; then # check: update keeps volumes, probes and scale
+    switch_back
+    fail "The new version could not be started. Run this command again; it is safe."
+  fi
 fi
 unset ACR_PASSWORD
 
@@ -330,8 +389,30 @@ for _ in $(seq 1 30); do
   if curl -fsS --max-time 5 "${BASE_URL}/health" 2>/dev/null | grep -q 'ok'; then OK=1; break; fi
   sleep 4
 done
+if [ "$OK" != 1 ] && [ "$APP_FOUND" = 1 ]; then
+  # The new version started but does not answer: go back to the one that worked (review 2 MAJOR 1).
+  switch_back
+  fail "The new version did not answer at ${BASE_URL}/health within two minutes.
+  Run this command again in a few minutes; it is safe. If it fails again, send the last 20 lines of:  az containerapp logs show --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP}"
+fi
 [ "$OK" = 1 ] || fail "The server did not answer at ${BASE_URL}/health within two minutes.
   Wait one minute and run this command again; it is safe. If it stops again, send the last 20 lines of:  az containerapp logs show --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP}"
+
+# 7b. check that the locks are on, as in the 2026-11-28 Azure test (no login: 401; a call webhook
+# not signed by Twilio: 403). A warning only: nothing is connected to her number by this script.
+status_of() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$1" "${BASE_URL}$2" 2>/dev/null || true; }
+API_CODE="$(status_of GET /api/recipients)"
+VOICE_CODE="$(status_of POST /voice/incoming)"
+if [ "$API_CODE" = 401 ] && [ "$VOICE_CODE" = 403 ]; then
+  say "Checked: the dashboard needs your password, and calls that do not come from Twilio are refused."
+else
+  say "Warning: one safety check after the deploy did not pass (dashboard data without the password: ${API_CODE:-no answer}; a call not from Twilio: ${VOICE_CODE:-no answer})."
+  if [ "$APP_FOUND" = 1 ]; then
+    say "Run this same command again in a minute. If this warning comes back, send this whole message to whoever is helping you before relying on the calls."
+  else
+    say "Do not connect her number yet. Run this same command again in a minute. If this warning comes back, send this whole message to whoever is helping you."
+  fi
+fi
 
 # 8. plain-words finish ---------------------------------------------------------------------------------------
 say ""
@@ -347,7 +428,7 @@ say "Twilio voice URL: ${BASE_URL}/voice/incoming"
 if [ "$FIRST_RUN" = 1 ]; then
   say "Admin password:   ${ADMIN_SECRET_NEW}"
   say "                  Save it in your password manager or write it on paper now."
-  say "                  This is the only time it is shown."
+  say "                  It is not shown again after this run."
   say "                  If you lose it, you can make a new one with:"
   say "                    az containerapp secret set --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP} --secrets admin-secret='at least 12 characters'"
   say "                  Then restart the app so it picks up the new password:"

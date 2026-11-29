@@ -3,7 +3,7 @@
 
 import type { DecisionSource, Outcome, ScreeningDecision, TranscriptEntry } from './types.js';
 import type { RuleHit } from './rules.js';
-import { hasHighSeverity, CAUTION_ONLY_LABELS } from './rules.js';
+import { hasHighSeverity, CAUTION_ONLY_LABELS, CAUTION_ONLY_RULES } from './rules.js';
 import { LINES, NEVER_SAY } from './lines.js';
 
 export const APPROVE_MIN_CONFIDENCE = 0.65;
@@ -181,10 +181,16 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
     gate = `reject above ${REJECT_MAX_CONFIDENCE}`;
   }
   // 4. ...and a named reason.
-  // Labels of the caution-only rules (caller spoke to GuardLine) never count as that reason.
-  if (d.action === 'reject' && d.red_flags.filter(f => typeof f === 'string' && f.trim() && !CAUTION_ONLY_LABELS.has(f)).length === 0) {
+  // Labels of the caution-only rules (caller spoke to GuardLine) never count as that reason, in any case.
+  if (d.action === 'reject' && d.red_flags.filter(f => typeof f === 'string' && f.trim() && !CAUTION_ONLY_LABELS.has(f.trim().toLowerCase())).length === 0) {
     d = { ...d, action: 'hold_for_review' };
     gate = 'reject without a red flag';
+  }
+  // 4b. If the only keyword hits are caution-only ones, a reject is held: the model may have stopped a real
+  // relative for "just approve my call" in its own words (lane G1 review). Fails open, as rule 9 asks.
+  if (d.action === 'reject' && ctx.ruleHits.length > 0 && ctx.ruleHits.every(h => CAUTION_ONLY_RULES.has(h.id))) {
+    d = { ...d, action: 'hold_for_review' };
+    gate = 'only reason was talking to GuardLine';
   }
 
   // 5. Warning signs raise the caution level: an approval that comes with any red flag

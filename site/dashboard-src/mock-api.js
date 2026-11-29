@@ -17,11 +17,15 @@
       decision_source: 'screener', sure: true, risk_reasoning: null, red_flags: [], questions_asked: 2, screening_ms: 21000, transcript: null, has_voicemail: false,
       voicemail_seconds: null, voicemail_text: null, details_kept: true, created_at: iso(min) }, o || {});
   };
+  // c1 and c2 are the same fictional calls as the public site's sample calls (src/core/scenarios.ts
+  // 'grandchild-bail' and 'medicare-advisor'), so Margaret has one call history across the demo.
   var transcript = [
     { role: 'receptionist', text: 'Who are you calling for?', timestamp: iso(60) },
-    { role: 'caller', text: "My name is Sam. I am Margaret's grandson and I need bail money right now.", timestamp: iso(60) },
+    { role: 'caller', text: 'Grandma? Is that you?', timestamp: iso(60) },
+    { role: 'receptionist', text: 'Thank you. And what is your name?', timestamp: iso(60) },
+    { role: 'caller', text: "It's me, your grandson.", timestamp: iso(60) },
     { role: 'receptionist', text: 'What is it about, in a few words?', timestamp: iso(60) },
-    { role: 'caller', text: 'Please do not tell anyone. Buy gift cards.', timestamp: iso(59) }];
+    { role: 'caller', text: "I got arrested and I need bail money right now. Please don't tell Mom.", timestamp: iso(59) }];
   var S = {
     people: [
       // Margaret: set up and live, with the defaults (the family sees stopped and cautioned calls only).
@@ -29,9 +33,11 @@
       // Walter: still in setup, so the setup flow can be tried.
       rec({ id: 'r2', name: 'Walter', label: 'Dad', guardline_number: '+15555550143', real_number: '+15555550102', family_name: 'Dana' })],
     calls: [
-      call('c1', 'blocked', 60, { caller_name: 'Sam', stated_purpose: 'bail money', risk_reasoning: 'Asked for gift cards and secrecy.', red_flags: ['gift cards', 'secrecy'], transcript: transcript, has_voicemail: true, voicemail_seconds: 12, voicemail_text: "Grandma it's me, call me back at this number, and don't tell Mom." }),
+      call('c1', 'blocked', 60, { caller_number: '+15550100101', caller_name: 'her grandson (no name given)', stated_purpose: 'bail money', risk_reasoning: 'Caller claimed to be a grandson needing bail money and asked for secrecy, a common grandparent scam.', red_flags: ['bail money for a relative', 'secrecy request', 'no name given'], questions_asked: 3, transcript: transcript, has_voicemail: true, voicemail_seconds: 12, voicemail_text: "Grandma it's me, call me back at this number, and don't tell Mom." }),
       call('c10', 'missed', 200, { caller_number: 'unknown', decision_source: 'loop', sure: null, has_voicemail: true, voicemail_seconds: 5, voicemail_text: 'Hi, it is Lou from next door, please call me back when you can.' }),
-      call('c2', 'held', 300, { sure: false, caller_name: 'Steve', stated_purpose: 'new benefits', risk_reasoning: 'Could not tell who the caller was.', red_flags: ['urgency'], decision_source: 'timeout', transcript: [{ role: 'receptionist', text: 'Who are you calling for?', timestamp: iso(300) }, { role: 'caller', text: 'The homeowner. This is Steve with the benefits center.', timestamp: iso(300) }, { role: 'receptionist', text: 'What is it about, in a few words?', timestamp: iso(300) }, { role: 'caller', text: 'New benefits she qualifies for, but it has to be today.', timestamp: iso(299) }] }),
+      call('c2', 'held', 300, { caller_number: '+15550100109', sure: false, caller_name: 'Steve', stated_purpose: 'new Medicare benefits', risk_reasoning: 'Could not name a real company and kept the offer vague.', red_flags: ['unsolicited Medicare offer', 'vague organization'], questions_asked: 4, transcript: [{ role: 'receptionist', text: 'Who are you calling for?', timestamp: iso(300) }, { role: 'caller', text: 'Is this the homeowner?', timestamp: iso(300) }, { role: 'receptionist', text: 'Thank you. And what is your name?', timestamp: iso(300) }, { role: 'caller', text: 'Steve, with the benefits center.', timestamp: iso(300) }, { role: 'receptionist', text: 'What is it about, in a few words?', timestamp: iso(300) }, { role: 'caller', text: 'There are new Medicare benefits she qualifies for, it only takes a few minutes.', timestamp: iso(300) }, { role: 'receptionist', text: 'Thanks, Steve. Which company are you calling from?', timestamp: iso(299) }, { role: 'caller', text: "It's the national benefits office. It's free.", timestamp: iso(299) }] }),
+      // The AI check did not answer in time, so the call rang through with a caution (fail open).
+      call('c11', 'held', 2500, { sure: false, risk_reasoning: 'The AI check did not answer in time, so the call was put through with a caution.', decision_source: 'timeout', questions_asked: 3 }),
       call('c3', 'forwarded', 900, { caller_name: 'Pat from the clinic', stated_purpose: 'appointment' }),
       call('c4', 'whitelisted', 1200, { decision_source: 'trusted', sure: null }),
       call('c5', 'hung_up', 1500, { sure: null, decision_source: 'caller' }),

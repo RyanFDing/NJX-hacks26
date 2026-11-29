@@ -31,7 +31,7 @@ GuardLine's own log lines hold only these things:
 - one line per call: the call id, the outcome and why, and the caller's number shortened to its last 4 digits;
 - failures, in plain words.
 
-As a backstop, `src/log-hygiene.ts` checks every line before it is written, including error messages from Twilio or the model provider, which sometimes repeat a phone number. It masks phone numbers and email addresses (`[number …09]`, `[email]`) and cuts lines over 600 characters. `tests/ops.test.ts` checks that a call that goes wrong in many ways leaves no number, email or call text in the log.
+As a backstop, `src/log-hygiene.ts` checks every line before it is written, including error messages from Twilio or the model provider, which sometimes repeat a phone number. It masks phone numbers and email addresses (`[number …09]`, `[email]`) and cuts lines over 600 characters. A crash report goes through the same check. `tests/ops.test.ts` checks that a call that goes wrong in many ways leaves no number, email or call text in the log.
 
 That backstop does not catch names, street addresses or keys. If a provider's error message ever quoted one of those, it could appear in the log. GuardLine's own lines never include call text, passwords or keys. Even so, never paste logs anywhere public.
 
@@ -90,19 +90,17 @@ The server swaps the backup in on its next start, before it opens the database, 
      fly ssh sftp shell --app <app>
      #   sftp> put guardline-backup-....db /data/guardline.db.restore
      ```
-   - **Azure** (not yet tried on Azure):
+   - **Azure** (not yet tried on Azure). On Azure, stop the app before you upload, so that no copy has the database open while it is swapped. Find the running version, switch it off, upload, then switch it back on in step 3:
      ```bash
+     REV="$(az containerapp revision list --name <app> --resource-group <group> --query '[?properties.active].name | [0]' -o tsv)"
+     az containerapp revision deactivate --name <app> --resource-group <group> --revision "$REV"
      az storage file upload --account-name <storage account> --share-name guardline-data \
        --source guardline-backup-....db --path guardline.db.restore
      ```
      (`--account-key` or `--auth-mode login` may be needed.)
 3. Restart the server:
    - Fly: `fly apps restart <app>` (not yet tried on Fly).
-   - Azure (not yet tried on Azure; if it fails, the Azure portal's page for the app has a Restart button):
-     ```bash
-     az containerapp revision restart --name <app> --resource-group <group> \
-       --revision "$(az containerapp revision list --name <app> --resource-group <group> --query '[?properties.active].name | [0]' -o tsv)"
-     ```
+   - Azure (not yet tried on Azure; the Azure portal's page for the app also has these buttons): `az containerapp revision activate --name <app> --resource-group <group> --revision "$REV"`
 4. Read the log. It says either "Restored the database from guardline.db.restore" or "Did NOT restore ... GuardLine is still running on the data it had before". A damaged file is renamed `guardline.db.restore-rejected-<date>`, and GuardLine keeps running on the data it had.
 5. Open the dashboard, sign in again and check the call list.
 6. Once it looks right, delete the old copy and any rejected upload. Use `fly ssh console --app <app>` then `rm /data/guardline.db.before-restore-* /data/guardline.db.restore-rejected-*`, or delete them from the share in the Azure portal. Until then they are extra copies of her data that "Delete everything" does not reach.
@@ -126,7 +124,7 @@ GuardLine keeps everything in one SQLite file, so exactly one server may run.
 - Fly.io: `fly deploy --ha=false`, and `fly scale count 1 --app <app>` if a second machine ever appears.
 - Azure: `minReplicas: 1` and `maxReplicas: 1`.
 
-An Azure upgrade starts the new copy before it stops the old one, so for a few seconds two copies can have the database open. On Azure, upgrade when no call is likely. Also make a backup first: SQLite on an Azure Files share has not been proven (see the note at the top of `scripts/deploy-azure.sh`).
+Azure normally starts a new copy before it stops the old one, which would put two copies on one database file. So `npm run deploy:azure` stops the running copy first, then starts the new one. If the new one cannot start, or does not answer `/health` within two minutes, the script stops it and switches the old one back on, and tells you whether that worked. For that minute or two her calls ring through unchecked, so upgrade when no call is likely. Also make a backup first: SQLite on an Azure Files share has not been proven (see the note at the top of `scripts/deploy-azure.sh`). Not yet tried on Azure.
 
 ## 7. When something is wrong
 
@@ -134,6 +132,7 @@ An Azure upgrade starts the new copy before it stops the old one, so for a few s
 |---|---|
 | Push alert "GuardLine: screening is not working" | Add credit, or replace the key, at your model provider. Then make a test call. |
 | Uptime monitor says down | Fly: `fly status --app <app>`, then `fly logs --app <app>`. Azure: `az containerapp logs show ...`. Re-running the deploy script is safe. |
+| One "Twilio signature check failed ... (no signature header)" line, only once, within a minute of running the deploy script | Nothing to do: that is the script testing that calls not from Twilio are refused. If it keeps appearing, or calls show as not checked, see the next row. |
 | Every call shows as not checked, and the log says "Twilio signature check failed" | `PUBLIC_BASE_URL` does not match the address set in Twilio (`docs/DEPLOY.md`, section 7). |
 | `/health` answers "database unavailable" | The data volume is missing or full. Fly: `fly volumes list --app <app>`. Restore from a backup if the data is gone. |
-| Lost the admin password | Set a new one: `fly secrets set ADMIN_SECRET='at least 12 characters' --app <app>`. On Azure: `az containerapp secret set --name <app> --resource-group <group> --secrets admin-secret='at least 12 characters'`, then restart as in section 5, step 3. |
+| Lost the admin password | Set a new one: `fly secrets set ADMIN_SECRET='at least 12 characters' --app <app>`. On Azure: `az containerapp secret set --name <app> --resource-group <group> --secrets admin-secret='at least 12 characters'`, then restart it: `az containerapp revision restart --name <app> --resource-group <group> --revision "$(az containerapp revision list --name <app> --resource-group <group> --query '[?properties.active].name | [0]' -o tsv)"` (not yet tried on Azure; the portal has a Restart button). |

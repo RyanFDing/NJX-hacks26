@@ -14,11 +14,11 @@ A day of work turned a one-person demo into something a non-engineer could, in p
 | No login; every `/api` route open, including adding yourself to the whitelist | One admin secret, optional per-person family code, lockouts, rate limits, origin check | `docs/AUDIT.md` S1, `docs/DECISIONS.md` (Auth v1) |
 | Twilio webhook signature never checked; TwiML built from unescaped input | Signature verified; input escaped; forged-webhook and unauthenticated-request tests | `docs/AUDIT.md` S2, S5; HANDOFF progress 04:15 |
 | Runs on a laptop behind ngrok | `Dockerfile`, `fly.toml`, one-command deploy script, `/health`, backup download | `docs/DEPLOY.md`, `docs/DECISIONS.md` (Host) |
-| Server error or hang leaves the caller on a silent line (fail closed) | Fail open: the call rings through with a caution when the screener, voice session or server fails; 75 s whole-call deadline; Twilio fallback | `docs/AUDIT.md` F1 to F4, `docs/DECISIONS.md` (Spec defaults) |
+| Server error or hang leaves the caller on a silent line (fail closed) | Fail open: the call rings through when the screener, voice session or server fails (with a caution, except when our server dies mid-call); 75 s whole-call deadline; Twilio fallback | `docs/AUDIT.md` F1 to F4, `docs/DECISIONS.md` (Spec defaults) |
 | Seeded fake dashboard, not labelled as sample, transcripts did not even render | Public sample dashboard with fictional calls labelled as samples, plus a text "be the caller" simulator on GitHub Pages | `docs/AUDIT.md` (Product gaps), HANDOFF G2 |
 | Setup needs a terminal, `.env` and ngrok | Guided setup in the dashboard, a setup call to the parent before her number goes live, carrier forwarding steps | HANDOFF G6, `docs/PRO-BAR.md` B1 |
 | Alerts carried names, caller number and the model's reasoning to a guessable public topic | Alert text kept free of sensitive detail; ntfy access token supported | `docs/AUDIT.md` S6, HANDOFF G5 |
-| Spoken rejection read the model's reasoning aloud to the caller | Generic rejection line; disclosure that an automated assistant is screening and may transcribe | `docs/AUDIT.md` F7 to F9, F8 |
+| Spoken rejection read the model's reasoning aloud to the caller | Generic rejection line; disclosure that an automated assistant is answering and that the call is transcribed | `docs/AUDIT.md` F7 to F9, F8 |
 | Beta Realtime API, model names hard-coded | Models and API base URL from the environment; GA events accepted alongside beta | `docs/AUDIT.md` (Outdated APIs), `docs/DECISIONS.md` |
 | No retention, no delete | Retention setting, delete-everything per person | `docs/AUDIT.md` S10, `docs/reviews/1100-review.md` |
 | Dependencies: `cors` and several type packages | `cors` removed, no runtime dependency added, `engines` node 22 or newer | `git show main:package.json` against `package.json` |
@@ -31,7 +31,7 @@ A day of work turned a one-person demo into something a non-engineer could, in p
 
 **Effort.**
 
-| Measure | Value | Source |
+| Measure (snapshot taken 17:11 to 17:30 PST; the branch kept moving) | Value | Source |
 |---|---|---|
 | Commits on `finish` not on `main` | 196 | `git log --oneline main..finish` |
 | Diff size | 157 files, 18,419 insertions, 4,890 deletions | `git diff --stat main..finish` |

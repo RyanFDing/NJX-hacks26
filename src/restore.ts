@@ -12,6 +12,9 @@ const HEADER = Buffer.from('SQLite format 3\0', 'latin1');
 /** Tables every GuardLine database has (see initDb in src/db.ts). */
 const REQUIRED_TABLES = ['recipients', 'calls', 'whitelist', 'security_context', 'meta'];
 
+/** The restore failed AND the old database could not be put back in place. */
+export class RestoreIncompleteError extends Error {}
+
 export type VerifyResult =
   | { ok: true; tables: Record<string, number>; schema: string[] }
   | { ok: false; reason: string };
@@ -72,22 +75,39 @@ export function restoreBackup(opts: { backup: string; dbPath: string; now?: Date
   const staging = `${dbPath}.restoring`;
   fs.rmSync(staging, { force: true });
   fs.copyFileSync(backup, staging);
-  fs.chmodSync(staging, 0o600);
+  // Azure Files (SMB) has no chmod; the share's mount options set the mode there.
+  try { fs.chmodSync(staging, 0o600); } catch { /* keep going */ }
 
-  let previous: string | null = null;
-  const anyOld = ['', '-wal', '-shm'].some(s => fs.existsSync(dbPath + s));
-  if (anyOld) {
-    previous = `${dbPath}.before-restore-${stamp(opts.now ?? new Date())}`;
+  // Every step from here is undone if a later one fails, so a failed restore leaves the database
+  // exactly as it was (code review G4 minor 1).
+  const prefix = `${dbPath}.before-restore-${stamp(opts.now ?? new Date())}`;
+  const moved: [from: string, to: string][] = [];
+  let swapped = false;
+  try {
     for (const s of ['', '-wal', '-shm']) {
-      if (fs.existsSync(dbPath + s)) fs.renameSync(dbPath + s, previous + s);
+      if (fs.existsSync(dbPath + s)) { fs.renameSync(dbPath + s, prefix + s); moved.push([dbPath + s, prefix + s]); }
     }
-    if (!fs.existsSync(previous)) previous = null;
+    fs.renameSync(staging, dbPath);
+    swapped = true;
+    // Open with the app's own setup so older backups are brought up to date.
+    const db = new Database(dbPath);
+    try { initDb(db); } finally { db.close(); }
+  } catch (err) {
+    // Undo, main file first, stopping at the first step that fails, and say exactly what is where.
+    let undone = true;
+    try { if (swapped) for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true }); } catch { undone = false; }
+    const order = [...moved].sort((a, b) => a[0].length - b[0].length); // '' before -wal and -shm
+    for (const [from, to] of order) {
+      if (!undone) break;
+      try { fs.renameSync(to, from); } catch { undone = false; }
+    }
+    try { fs.rmSync(staging, { force: true }); } catch { /* harmless leftover */ }
+    if (!undone) {
+      throw new RestoreIncompleteError(`${err instanceof Error ? err.message : String(err)} The old data could not be put back, but it is safe: it is kept as ${path.basename(prefix)}. Do not delete it. Send this message to whoever is helping you; they can put it back. (For the helper: stop GuardLine, rename it back to ${path.basename(dbPath)} with its -wal and -shm files, and start it again.)`);
+    }
+    throw err;
   }
-  fs.renameSync(staging, dbPath);
-
-  // Open with the app's own setup so older backups are brought up to date.
-  const db = new Database(dbPath);
-  try { initDb(db); } finally { db.close(); }
+  const previous = moved.length ? prefix : null;
   return { previous };
 }
 
@@ -103,12 +123,16 @@ export function applyPendingRestore(dbPath: string, now: Date = new Date()): 'no
   try {
     const { previous } = restoreBackup({ backup: pending, dbPath, now, assumeStopped: true });
     // The upload is now the live database; a second copy would outlive "delete everything".
-    fs.rmSync(pending, { force: true });
+    try { fs.rmSync(pending, { force: true }); } catch { console.error(`Restored, but could not delete ${path.basename(pending)}; delete it by hand.`); }
     console.log(`Restored the database from ${path.basename(pending)}.${previous ? ` The old one was kept as ${path.basename(previous)}; delete it once the dashboard looks right.` : ''} Everyone needs to sign in again.`);
     return 'restored';
   } catch (err) {
     const rejected = `${pending}-rejected-${stamp(now)}`;
     try { fs.renameSync(pending, rejected); } catch { /* leave it */ }
+    if (err instanceof RestoreIncompleteError) {
+      console.error(`Did NOT restore from ${path.basename(pending)}. GuardLine may be running without her saved calls and settings. They are kept, not lost. Send this message to whoever is helping you. If setup step 4 is finished, her calls still ring through to her. ${err.message}`);
+      return 'rejected';
+    }
     console.error(`Did NOT restore from ${path.basename(pending)}: ${err instanceof Error ? err.message : String(err)} GuardLine is still running on the data it had before. Make a fresh backup file and try again. The rejected file was kept as ${path.basename(rejected)} and holds her call records: delete it when you no longer need it.`);
     return 'rejected';
   }

@@ -22,7 +22,7 @@ fail() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
 on_error() {
   say "" >&2
   if [ "${APP_FOUND:-0}" = 1 ]; then
-    say "Something stopped, and the upgrade did not finish. Open your dashboard address: if it loads, the version that was running before is still running. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
+    say "Something stopped, and the upgrade did not finish. Open your dashboard address. If it loads, GuardLine is running. If it does not load, wait two minutes and try again; if you finished setup step 4, her calls ring through to her meanwhile. Then run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
   else
     say "Something stopped. Nothing is connected to a real phone yet, so no one is affected. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
   fi
@@ -172,9 +172,20 @@ SET_ARGS=("PUBLIC_BASE_URL=${BASE_URL}")
 
 say "Saving settings (they are not shown) ..."
 "$FLY" secrets set --stage --app "$APP_NAME" "${SET_ARGS[@]}" >/dev/null # verified: --stage saves without updating machines
+if [ "$FIRST_RUN" = 1 ]; then
+  # Shown now as well as at the end: if the build or the first start fails, a re-run only says
+  # "unchanged" (DOCS-WALKTHROUGH 5, code review G4 minor 7).
+  say ""
+  say "Admin password:   ${ADMIN_SECRET_NEW}"
+  say "                  You need it to open the dashboard. Save it in your password manager or write it on paper now."
+  say ""
+fi
 
 # 6. deploy -------------------------------------------------------------------------------
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+if [ "$APP_FOUND" = 1 ]; then
+  say "Upgrading: while the new version starts (up to about a minute), her calls ring through to her without being checked, as long as setup step 4 was finished."
+fi
 say "Building and deploying. A lot of technical text will scroll past; that is normal. This takes a few minutes (not yet timed)."
 # check: --config path outside the repo, --dockerfile absolute path, --build-arg
 # --ha=false: exactly one machine (SQLite has one writer). verified: --ha flag in flyctl deploy.
@@ -190,6 +201,22 @@ done
 [ "$OK" = 1 ] || fail "The server did not answer at ${BASE_URL}/health within two minutes.
   Wait one minute and run this command again; it is safe. If it stops again, send the last 20 lines of:  $FLY logs --app ${APP_NAME}"
 
+# 7b. check that the locks are on, as in the 2026-11-28 Azure test (no login: 401; a call webhook
+# not signed by Twilio: 403). A warning only: nothing is connected to her number by this script.
+status_of() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$1" "${BASE_URL}$2" 2>/dev/null || true; }
+API_CODE="$(status_of GET /api/recipients)"
+VOICE_CODE="$(status_of POST /voice/incoming)"
+if [ "$API_CODE" = 401 ] && [ "$VOICE_CODE" = 403 ]; then
+  say "Checked: the dashboard needs your password, and calls that do not come from Twilio are refused."
+else
+  say "Warning: one safety check after the deploy did not pass (dashboard data without the password: ${API_CODE:-no answer}; a call not from Twilio: ${VOICE_CODE:-no answer})."
+  if [ "$APP_FOUND" = 1 ]; then
+    say "Run this same command again in a minute. If this warning comes back, send this whole message to whoever is helping you before relying on the calls."
+  else
+    say "Do not connect her number yet. Run this same command again in a minute. If this warning comes back, send this whole message to whoever is helping you."
+  fi
+fi
+
 # 8. plain-words finish ---------------------------------------------------------------------------------
 say ""
 if [ "$APP_FOUND" = 1 ]; then
@@ -203,7 +230,7 @@ say "Dashboard:        ${BASE_URL}"
 if [ "$FIRST_RUN" = 1 ]; then
   say "Admin password:   ${ADMIN_SECRET_NEW}"
   say "                  Save it in your password manager or write it on paper now."
-  say "                  This is the only time it is shown."
+  say "                  It is not shown again after this run."
   say "                  If you lose it, you can make a new one with:"
   say "                    fly secrets set ADMIN_SECRET='at least 12 characters' --app ${APP_NAME}"
 else

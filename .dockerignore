@@ -10,3 +10,5 @@ tests
 .git
 .github
 .claude
+# leftovers of a local restore (scripts/deploy-restore.ts) hold her data
+*.db.*
