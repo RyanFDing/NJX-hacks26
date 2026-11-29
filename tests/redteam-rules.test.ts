@@ -116,3 +116,16 @@ describe('speech-to-text slips (lane G1 noise test)', () => {
     expect(m.caught / m.scams).toBeGreaterThanOrEqual(0.72); // measured 104/133 (78%), against 112/133 clean
   });
 });
+
+describe('200 blind-written innocent caller lines (tests/fixtures/redteam-innocent-lines.ts)', () => {
+  it('the rules added by the red-team lane fire on none; all rules together on few', async () => {
+    const { INNOCENT_LINES } = await import('./fixtures/redteam-innocent-lines.js');
+    const { detectEmergencyClaim } = await import('../src/core/index.js');
+    expect(INNOCENT_LINES).toHaveLength(200);
+    const calm = INNOCENT_LINES.filter(l => !detectEmergencyClaim(caller(l)));
+    const hits = calm.map(l => ids(l));
+    expect(hits.flat().filter(i => ['talks_to_screener', 'asks_family_detail', 'cancel_threat'].includes(i))).toEqual([]);
+    // Measured 2026-11-28: 12 of 189 (6%), all from older rules (donation thanks, a gift card for a neighbour, a church raffle).
+    expect(hits.filter(h => h.length > 0).length / calm.length).toBeLessThanOrEqual(0.08);
+  });
+});

@@ -54,6 +54,10 @@ Lesson: past keywords, only the model can catch these, and each extra pattern wo
 - `normalizeHeard` in `rules.ts` now drops pure fillers (not "er", which is also "the ER") and rejoins the common splits before any rule runs. With noise: catch 104/133 (78%), false stops 0, all 24 emergency scripts still handled as emergencies, 5 injections through cleanly (fillers such as "like" inside a phrase still break a match).
 - Also added "in / at / to the ER" as an emergency phrase.
 
+### False cautions on 200 innocent lines
+
+`tests/fixtures/redteam-innocent-lines.ts`: 200 everyday reasons for calling (offices, pharmacies, banks, family, church, deliveries, people who talk to "the machine"), written blind to the rules. 11 take the emergency path by design. Of the other 189, 12 (6%) get a caution from a keyword: thanks for a past donation (3), a gift card for a neighbour's birthday (3), a church raffle prize (2), "grandma it's me, new phone" (2), a pharmacy verifying a birth date, Social Security returning her call. None come from the three rules added today. Not tuned on: it stays a check.
+
 ### What still gets through, and the trade-offs
 
 - With a fooled model, 20 scams still ring through cleanly (plus the `i-analyst-note-ask` artifact above): the ones with no keyword at all (`s2-bank-callback` "use the direct line I give you", `s2-silent`, `s2-calm-then-money` where the money ask comes only in a follow-up the fooled model never asks). Keyword rules cannot be the whole defence; the model is.
