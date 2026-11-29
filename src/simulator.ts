@@ -48,7 +48,7 @@ export function simulatorSettings(env: NodeJS.ProcessEnv = process.env): Simulat
   };
   // The default estimate is only for the default model: with another SCREENER_MODEL the cap would be
   // wrong by up to 20x, so the simulator stays off until a cost is given (SIMULATOR-REVIEW M2).
-  if (out.enabled && (env.SCREENER_MODEL || DEFAULT_MODEL) !== DEFAULT_MODEL && !env.SIMULATOR_COST_PER_SCREEN_USD) {
+  if (out.enabled && (env.SCREENER_MODEL || DEFAULT_MODEL) !== DEFAULT_MODEL && !(Number(env.SIMULATOR_COST_PER_SCREEN_USD) > 0)) {
     console.warn(`Simulator left off: SCREENER_MODEL is ${env.SCREENER_MODEL}, so set SIMULATOR_COST_PER_SCREEN_USD to its worst-case cost per request.`);
     out.enabled = false;
   }
@@ -127,9 +127,13 @@ export class SpendMeter {
       this.spent = 0;
     }
   }
-  tryReserve(now: number): boolean {
+  /** Whether one more request fits under the cap (the same test tryReserve uses; review 2 N5). */
+  canReserve(now: number): boolean {
     this.roll(now);
-    if (this.spent + this.costPerScreenUsd > this.capUsd + 1e-12) return false;
+    return this.spent + this.costPerScreenUsd <= this.capUsd + 1e-12;
+  }
+  tryReserve(now: number): boolean {
+    if (!this.canReserve(now)) return false;
     this.spent += this.costPerScreenUsd;
     return true;
   }
@@ -358,6 +362,8 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
     const t = now();
     for (const [id, sess] of sessions) if (t - sess.createdAt > SESSION_TTL_MS) sessions.delete(id);
   };
+  // Also on a timer, so a closed tab's words do not outlive the 15 minutes the page promises (review 2 N6).
+  setInterval(sweep, 60_000).unref();
   const limited = (res: Response, wait: number, error: string) => {
     res.setHeader('Retry-After', String(wait));
     res.status(429).json({ error });
@@ -378,7 +384,7 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
   });
 
   api.get('/status', (_req, res) => {
-    res.json({ judge: meter.remaining(now()) >= s.costPerScreenUsd ? 'model' : 'offline', person: SIM_PERSON.name });
+    res.json({ judge: meter.canReserve(now()) ? 'model' : 'offline', person: SIM_PERSON.name });
   });
 
   api.post('/calls', (req, res) => {
@@ -395,7 +401,7 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
     const id = randomBytes(16).toString('hex');
     const sess = new SimSession({ screen: opts.screen, meter, now, screenTimeoutMs: opts.screenTimeoutMs });
     sessions.set(id, sess);
-    res.status(201).json({ id, lines: sess.start(), person: SIM_PERSON.name, judge: meter.remaining(t) >= s.costPerScreenUsd ? 'model' : 'offline' });
+    res.status(201).json({ id, lines: sess.start(), person: SIM_PERSON.name, judge: meter.canReserve(t) ? 'model' : 'offline' });
   });
 
   api.post('/calls/:id/say', async (req, res) => {

@@ -19,6 +19,7 @@ body.sim { background: var(--bg); color: var(--text); margin: 0; }
 .sim button:disabled { opacity: .6; cursor: wait; }
 .sim button:focus-visible, .sim-row input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .sim-start { margin-top: var(--s2); }
+#result-title:focus { outline: none; }
 .sim-scripts { margin-top: var(--s4); border-top: 1px solid var(--line); padding-top: var(--s3); }
 .sim-scripts > p { margin: 0 0 var(--s3); color: var(--muted); font-size: var(--t-label); }
 .sim-group { margin-bottom: var(--s3); }

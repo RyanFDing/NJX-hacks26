@@ -363,3 +363,25 @@ describe('simulator: same decisions as a live call (CallFlow)', () => {
     });
   }
 });
+
+describe('simulator: second review fixes (docs/reviews/SIMULATOR-REVIEW-2.md)', () => {
+  it('N2: another model with a cost that is not a positive number stays off', () => {
+    for (const v of ['0', 'abc', '$0.01', ' ', '-1']) {
+      expect(simulatorSettings({ SIMULATOR_ENABLED: '1', SCREENER_MODEL: 'gpt-4o', SIMULATOR_COST_PER_SCREEN_USD: v }).enabled, v).toBe(false);
+    }
+  });
+
+  it('N5: the label agrees with the meter at the last request of the day', () => {
+    for (const [cap, cost] of [[1, 0.001], [0.3, 0.001], [0.7, 0.001], [0.03, 0.001]] as const) {
+      const m = new SpendMeter(cap, cost);
+      const t = Date.UTC(2026, 10, 28);
+      let n = 0;
+      while (m.canReserve(t)) {
+        expect(m.tryReserve(t)).toBe(true);
+        n++;
+      }
+      expect(m.tryReserve(t)).toBe(false);
+      expect(n).toBe(Math.round(cap / cost));
+    }
+  });
+});
