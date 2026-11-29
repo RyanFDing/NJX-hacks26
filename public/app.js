@@ -756,7 +756,7 @@ function contactsPanel(rid, { onChange, guidance = true, label = 'your parent' }
     h('label', { for: 'c-rel' }, 'Relationship (optional)'), h('p', { class: 'hint', id: 'c-rel-hint' }, 'For example daughter, pharmacy, neighbour.'), rel,
     h('fieldset', {}, h('legend', {}, 'Which list'),
       h('label', { class: 'choice' }, kindT, h('span', {}, 'Always ring through')),
-      h('label', { class: 'choice' }, kindE, h('span', {}, 'Hospital and emergency', h('small', {}, 'Numbers here ring through at once. A caller who says it\'s an emergency is always put through, with a warning to ' + label + '.')))),
+      h('label', { class: 'choice' }, kindE, h('span', {}, 'Hospital and emergency', h('small', {}, 'Numbers here always ring through at once.')))),
     h('div', { class: 'cta-row' }, add));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -776,7 +776,7 @@ function contactsPanel(rid, { onChange, guidance = true, label = 'your parent' }
     });
   });
   wrap.append(
-    guidance && h('p', { class: 'lead' }, `Start with the pharmacy, the doctor's office and ${label}'s 3 closest people.`),
+    guidance && h('p', { class: 'lead' }, `Add the numbers that matter most: the pharmacy, the doctor's office and ${label}'s 3 closest people. Copy them from ${label}'s phone. If a call from one of them reaches GuardLine (for example when ${label} misses it), this list lets it through with no questions. Keep them in ${label}'s contacts too.`),
     guidance && h('p', {}, `Take them from ${label}'s own phone's contacts. ${label}'s phone rings these people straight away because they are in its contacts, so add them there too. GuardLine also keeps this list so they are never asked questions.`),
     lists, isAdmin() ? form : h('p', { class: 'small muted' }, 'Saved numbers skip screening, so only the person who set up GuardLine can add or remove them. Ask them if a number is missing.'));
   return { el: wrap, refresh, get contacts() { return contacts; } };
@@ -878,7 +878,7 @@ async function viewSettings(rid) {
         if (!(await confirmDialog({ title: 'Pause GuardLine?', confirmLabel: 'Pause GuardLine', body: `While paused, calls from numbers ${L} has not saved ring ${L}'s phone as "GuardLine call". Nobody checks them and nothing is kept. They stay this way until you turn it back on.` }))) return;
         await act(pause, async () => { const r = await api('PATCH', `/recipients/${e}`, { live: false }); recCache.set(rid, r); announce('GuardLine is paused'); render(); });
       });
-      statusKids.push(h('div', { class: 'cta-row' }, pause));
+      statusKids.push(h('div', { class: 'cta-row' }, pause), h('p', { class: 'small' }, 'To turn it off completely, use the steps in ', h('a', { href: `#/p/${e}/setup/9` }, 'setup step 9'), '.'));
     }
   } else if (rec.declined_at) {
     statusKids.push(h('p', {}, `No. ${L} said no, so GuardLine is off.`));
@@ -1047,7 +1047,7 @@ async function viewSettings(rid) {
       h('p', {}, 'A family code lets another family member see only these calls, without your password.'), h('div', { class: 'cta-row' }, mk), codeOut),
       h('section', { class: 'card', 'aria-labelledby': 'rm-h' }, h('h2', { id: 'rm-h', style: 'margin-top:4px' }, 'Remove'),
         h('p', {}, `Turn off forwarding and the unknown-caller setting on ${L}'s phone first. Otherwise calls from numbers ${L} has not saved will not ring.`),
-        h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: `#/p/${e}/setup/9` }, 'How to pause GuardLine'), rm)));
+        h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: `#/p/${e}/setup/9` }, 'How to turn it off completely'), rm)));
   }
   // Everything from the server check on goes in the Advanced box, so its label matches what is
   // inside (POLISH-REVIEW MAJOR 7).
@@ -1588,7 +1588,7 @@ async function step9() {
   const title = rec.declined_at ? 'GuardLine is off' : finished ? 'Setup finished' : 'Setup is not finished';
   const pause = rec.route === 'B'
     ? h('p', {}, `Calls to the old number never reach GuardLine, so ${L} can use it whenever they like.`)
-    : h('div', {}, h('p', {}, `To pause GuardLine, do both of these on ${L}'s phone:`),
+    : h('div', {}, h('p', {}, `To turn GuardLine off completely, do both of these on ${L}'s phone:`),
       h('ol', { class: 'steps' },
         h('li', {}, off && off.off ? h('span', {}, 'Turn call forwarding off: dial ', codeView(off.off, rec.guardline_number), '.') : 'Turn call forwarding off with the carrier\'s off code (shown in step 5).'),
         h('li', {}, 'Turn Screen Unknown Callers back to Off (iPhone: Settings, Apps, Phone, Screen Unknown Callers, Off) or turn off blocking of numbers not in contacts (Android).')),
@@ -1612,8 +1612,8 @@ async function step9() {
     h('p', {}, `A printed card by the phone tells ${L} what GuardLine is, how to turn it off, and who to call.`),
     h('div', { class: 'cta-row' }, h('a', { class: 'btn primary', href: `#/p/${e}/card` }, `Print a card for ${L}`)),
     h('p', { class: 'small muted' }, 'No printer? Copy the lines onto paper, or print it tomorrow.'),
-    h('h2', {}, 'How to pause GuardLine'), pause,
-    h('p', {}, 'You can also pause or turn it back on from Settings.'), h('p', {}, h('a', { href: wizHref(5) }, 'See the codes again'))),
+    h('h2', {}, 'How to turn GuardLine off completely'), pause,
+    h('p', {}, `For a short break, Pause in Settings stops the checking, but calls still arrive as "GuardLine call". If ${L} wants it off, use the steps above.`), h('p', {}, h('a', { href: wizHref(5) }, 'See the codes again'))),
     { title, next: h('a', { class: 'btn primary', href: `#/p/${e}` }, `Go to ${L}'s calls`) });
 }
 
