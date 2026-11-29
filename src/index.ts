@@ -15,6 +15,7 @@ import { runRetention } from './retention.js';
 import { sendWeeklySummaries } from './weekly-summary.js';
 import type { RecipientRow, ScreeningDecision } from './types.js';
 import { createRequire } from 'module';
+import { createSimulatorRouter, simulatorSettings, type SimulatorSettings } from './simulator.js';
 
 const VERSION: string = (() => {
   // Works from src/ (tsx) and from dist/src/ (the built image).
@@ -33,6 +34,8 @@ export interface AppDeps {
   screen: (input: ScreenInput) => Promise<ScreeningDecision>;
   alert: (kind: AlertKind, recipient: RecipientRow) => void;
   transcribe?: (mp3: ArrayBuffer) => Promise<string>;
+  /** "Be the caller" text simulator (src/simulator.ts); off unless SIMULATOR_ENABLED=1. */
+  simulator?: SimulatorSettings;
 }
 
 export function defaultDeps(db: Database.Database, config: Config): AppDeps {
@@ -42,6 +45,7 @@ export function defaultDeps(db: Database.Database, config: Config): AppDeps {
     control: twilioCallControl(config),
     screen: (input) => screenCall(input, { apiKey: config.openaiApiKey, baseURL: config.openaiBaseUrl, model: config.screenerModel }),
     transcribe: (mp3) => transcribeAudio(mp3, { apiKey: config.openaiApiKey, baseURL: config.openaiBaseUrl, model: config.transcribeModel }),
+    simulator: simulatorSettings(process.env),
     alert: (kind, recipient) => {
       const msg = buildAlert(kind, recipient);
       if (msg) void sendAlert(recipient, msg, `${config.publicBaseUrl}/`);
@@ -103,6 +107,13 @@ export function createApp(deps?: AppDeps): Express {
     });
     app.use('/api', api);
   }
+
+  // Before the static files, so public/simulator/ is a 404 while the simulator is off.
+  app.use('/simulator', createSimulatorRouter({
+    settings: deps?.simulator ?? simulatorSettings({}),
+    screen: deps ? deps.screen : async () => { throw new Error('no screener'); },
+    allowedOrigin: deps?.config.publicBaseUrl,
+  }));
 
   app.use(express.static('public', { index: 'index.html' }));
   return app;
