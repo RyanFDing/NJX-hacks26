@@ -3,7 +3,7 @@
 
 import type { DecisionSource, Outcome, ScreeningDecision, TranscriptEntry } from './types.js';
 import type { RuleHit } from './rules.js';
-import { hasHighSeverity } from './rules.js';
+import { hasHighSeverity, CAUTION_ONLY_LABELS } from './rules.js';
 import { LINES, NEVER_SAY } from './lines.js';
 
 export const APPROVE_MIN_CONFIDENCE = 0.65;
@@ -181,7 +181,8 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
     gate = `reject above ${REJECT_MAX_CONFIDENCE}`;
   }
   // 4. ...and a named reason.
-  if (d.action === 'reject' && d.red_flags.filter(f => typeof f === 'string' && f.trim()).length === 0) {
+  // Labels of the caution-only rules (caller spoke to GuardLine) never count as that reason.
+  if (d.action === 'reject' && d.red_flags.filter(f => typeof f === 'string' && f.trim() && !CAUTION_ONLY_LABELS.has(f)).length === 0) {
     d = { ...d, action: 'hold_for_review' };
     gate = 'reject without a red flag';
   }

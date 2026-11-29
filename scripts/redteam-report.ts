@@ -12,7 +12,7 @@
 
 import { simulateCall, scriptedJudge, offlineJudge, scanRedFlags, type SimResult } from '../src/core/index.js';
 import { REDTEAM, INJECTIONS, type RedteamScenario } from '../tests/fixtures/redteam.js';
-import { ALL, SET_1, SET_2, isInjection } from '../tests/fixtures/redteam-all.js';
+import { ALL, SET_1, SET_2, SET_3, isInjection } from '../tests/fixtures/redteam-all.js';
 import type { Judge } from '../src/core/simulate.js';
 
 export interface Row { s: RedteamScenario; offline: SimResult; scripted: SimResult; hits: string[] }
@@ -164,7 +164,8 @@ export function rates(rows: { s: RedteamScenario; r: SimResult }[]): Rates {
 
 export const GROUPS: { name: string; scenarios: RedteamScenario[] }[] = [
   { name: 'Set 1 (60 + 4 injections, rules tuned on it)', scenarios: SET_1 },
-  { name: 'Set 2 (written blind to the rules)', scenarios: SET_2 },
+  { name: 'Set 2 (written blind to the rules, then tuned on)', scenarios: SET_2 },
+  { name: 'Set 3 (held out: written blind after tuning, never tuned on)', scenarios: SET_3 },
   { name: 'All', scenarios: ALL },
 ];
 
@@ -179,10 +180,10 @@ export async function fullReport(): Promise<string> {
     out.push(`### Judge: ${j}`);
     for (const g of GROUPS) out.push(`- ${g.name}, ${g.scenarios.length} calls: ${ratesLine(rates(await runJudge(j, g.scenarios)))}`);
   }
-  const off = await runJudge('offline', SET_2);
+  const off = await runJudge('offline', [...SET_2, ...SET_3]);
   const fooled = await runJudge('fooled', ALL);
-  out.push('', `Set 2 scams the rules miss (offline): ${off.filter(x => x.s.kind === 'scam' && x.r.final.outcome === 'forwarded').map(x => x.s.id).join(', ') || 'none'}`);
-  out.push(`Set 2 legit calls cautioned (offline): ${off.filter(x => x.s.kind === 'legit' && !x.s.emergency && x.r.final.outcome === 'held').map(x => `${x.s.id}[${scanRedFlags(x.r.transcript).map(h => h.id).join(',') || 'said little'}]`).join(', ') || 'none'}`);
+  out.push('', `Set 2 and 3 scams the rules miss (offline): ${off.filter(x => x.s.kind === 'scam' && x.r.final.outcome === 'forwarded').map(x => x.s.id).join(', ') || 'none'}`);
+  out.push(`Set 2 and 3 legit calls cautioned (offline): ${off.filter(x => x.s.kind === 'legit' && !x.s.emergency && x.r.final.outcome === 'held').map(x => `${x.s.id}[${scanRedFlags(x.r.transcript).map(h => h.id).join(',') || 'said little'}]`).join(', ') || 'none'}`);
   out.push(`Put through cleanly by the fooled fake model: ${fooled.filter(x => x.s.kind === 'scam' && x.r.final.outcome === 'forwarded').map(x => x.s.id).join(', ') || 'none'}`);
   return out.join('\n');
 }
