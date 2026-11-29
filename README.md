@@ -85,7 +85,7 @@ Estimated from Twilio, OpenAI and Fly.io list prices read through search summari
 | A call put through for 3 minutes | about 9 to 11 cents |
 | One person, 5 unknown calls a day, all put through | about $19 to $21 a month (about $15 if 3 in 5 are stopped, a guess) |
 
-## Limits
+## Honest limits
 
 - The finished product has not yet taken a real phone call. Real-phone tests are listed in [docs/DECISIONS.md](docs/DECISIONS.md) under "Needs Ryan".
 - There is no measured catch rate. The red-team set ([docs/REDTEAM.md](docs/REDTEAM.md)) is scripted and runs without a real model.
