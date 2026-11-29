@@ -33,7 +33,7 @@ const MAX_WAIT_MS = 6000;
 /** The voice session must be configured this soon after the stream starts, or the call fails open. */
 const SESSION_READY_MS = 5000;
 /** Realtime errors that happen on a working call and change nothing for the caller. */
-const HARMLESS_REALTIME_ERRORS = /response_cancel_not_active|conversation_already_has_active_response|no active response|already has an active response|cancel/i;
+const HARMLESS_REALTIME_ERRORS = /response_cancel_not_active|conversation_already_has_active_response|no active response|already has an active response/i;
 
 const active = new Set<CallFlow>();
 export function activeCallCount(): number {

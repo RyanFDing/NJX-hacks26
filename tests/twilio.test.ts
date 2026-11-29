@@ -30,6 +30,7 @@ describe('Twilio webhooks', () => {
         const res = await post(app, path, { CallSid: 'CAerr', DialCallStatus: 'no-answer', Digits: '1' });
         expect(res.status, path).toBe(200);
         expect(res.text, path).toContain('<Response>');
+        if (path.includes('after-dial')) expect(res.text).toContain('<Say');
       }
     } finally { (deps.db as any).prepare = orig; }
   });

@@ -5,6 +5,8 @@ import Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import { initDb, migrateLegacyEnv } from './db.js';
 import { createVoiceRouter } from './twilio.js';
+import { sayAndHangup } from './twiml.js';
+import { LINES } from './core/lines.js';
 import { setupWebSocketServer } from './ws-handler.js';
 import { makeShutdown } from './shutdown.js';
 import { installCrashLogging, installLogHygiene } from './log-hygiene.js';
@@ -94,7 +96,9 @@ export function createApp(deps?: AppDeps): Express {
     // (FAIL-OPEN-REVIEW-2 m3). /voice/incoming has its own fail-open path and is left to it.
     voice.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
       if (req.path === '/incoming' || res.headersSent) return next(err);
-      console.error(`Voice ${req.path} failed; answering empty TwiML:`, err instanceof Error ? err.message : err);
+      console.error(`Voice ${req.path} failed; answering with safe TwiML:`, err instanceof Error ? err.message : err);
+      // After a ring she did not answer, tell the caller rather than go silent.
+      if (req.path === '/after-dial') { res.type('text/xml').send(sayAndHangup(LINES.notAvailableNoMessage)); return; }
       res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
     });
     app.use('/voice', voice);
