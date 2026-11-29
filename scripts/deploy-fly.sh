@@ -8,7 +8,8 @@
 # Optional environment variables, to skip the questions:
 #   APP_NAME  FLY_REGION  TWILIO_ACCOUNT_SID  TWILIO_AUTH_TOKEN  OPENAI_API_KEY
 #
-# Written without access to Fly.io: every flag marked "# check:" is from memory of flyctl.
+# Written without access to Fly.io: every flag marked "# check:" is from memory of flyctl. Flags marked
+# "verified" were checked against flyctl's source (github.com/superfly/flyctl, master) on 2026-11-28.
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -79,7 +80,7 @@ SECRETS_JSON=""
 if [ "$APP_FOUND" = 1 ]; then
   # If this fails we cannot tell whether an admin password exists: stop rather than set a new one.
   SECRETS_JSON="$("$FLY" secrets list --app "$APP_NAME" --json 2>/dev/null)" || fail "Could not read the settings of the existing server ${APP_NAME} from Fly (fly secrets list failed).
-  Nothing was changed, and the admin password was not touched. Check your internet connection and that you are logged in ($FLY auth whoami), then run this command again." # check: --json on secrets list
+  Nothing was changed, and the admin password was not touched. Check your internet connection and that you are logged in ($FLY auth whoami), then run this command again." # verified: --json; staged secrets are listed too (status Staged)
 fi
 has_secret() { printf '%s' "$SECRETS_JSON" | grep -q "\"$1\""; }
 
@@ -135,10 +136,13 @@ if [ "$APP_FOUND" = 0 ]; then
   "$FLY" apps create "$APP_NAME" || fail "That name is already used by someone on Fly. Run this again and choose another name."
 fi
 
-VOLUMES_JSON="$("$FLY" volumes list --app "$APP_NAME" --json 2>/dev/null || true)" # check: --json on volumes list
+# If this fails we cannot tell whether her data volume exists. Making a second, empty one could start
+# the server on it and hide every saved call: stop instead.
+VOLUMES_JSON="$("$FLY" volumes list --app "$APP_NAME" --json 2>/dev/null)" || fail "Could not read the storage of the server ${APP_NAME} from Fly (fly volumes list failed).
+  Nothing was changed. Check your internet connection and that you are logged in ($FLY auth whoami), then run this command again." # check: --json on volumes list
 if ! printf '%s' "$VOLUMES_JSON" | grep -q '"guardline_data"'; then
   say "Creating the storage volume (1 GB) ..."
-  "$FLY" volumes create guardline_data --app "$APP_NAME" --region "$FLY_REGION" --size 1 --yes # check: --yes skips the prompt
+  "$FLY" volumes create guardline_data --app "$APP_NAME" --region "$FLY_REGION" --size 1 --yes # verified: --yes skips the single-host warning
 fi
 
 # 5. secrets: staged, never printed ---------------------------------------------------------
@@ -158,13 +162,13 @@ SET_ARGS=("PUBLIC_BASE_URL=${BASE_URL}")
 [ "$FIRST_RUN" = 0 ]         || SET_ARGS+=("ADMIN_SECRET=${ADMIN_SECRET_NEW}")
 
 say "Saving settings (they are not shown) ..."
-"$FLY" secrets set --stage --app "$APP_NAME" "${SET_ARGS[@]}" >/dev/null # check: --stage is accepted by secrets set
+"$FLY" secrets set --stage --app "$APP_NAME" "${SET_ARGS[@]}" >/dev/null # verified: --stage saves without updating machines
 
 # 6. deploy -------------------------------------------------------------------------------
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 say "Building and deploying. A lot of technical text will scroll past; that is normal. This takes a few minutes (not yet timed)."
 # check: --config path outside the repo, --dockerfile absolute path, --build-arg
-# --ha=false: exactly one machine (SQLite has one writer). check: flag from memory of Fly docs.
+# --ha=false: exactly one machine (SQLite has one writer). verified: --ha flag in flyctl deploy.
 "$FLY" deploy --ha=false --app "$APP_NAME" --config "$FLY_TOML" --dockerfile "$ROOT/Dockerfile" --build-arg "GIT_SHA=${GIT_SHA}" "$ROOT"
 
 # 7. wait for /health -----------------------------------------------------------------------------

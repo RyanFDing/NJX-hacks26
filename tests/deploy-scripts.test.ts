@@ -22,7 +22,7 @@ case "$1 $2" in
   "auth whoami") exit 0 ;;
   "apps list") echo '[]'; exit 0 ;;
   "secrets list") [ "\${FAKE_SECRETS_RC:-0}" = 0 ] || exit 1; echo "\${FAKE_SECRETS_JSON:-[]}"; exit 0 ;;
-  "volumes list") echo '[]'; exit 0 ;;
+  "volumes list") [ "\${FAKE_VOLUMES_RC:-0}" = 0 ] || exit 1; echo '[]'; exit 0 ;;
 esac
 [ "$1" = "status" ] && exit "\${FAKE_STATUS_RC:-1}"
 exit 0
@@ -41,7 +41,7 @@ case "$1 $2" in
   "group exists") echo "\${FAKE_GROUP_EXISTS:-false}"; exit 0 ;;
   "acr show") echo "fake.azurecr.io"; exit 0 ;;
   "acr credential") echo "acrpassword-xyz"; exit 0 ;;
-  "storage account") case "$3" in keys) echo "storagekey-xyz" ;; esac; exit 0 ;;
+  "storage account") case "$3" in keys) echo "storagekey-xyz" ;; list) [ "\${FAKE_STORAGE_LIST_RC:-0}" = 0 ] || exit 1 ;; esac; exit 0 ;;
 esac
 case "$1 $2 $3" in
   "containerapp list "*) echo "\${FAKE_APPS:-}"; exit 0 ;;
@@ -121,6 +121,19 @@ describe('deploy-fly.sh', () => {
     expect(r.calls.some((c) => c.startsWith('deploy'))).toBe(false);
   }, 20000);
 
+  it('stops, and never makes a second empty volume, when the volume list cannot be read', () => {
+    const r = run(FLY_SCRIPT, {
+      FAKE_STATUS_RC: '0',
+      FAKE_SECRETS_JSON: '[{"name":"ADMIN_SECRET"}]',
+      FAKE_VOLUMES_RC: '1',
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('fly volumes list failed');
+    expect(r.calls.some((c) => c.startsWith('volumes create'))).toBe(false);
+    expect(r.calls.some((c) => c.startsWith('secrets set'))).toBe(false);
+    expect(r.calls.some((c) => c.startsWith('deploy'))).toBe(false);
+  }, 20000);
+
   it('keeps an existing admin password and deploys one machine', () => {
     const r = run(FLY_SCRIPT, { FAKE_STATUS_RC: '0', FAKE_SECRETS_JSON: '[{"Name":"ADMIN_SECRET"}]' });
     expect(r.status, r.stderr).toBe(0);
@@ -157,6 +170,20 @@ describe('deploy-azure.sh', () => {
     expect(r.log).not.toContain('group create');
   }, 20000);
 
+  it('existing app: a failed storage lookup stops the script instead of linking a new, empty data share', () => {
+    const r = run(AZURE_SCRIPT, {
+      FAKE_GROUP_EXISTS: 'true',
+      FAKE_APPS: 'guardline-test',
+      FAKE_SECRET_NAMES: 'twilio-account-sid twilio-auth-token openai-api-key admin-secret registry-password',
+      FAKE_STORAGE_LIST_RC: '1',
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('Could not read the data storage');
+    for (const cmd of ['storage account create', 'storage share-rm', 'containerapp env storage set', 'containerapp update', 'containerapp secret set']) {
+      expect(r.calls.some((c) => c.startsWith(cmd)), cmd).toBe(false);
+    }
+  }, 20000);
+
   it('existing app: never sets admin-secret, switches the image', () => {
     const r = run(AZURE_SCRIPT, {
       FAKE_GROUP_EXISTS: 'true',
@@ -173,6 +200,20 @@ describe('deploy-azure.sh', () => {
     expect(r.calls.some((c) => c.startsWith('containerapp create'))).toBe(false);
     expect(r.stdout).toContain('unchanged');
     expectNoSecrets(r);
+  }, 20000);
+
+  it('existing app: every setting goes in one --set-env-vars (a repeated flag keeps only the last)', () => {
+    const r = run(AZURE_SCRIPT, {
+      FAKE_GROUP_EXISTS: 'true',
+      FAKE_APPS: 'guardline-test',
+      FAKE_SECRET_NAMES: 'twilio-account-sid twilio-auth-token openai-api-key admin-secret registry-password',
+      OPENAI_BASE_URL: 'https://example-resource.openai.azure.com/openai/v1',
+      SCREENER_MODEL: 'screener-deployment',
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const upd = r.calls.find((c) => c.startsWith('containerapp update'))!;
+    expect(upd.split('--set-env-vars').length - 1).toBe(1);
+    expect(upd).toMatch(/--set-env-vars PUBLIC_BASE_URL=https:\/\/guardline-test\.\S+ OPENAI_BASE_URL=https:\/\/example-resource\S+ SCREENER_MODEL=screener-deployment/);
   }, 20000);
 
   it('new app: creates from a YAML with one replica and the /data volume, never prints secrets', () => {

@@ -9,7 +9,7 @@
 app = "guardline-CHANGE-ME"
 primary_region = "iad"
 # Time between SIGTERM and SIGKILL, so calls being screened are put through first.
-# check: key name and format from memory of Fly docs.
+# verified: kill_timeout is a duration (flyctl internal/appconfig/config.go). Fly's default kill signal is SIGINT; GuardLine handles SIGINT and SIGTERM the same way.
 kill_timeout = "20s"
 
 [build]
@@ -23,7 +23,7 @@ kill_timeout = "20s"
 [mounts]
   source = "guardline_data"
   destination = "/data"
-  # Fly keeps daily snapshots of the volume; keep two weeks of them. check: key name from memory of Fly docs.
+  # Fly keeps daily snapshots of the volume; keep two weeks of them. verified: snapshot_retention (int, days) in flyctl internal/appconfig/config.go.
   snapshot_retention = 14
 
 [http_service]

@@ -138,7 +138,10 @@ say "Preparing the resource group ${AZ_RESOURCE_GROUP} ..."
 "$AZ" group create --name "$AZ_RESOURCE_GROUP" --location "$AZ_LOCATION" >/dev/null # no error if it exists
 
 # Container registry: find the one already in this group; only a first run invents a name.
-ACR_NAME="$("$AZ" acr list --resource-group "$AZ_RESOURCE_GROUP" --query "[0].name" -o tsv 2>/dev/null || true)"
+# A failed lookup must stop the script, not invent a new registry or storage: a new, empty data share
+# linked in place of the old one would start the server on no data and hide every saved call.
+ACR_NAME="$("$AZ" acr list --resource-group "$AZ_RESOURCE_GROUP" --query "[0].name" -o tsv 2>/dev/null)" || fail "Could not read the image registry in ${AZ_RESOURCE_GROUP} from Azure.
+  Nothing else was changed. Check your internet connection and that you are logged in (az account show), then run this command again."
 if [ -z "$ACR_NAME" ]; then
   ACR_NAME="gl${APP_SLUG:0:20}$(openssl rand -hex 3)" # 5-50 letters and digits, globally unique
   say "Creating the image registry ${ACR_NAME} ..."
@@ -151,7 +154,8 @@ ACR_SERVER="$("$AZ" acr show --name "$ACR_NAME" --query loginServer -o tsv)"
 ACR_PASSWORD="$("$AZ" acr credential show --name "$ACR_NAME" --query "passwords[0].value" -o tsv)" # check: query path
 
 # Storage account and Azure Files share for /data.
-STORAGE_NAME="$("$AZ" storage account list --resource-group "$AZ_RESOURCE_GROUP" --query "[0].name" -o tsv 2>/dev/null || true)"
+STORAGE_NAME="$("$AZ" storage account list --resource-group "$AZ_RESOURCE_GROUP" --query "[0].name" -o tsv 2>/dev/null)" || fail "Could not read the data storage in ${AZ_RESOURCE_GROUP} from Azure.
+  Your saved calls were not touched. Check your internet connection and that you are logged in (az account show), then run this command again."
 if [ -z "$STORAGE_NAME" ]; then
   STORAGE_NAME="gl${APP_SLUG:0:12}$(openssl rand -hex 3)" # 3-24 lowercase letters and digits, globally unique
   say "Creating the storage account ${STORAGE_NAME} ..."
@@ -159,7 +163,7 @@ if [ -z "$STORAGE_NAME" ]; then
 fi
 STORAGE_KEY="$("$AZ" storage account keys list --account-name "$STORAGE_NAME" --resource-group "$AZ_RESOURCE_GROUP" --query "[0].value" -o tsv)" # check: flags
 say "Preparing the data share (1 GB) ..."
-"$AZ" storage share-rm create --resource-group "$AZ_RESOURCE_GROUP" --storage-account "$STORAGE_NAME" --name guardline-data --quota 1 >/dev/null # check: share-rm create and --quota in GiB
+"$AZ" storage share-rm create --resource-group "$AZ_RESOURCE_GROUP" --storage-account "$STORAGE_NAME" --name guardline-data --quota 1 >/dev/null # --quota is in GiB (checked in azure-cli storage _params.py)
 
 # Container Apps environment and the link to the share.
 if ! "$AZ" containerapp env show --name "$ENV_NAME" --resource-group "$AZ_RESOURCE_GROUP" >/dev/null 2>&1; then
@@ -168,7 +172,7 @@ if ! "$AZ" containerapp env show --name "$ENV_NAME" --resource-group "$AZ_RESOUR
 fi
 "$AZ" containerapp env storage set --name "$ENV_NAME" --resource-group "$AZ_RESOURCE_GROUP" \
   --storage-name guardlinedata --azure-file-account-name "$STORAGE_NAME" --azure-file-account-key "$STORAGE_KEY" \
-  --azure-file-share-name guardline-data --access-mode ReadWrite >/dev/null # check: flag names
+  --azure-file-share-name guardline-data --access-mode ReadWrite >/dev/null # flags checked in azure-cli _params.py
 unset STORAGE_KEY
 
 ENV_DOMAIN="$("$AZ" containerapp env show --name "$ENV_NAME" --resource-group "$AZ_RESOURCE_GROUP" --query properties.defaultDomain -o tsv)"
@@ -204,7 +208,8 @@ if [ "$APP_FOUND" = 0 ]; then
         - name: SCREENER_MODEL
           value: \"${SCREENER_MODEL}\""
 
-  # check: every key below is from memory of the Container Apps YAML schema
+  # Every key below was checked against azure-cli's containerapp SDK models (dev branch, API
+  # 2026-07-01) on 2026-11-28; the docs site was not reachable from the build session.
   cat > "$YAML" <<YAMLEOF
 location: ${AZ_LOCATION}
 properties:
@@ -289,13 +294,16 @@ else
   # shortcut: values go on the command line, so another user on this computer could see them in
   # `ps` for a moment.
   say "Saving settings (they are not shown) ..."
-  "$AZ" containerapp secret set --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --secrets "${SET_ARGS[@]}" >/dev/null # check: --secrets name=value
+  "$AZ" containerapp secret set --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --secrets "${SET_ARGS[@]}" >/dev/null # --secrets takes a list (checked in _params.py); names are at most 20 characters
   UPDATE_ARGS=(--name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --image "$IMAGE")
-  UPDATE_ARGS+=(--set-env-vars "PUBLIC_BASE_URL=${BASE_URL}")
-  [ -z "$OPENAI_BASE_URL" ] || UPDATE_ARGS+=(--set-env-vars "OPENAI_BASE_URL=${OPENAI_BASE_URL}")
-  [ -z "$SCREENER_MODEL" ]  || UPDATE_ARGS+=(--set-env-vars "SCREENER_MODEL=${SCREENER_MODEL}")
+  # One --set-env-vars with several values: the flag takes a list, and a repeated flag would keep
+  # only the last one (checked in azure-cli's containerapp _params.py, nargs='*').
+  ENV_VARS=("PUBLIC_BASE_URL=${BASE_URL}")
+  [ -z "$OPENAI_BASE_URL" ] || ENV_VARS+=("OPENAI_BASE_URL=${OPENAI_BASE_URL}")
+  [ -z "$SCREENER_MODEL" ]  || ENV_VARS+=("SCREENER_MODEL=${SCREENER_MODEL}")
+  UPDATE_ARGS+=(--set-env-vars "${ENV_VARS[@]}")
   say "Switching the server to the new version ..."
-  "$AZ" containerapp update "${UPDATE_ARGS[@]}" >/dev/null # check: update keeps volumes, probes and scale; repeated --set-env-vars
+  "$AZ" containerapp update "${UPDATE_ARGS[@]}" >/dev/null # check: update keeps volumes, probes and scale
 fi
 unset ACR_PASSWORD
 
