@@ -1337,6 +1337,15 @@ async function step4() {
   const status = h('div', { 'aria-live': 'polite', id: 'step4-status' });
   let st = null; let manual = false;
   const num = h('input', { type: 'tel', id: 'w-gl', autocomplete: 'off', inputmode: 'tel', required: true, value: wiz.draft.guardline_number });
+  if (session && session.role === 'owner' && !num.value) {
+    // A family owner can only use a number the server's runner gave the family: offer the first free one.
+    try {
+      const [fam, people] = await Promise.all([api('GET', '/family'), api('GET', '/recipients')]);
+      const used = new Set(people.map((p) => p.guardline_number));
+      const free = fam.numbers.find((n) => !used.has(n));
+      if (free) num.value = fmtPhone(free);
+    } catch { /* leave it empty; saving explains what is wrong */ }
+  }
   const connect = h('button', { type: 'button', class: 'btn primary' }, 'Connect this number');
   const check = h('button', { type: 'button', class: 'btn' }, 'Check again');
   const anyway = h('button', { type: 'button', class: 'linkbtn', hidden: true }, 'Continue anyway (calls will not work yet)');
