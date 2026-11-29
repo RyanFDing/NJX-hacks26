@@ -293,7 +293,7 @@ describe('owner role: families kept apart', () => {
 
   it('an owner may only have GuardLine ring a US or Canadian number, never premium rate', async () => {
     assignNumber(deps.db, fa.id, '+15550008222');
-    for (const real of ['+18765551234', '+442071234567', '+19005551234', '+12129761234']) {
+    for (const real of ['+18765551234', '+442071234567', '+19005551234', '+12129761234', '+14565551234', '+15005551234', '+18805551234', '+17105551234']) {
       const res = await request(app).post('/api/recipients').set('Cookie', ownerA).send({ name: 'Joan', real_number: real, guardline_number: '5550008222' });
       expect(res.status, real).toBe(400);
     }
@@ -302,6 +302,22 @@ describe('owner role: families kept apart', () => {
     expect(ownerMayRing('+12025551234')).toBe(true);
     // The admin runs the server and pays the bill, so its own people are not limited this way.
     expect((await request(app).patch(`/api/recipients/${own.rid}`).set('Cookie', admin).send({ real_number: '+442071234567' })).status).toBe(200);
+  });
+
+  it('pausing works even if an old number clash exists (only a changed number is checked)', async () => {
+    const aReal = getRecipient(deps.db, a.rid)!.real_number;
+    // The admin's own person uses Mom A's real number as its GuardLine number (allowed: the admin cannot see her).
+    expect((await request(app).post('/api/recipients').set('Cookie', admin).send({ name: 'Z', real_number: '5550014111', guardline_number: aReal })).status).toBe(201);
+    expect((await request(app).patch(`/api/recipients/${a.rid}`).set('Cookie', ownerA).send({ live: false })).status).toBe(200);
+  });
+
+  it('a setup call refused for another reason does not spend the owner\'s daily budget', async () => {
+    updateRecipient(deps.db, a.rid, { declined_at: new Date().toISOString() });
+    for (let i = 0; i < OWNER_CALLS_PER_DAY + 2; i++) {
+      expect((await request(app).post(`/api/recipients/${a.rid}/setup/call-her`).set('Cookie', ownerA).send({ purpose: 'visibility' })).status).toBe(409);
+    }
+    updateRecipient(deps.db, a.rid, { declined_at: null });
+    expect((await request(app).post(`/api/recipients/${a.rid}/setup/call-her`).set('Cookie', ownerA).send({})).status).toBe(200);
   });
 
   it('the admin gives and takes back numbers; a number in use or another family\'s is refused', async () => {
@@ -385,6 +401,17 @@ describe('owner role: an install with no families works as before', () => {
     expect((await request(app).get(`/api/recipients/${p.rid}/calls`).set('Cookie', admin)).body[0].transcript[0].text).toBe('secret words');
     expect((await request(app).get(`/api/recipients/${p.rid}/facts`).set('Cookie', admin)).status).toBe(200);
     expect((await request(app).get('/api/families').set('Cookie', admin)).body).toEqual([]);
+  });
+
+  it('family people from before numbers belonged to families get their number recorded as the family\'s', () => {
+    const db = new Database(':memory:');
+    initDb(db);
+    const { family } = createFamily(db, 'Old family');
+    const r = createRecipient(db, { name: 'Old', label: 'Mom', family_name: '', real_number: '+15550015111', guardline_number: '+15550015222' });
+    setRecipientFamily(db, r.id, family.id);
+    db.prepare('DELETE FROM family_numbers').run();
+    initDb(db);
+    expect(db.prepare('SELECT family_id FROM family_numbers WHERE number = ?').get('+15550015222')).toEqual({ family_id: family.id });
   });
 
   it('an old database gains the families table and keeps every person with the admin', () => {

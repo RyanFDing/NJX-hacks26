@@ -536,7 +536,7 @@ async function familiesCard() {
     });
     const rm = h('button', { type: 'button', class: 'btn small danger' }, 'Remove');
     rm.addEventListener('click', async () => {
-      const ok = await confirmDialog({ title: `Remove ${f.name}?`, body: [`This permanently deletes everyone ${f.name} protects on this server, with every call, voice message, saved number and fact. Their calls stop being answered by GuardLine. This cannot be undone.`], confirmLabel: 'Remove', danger: true, typeName: f.name });
+      const ok = await confirmDialog({ title: `Remove ${f.name}?`, body: [`This permanently deletes everyone ${f.name} protects on this server, with every call, voice message, saved number and fact. Their calls stop being answered by GuardLine. This cannot be undone.`, `Their GuardLine numbers come back to you. Their phones may still forward calls to those numbers, so release the numbers in Twilio, or wait until ${f.name} has turned forwarding off, before giving them to anyone else.`], confirmLabel: 'Remove', danger: true, typeName: f.name });
       if (!ok) return;
       await act(rm, async () => { await api('DELETE', `/families/${encodeURIComponent(f.id)}`, { confirm: f.name }); peopleNote = `${f.name} was removed.`; await render(); });
     });

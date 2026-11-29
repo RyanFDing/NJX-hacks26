@@ -66,6 +66,8 @@ export function initFamilies(db: DB): void {
       family_id TEXT NOT NULL REFERENCES families(id)
     )
   `);
+  // Family people created before numbers belonged to families: their numbers are the family's too.
+  db.exec('INSERT OR IGNORE INTO family_numbers (number, family_id) SELECT guardline_number, family_id FROM recipients WHERE family_id IS NOT NULL');
 }
 
 /** Owner secrets are random and long (about 160 bits), so a plain salted SHA-256 is enough to store them. */
@@ -170,7 +172,10 @@ export function unassignNumber(db: DB, familyId: string, number: string): boolea
 // Countries that share +1 but are not the US or Canada, and premium-rate codes. An owner is not
 // the operator, so forwarding her calls must not reach a number billed at international or
 // premium rates on the operator's account (security review G2 #3).
-const NOT_US_CA = new Set(['242', '246', '264', '268', '284', '345', '441', '473', '649', '658', '664', '721', '758', '767', '784', '809', '829', '849', '868', '869', '876', '900']);
+// Also non-geographic codes (456 international inbound, 5XX personal, 600 Canadian services, 700, 710
+// government, 880-882 paid toll-free, 900 premium): GuardLine only ever rings a person's own phone.
+const NOT_US_CA = new Set(['242', '246', '264', '268', '284', '345', '441', '473', '649', '658', '664', '721', '758', '767', '784', '809', '829', '849', '868', '869', '876',
+  '456', '500', '521', '522', '523', '524', '525', '526', '527', '528', '529', '533', '544', '566', '577', '588', '600', '622', '700', '710', '880', '881', '882', '900']);
 /** Whether a family owner may set this as the number GuardLine rings: a US or Canadian number, not premium rate. */
 export function ownerMayRing(n: string): boolean {
   const m = /^\+1([2-9]\d\d)(\d{3})\d{4}$/.exec(n);

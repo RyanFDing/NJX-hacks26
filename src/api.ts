@@ -450,7 +450,8 @@ export function createApiRouter(deps: ApiDeps): Router {
       real: patch.real_number !== undefined && patch.real_number !== cur.real_number ? real : undefined,
     });
     if (rule) return bad(res, rule.status, rule.error);
-    if (numberClash(req.session!, cur.id, gl, real)) {
+    // Only when a number changes: an unrelated setting (such as pause) must never be refused over an old clash.
+    if ((gl !== cur.guardline_number || real !== cur.real_number) && numberClash(req.session!, cur.id, gl, real)) {
       return bad(res, 409, "That number is already someone's real number or GuardLine number here.");
     }
     try {
@@ -652,14 +653,14 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.post('/recipients/:rid/setup/call-her', requireManager, async (req, res) => {
     const r = req.recipient!;
     const purpose = req.body?.purpose === 'visibility' ? 'visibility' : 'consent';
-    // Calls are placed on the operator's Twilio account, so a family owner gets a daily budget.
-    if (req.session!.role === 'owner' && !ownerCallBudget(req.session!.familyId!)) {
-      return bad(res, 429, `That is ${OWNER_CALLS_PER_DAY} calls today. Try again tomorrow.`);
-    }
     // Asking to see every call is not repeated for 30 days after she kept it as it is (PSYCH-SETUP-WALK M6).
     if (purpose === 'visibility' && r.declined_at) return bad(res, 409, `${r.label} said no to GuardLine, so there is nothing to share.`);
     if (purpose === 'visibility' && r.visibility_declined_at && Date.now() - Date.parse(r.visibility_declined_at) < 30 * 86400e3) {
       return bad(res, 409, `${r.label} chose to keep it as it is. You can ask again 30 days after that.`);
+    }
+    // Calls are placed on the operator's Twilio account, so a family owner gets a daily budget (spent only on a call we try to place).
+    if (req.session!.role === 'owner' && !ownerCallBudget(req.session!.familyId!)) {
+      return bad(res, 429, `That is ${OWNER_CALLS_PER_DAY} calls today. Try again tomorrow.`);
     }
     try {
       await control.placeCall({
