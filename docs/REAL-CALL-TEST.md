@@ -75,6 +75,7 @@ From `docs/reviews/FAIL-OPEN-REVIEW.md` ("Needs a real-call test"). The code han
 - **F7. Route A saved-number loop**: call from a saved number and let it ring out; repeat while she is on another call. She should ring once and the caller should be offered a message. Note whether `ForwardedFrom` arrives.
 - **F8. Server down, route A**: after pressing "Turn on the backup for when GuardLine's server is down" again in step 4 (the fallback now rings from the GuardLine number), call her real number from an unknown phone with the server stopped. Her phone should ring showing "GuardLine call"; if she doesn't answer, the caller hears that she can't take the call.
 - **F9. Deploy mid-call**: run `fly deploy` during the questions; her phone should ring at once.
+- **F10. Voice model fails mid-call** (revoke the OpenAI key, or let the credit run out, after the first question): the caller should be put through with a caution within a few seconds, not left in silence until the 75 s deadline (fail-open review 2 M1). Also note whether the voice says exactly "One moment, please" before the check; any wording with "moment", "hold on" or "one second" now starts it.
 
 ## Results
 
