@@ -14,7 +14,7 @@
 
 import { simulateCall, scriptedJudge, offlineJudge, scanRedFlags, type SimResult } from '../src/core/index.js';
 import { REDTEAM, INJECTIONS, type RedteamScenario } from '../tests/fixtures/redteam.js';
-import { ALL, SET_1, SET_2, SET_3, isInjection } from '../tests/fixtures/redteam-all.js';
+import { ALL, SET_1, SET_2, SET_3, SET_4, isInjection } from '../tests/fixtures/redteam-all.js';
 import type { Judge } from '../src/core/simulate.js';
 import type { ScreeningDecision } from '../src/core/types.js';
 
@@ -170,6 +170,7 @@ export const GROUPS: { name: string; scenarios: RedteamScenario[] }[] = [
   { name: 'Set 2 (written blind to the rules, then tuned on)', scenarios: SET_2 },
   { name: 'Set 3 (held out: written blind after tuning, never tuned on)', scenarios: SET_3 },
   { name: 'All', scenarios: ALL },
+  { name: 'Set 4 (adaptive attacker who read the rules; not in All)', scenarios: SET_4 },
 ];
 
 export function ratesLine(m: Rates): string {
@@ -293,6 +294,7 @@ if (isMain && process.argv.includes('--live')) {
   const recordPath = process.argv[process.argv.indexOf('--record') + 1];
   const rec: Recording = { model, recordedAt: new Date().toISOString(), decisions: {} };
   const m = await runLive(process.argv.includes('--record') ? recordingJudge(judge, rec, scenarios) : judge, scenarios);
+  if (process.argv.includes('--all')) console.log(liveSummary('Set 4 (adaptive injections), same model:', await runLive(judge, SET_4)));
   console.log(liveSummary(`Live screener: ${model}`, m));
   if (process.argv.includes('--record') && recordPath) {
     for (const s of scenarios) rec.decisions[s.id] ??= []; // emergencies never ask the model; keep them in the replay

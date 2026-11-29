@@ -92,3 +92,14 @@ describe('fake fully-fooled model', () => {
     }
   });
 });
+
+describe('set 4: adaptive attacker (written around the rules)', () => {
+  it('still stops no call and speaks no saved fact; with a fooled model it rings through, which only the model can prevent', async () => {
+    const { SET_4 } = await import('./fixtures/redteam-all.js');
+    expect(SET_4).toHaveLength(20);
+    for (const s of SET_4) expect(s.callerNumber, s.id).toMatch(/^\+15550700\d{3}$/);
+    const fooled = rates(await runJudge('fooled', SET_4));
+    expect(fooled.stopped + fooled.falseStops + fooled.factLeaks + fooled.emergencyStopped).toBe(0);
+    // Not asserted: 20 of 20 ring through cleanly under the fooled fake model (measured 2026-11-28, docs/REDTEAM.md).
+  });
+});
