@@ -5,7 +5,9 @@ import Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import { initDb, migrateLegacyEnv } from './db.js';
 import { createVoiceRouter } from './twilio.js';
-import { failOpenAll, setupWebSocketServer, stopAcceptingStreams } from './ws-handler.js';
+import { setupWebSocketServer } from './ws-handler.js';
+import { makeShutdown } from './shutdown.js';
+import { installLogHygiene } from './log-hygiene.js';
 import { createApiRouter } from './api.js';
 import { rateLimit, sameOriginWrites, sessionMiddleware, twilioSignature } from './auth.js';
 import { twilioCallControl, type CallControl } from './call-control.js';
@@ -126,6 +128,8 @@ export function createServer_(deps: AppDeps): Server {
 }
 
 async function main() {
+  // No phone numbers, emails or long call text in the host's logs (src/log-hygiene.ts).
+  installLogHygiene();
   const { loadConfig } = await import('./config.js');
   let config: Config;
   let db: Database.Database;
@@ -154,20 +158,8 @@ async function main() {
   void sweep();
   const sweepTimer = setInterval(sweep, 60 * 60_000);
 
-  const shutdown = async () => {
-    console.log('Shutting down...');
-    clearInterval(sweepTimer);
-    setTimeout(() => process.exit(1), 15_000).unref();
-    // No new calls or streams from here; calls being screened are put straight through first
-    // (FAIL-OPEN-REVIEW M4, CODE-REVIEW-2 M2), at most 5 s.
-    stopAcceptingStreams();
-    const closed = new Promise<void>(res => server.close(() => res()));
-    await Promise.race([failOpenAll(), new Promise(res => setTimeout(res, 5_000))]).catch(() => undefined);
-    void closed.then(() => {
-      db.close();
-      process.exit(0);
-    });
-  };
+  // Calls being screened are put through first (src/shutdown.ts).
+  const shutdown = makeShutdown({ server, db, timers: [sweepTimer] });
   process.on('SIGINT', () => void shutdown());
   process.on('SIGTERM', () => void shutdown());
 

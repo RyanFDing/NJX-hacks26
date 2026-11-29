@@ -15,7 +15,10 @@
     "build": "tsc -p tsconfig.build.json",
     "start:prod": "node dist/src/index.js",
     "deploy:fly": "bash scripts/deploy-fly.sh",
-    "doctor": "tsx scripts/doctor.ts"
+    "deploy:azure": "bash scripts/deploy-azure.sh",
+    "doctor": "tsx scripts/doctor.ts",
+    "backup": "bash scripts/deploy-backup.sh",
+    "restore": "tsx scripts/deploy-restore.ts"
   },
   "keywords": [],
   "author": "",
