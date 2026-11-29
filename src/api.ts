@@ -163,6 +163,16 @@ export function createApiRouter(deps: ApiDeps): Router {
     c.count++;
     return true;
   };
+  /**
+   * A GuardLine number may not be anyone's real number, nor a real number anyone's GuardLine number
+   * (a ring loop). GuardLine numbers are compared across the install; real numbers only among the
+   * people this session can already see, so the check cannot be used to test whether a number is a
+   * protected person's in another family (security review G2 #4). A GuardLine number is a Twilio
+   * number and a real number is her carrier's, so a clash across families is not a practical loop.
+   */
+  const numberClash = (s: Session, selfId: string | null, gl: string, real: string) =>
+    listRecipients(db).some(o => o.id !== selfId && (o.guardline_number === real || (o.real_number === gl && canAccess(s, o))));
+
   // ── Sessions ──
   router.post('/login', (req, res) => {
     if (authBlocked(req)) return bad(res, 429, 'Too many tries. Wait 15 minutes.');
@@ -339,7 +349,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (real_number === guardline_number) return bad(res, 400, 'Her real number and the GuardLine number must be different.');
     const rule = numberRule(db, req.session!, { guardline: guardline_number, real: real_number });
     if (rule) return bad(res, rule.status, rule.error);
-    if (listRecipients(db).some(o => o.real_number === guardline_number || o.guardline_number === real_number)) {
+    if (numberClash(req.session!, null, guardline_number, real_number)) {
       return bad(res, 409, "That number is already someone's real number or GuardLine number here.");
     }
     if (req.session!.role === 'owner' && familyRecipientIds(db, req.session!.familyId!).length >= PEOPLE_PER_FAMILY) {
@@ -433,7 +443,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       real: patch.real_number !== undefined && patch.real_number !== cur.real_number ? real : undefined,
     });
     if (rule) return bad(res, rule.status, rule.error);
-    if (listRecipients(db).some(o => o.id !== cur.id && (o.real_number === gl || o.guardline_number === real))) {
+    if (numberClash(req.session!, cur.id, gl, real)) {
       return bad(res, 409, "That number is already someone's real number or GuardLine number here.");
     }
     try {

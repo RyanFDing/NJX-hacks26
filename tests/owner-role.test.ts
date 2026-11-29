@@ -282,6 +282,15 @@ describe('owner role: families kept apart', () => {
     expect((await request(app).patch(`/api/recipients/${b.rid}`).set('Cookie', ownerB).send({ label: 'Nana' })).status).toBe(200);
   });
 
+  it('the number-clash check does not reveal whether a number is a real number in another family', async () => {
+    const bReal = getRecipient(deps.db, b.rid)!.real_number;
+    // The admin uses B's real number as a GuardLine number for its own person: no 409 that would confirm it.
+    expect((await request(app).post('/api/recipients').set('Cookie', admin).send({ name: 'X', real_number: '5550012111', guardline_number: bReal })).status).toBe(201);
+    // Within one's own scope the loop check still works.
+    const ownReal = getRecipient(deps.db, own.rid)!.real_number;
+    expect((await request(app).post('/api/recipients').set('Cookie', admin).send({ name: 'Y', real_number: '5550013111', guardline_number: ownReal })).status).toBe(409);
+  });
+
   it('an owner may only have GuardLine ring a US or Canadian number, never premium rate', async () => {
     assignNumber(deps.db, fa.id, '+15550008222');
     for (const real of ['+18765551234', '+442071234567', '+19005551234', '+12129761234']) {

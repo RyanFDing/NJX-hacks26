@@ -153,7 +153,8 @@ export function assignNumber(db: DB, familyId: string, number: string): void {
   const owner = numberFamily(db, number);
   if (owner === familyId) return;
   if (owner) throw new FamilyError(`${number} already belongs to another family.`);
-  const user = db.prepare('SELECT family_id FROM recipients WHERE guardline_number = ? OR real_number = ?').get(number, number) as { family_id: string | null } | undefined;
+  // GuardLine numbers only: matching real numbers would tell the admin whose real number this is.
+  const user = db.prepare('SELECT family_id FROM recipients WHERE guardline_number = ?').get(number) as { family_id: string | null } | undefined;
   if (user && user.family_id !== familyId) throw new FamilyError(`${number} is already used by someone on this server.`);
   db.prepare('INSERT INTO family_numbers (number, family_id) VALUES (?, ?)').run(number, familyId);
 }
