@@ -172,6 +172,14 @@ SET_ARGS=("PUBLIC_BASE_URL=${BASE_URL}")
 
 say "Saving settings (they are not shown) ..."
 "$FLY" secrets set --stage --app "$APP_NAME" "${SET_ARGS[@]}" >/dev/null # verified: --stage saves without updating machines
+if [ "$FIRST_RUN" = 1 ]; then
+  # Shown now as well as at the end: if the build or the first start fails, a re-run only says
+  # "unchanged" (DOCS-WALKTHROUGH 5, code review G4 minor 7).
+  say ""
+  say "Admin password:   ${ADMIN_SECRET_NEW}"
+  say "                  You need it to open the dashboard. Save it in your password manager or write it on paper now."
+  say ""
+fi
 
 # 6. deploy -------------------------------------------------------------------------------
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
@@ -206,7 +214,7 @@ say "Dashboard:        ${BASE_URL}"
 if [ "$FIRST_RUN" = 1 ]; then
   say "Admin password:   ${ADMIN_SECRET_NEW}"
   say "                  Save it in your password manager or write it on paper now."
-  say "                  This is the only time it is shown."
+  say "                  It is not shown again after this run."
   say "                  If you lose it, you can make a new one with:"
   say "                    fly secrets set ADMIN_SECRET='at least 12 characters' --app ${APP_NAME}"
 else

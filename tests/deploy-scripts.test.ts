@@ -163,6 +163,8 @@ describe('deploy-fly.sh', () => {
     const m = set.match(/ADMIN_SECRET=(\S+)/);
     expect(m).not.toBeNull();
     expect(r.stdout).toContain(`Admin password:   ${m![1]}`);
+    // Shown before the deploy too, so a failed build or slow start cannot lose it.
+    expect(r.stdout.indexOf('Admin password:')).toBeLessThan(r.stdout.indexOf('Building and deploying'));
     expectNoSecrets(r);
   }, 20000);
 });

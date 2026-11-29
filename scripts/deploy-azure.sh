@@ -331,7 +331,7 @@ YAMLEOF
   # would only say "unchanged" (code review G4 minor 7).
   say ""
   say "Admin password:   ${ADMIN_SECRET_NEW}"
-  say "                  Save it in your password manager or write it on paper now."
+  say "                  You need it to open the dashboard. Save it in your password manager or write it on paper now."
   say ""
 else
   SET_ARGS=("registry-password=${ACR_PASSWORD}")
