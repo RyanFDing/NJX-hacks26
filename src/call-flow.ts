@@ -85,7 +85,9 @@ export class CallFlow {
     const t = text.trim();
     if (!t) return;
     this.transcript.push({ role: 'receptionist', text: t, timestamp: new Date(this.now()).toISOString() });
-    if (this.state === 'collecting' && /one moment/i.test(t)) void this.runRound();
+    // The voice model may paraphrase "One moment, please"; any of these starts the check, or a caller who
+    // waits quietly would hear silence until the deadline (FAIL-OPEN-REVIEW-2 m5).
+    if (this.state === 'collecting' && /\b(moment|hold on|one second|just a second|bear with me)\b/i.test(t)) void this.runRound();
   }
 
   onCallerTurn(text: string): void {

@@ -268,6 +268,17 @@ describe('CallFlow fails open (slice 4)', () => {
     } finally { markShuttingDown(false); }
   });
 
+  it('a paraphrased "one moment" still starts the check (fail-open review 2 m5)', async () => {
+    for (const line of ['Just a moment, please.', 'Thanks, hold on.', 'One second.']) {
+      const { deps, flow } = setup(async () => approve);
+      flow.onReceptionistTurn(LINES.askWho); flow.onCallerTurn('Margaret, please.');
+      flow.onReceptionistTurn(LINES.askName); flow.onCallerTurn('Pat, from the clinic.');
+      flow.onReceptionistTurn(LINES.askReason); flow.onCallerTurn('Her appointment on Tuesday.');
+      flow.onReceptionistTurn(line);
+      await vi.waitFor(() => expect(deps.screen).toHaveBeenCalled());
+    }
+  });
+
   it('decides only once', async () => {
     const { deps, flow } = setup(async () => approve);
     opening(flow);
