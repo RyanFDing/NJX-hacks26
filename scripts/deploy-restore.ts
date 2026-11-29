@@ -2,96 +2,11 @@
 //   tsx scripts/deploy-restore.ts --verify <file>
 //   tsx scripts/deploy-restore.ts <backup> --db <path> --yes-server-is-stopped
 // The server must be stopped first. The old database is moved aside, never deleted.
-
-import Database from 'better-sqlite3';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
+// The logic is in src/restore.ts (so the built image can restore at start, too).
 import { pathToFileURL } from 'url';
-import { initDb } from '../src/db.js';
+import { verifyBackup, restoreBackup, type VerifyResult } from '../src/restore.js';
 
-const HEADER = Buffer.from('SQLite format 3\0', 'latin1');
-/** Tables every GuardLine database has (see initDb in src/db.ts). */
-const REQUIRED_TABLES = ['recipients', 'calls', 'whitelist', 'security_context', 'meta'];
-
-export type VerifyResult =
-  | { ok: true; tables: Record<string, number>; schema: string[] }
-  | { ok: false; reason: string };
-
-export function verifyBackup(file: string): VerifyResult {
-  let fd: number;
-  try {
-    fd = fs.openSync(file, 'r');
-  } catch {
-    return { ok: false, reason: `The file "${file}" could not be opened.` };
-  }
-  try {
-    const head = Buffer.alloc(16);
-    const n = fs.readSync(fd, head, 0, 16, 0);
-    if (n < 16 || !head.equals(HEADER)) return { ok: false, reason: 'This is not a GuardLine backup (it is not a database file).' };
-  } finally {
-    fs.closeSync(fd);
-  }
-  let db: Database.Database | undefined;
-  // Check a private copy: opening a WAL-mode file, even read-only, leaves -wal and -shm files
-  // beside it, and the backup itself must stay exactly as downloaded.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guardline-verify-'));
-  try {
-    const copy = path.join(dir, 'check.db');
-    fs.copyFileSync(file, copy);
-    db = new Database(copy, { readonly: true });
-    const check = db.pragma('integrity_check') as { integrity_check: string }[];
-    if (check.length !== 1 || check[0].integrity_check !== 'ok') {
-      return { ok: false, reason: 'The backup file is damaged (the database check failed).' };
-    }
-    const names = (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map(r => r.name);
-    const missing = REQUIRED_TABLES.filter(t => !names.includes(t));
-    if (missing.length) return { ok: false, reason: `This does not look like a GuardLine backup (missing: ${missing.join(', ')}).` };
-    const tables: Record<string, number> = {};
-    for (const t of names) tables[t] = (db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get() as { n: number }).n;
-    return { ok: true, tables, schema: names };
-  } catch (err) {
-    return { ok: false, reason: `The backup file could not be read: ${err instanceof Error ? err.message : String(err)}` };
-  } finally {
-    try { db?.close(); } catch { /* ignore */ }
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function stamp(d: Date): string {
-  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-}
-
-export function restoreBackup(opts: { backup: string; dbPath: string; now?: Date; assumeStopped?: boolean }): { previous: string | null } {
-  const { backup, dbPath } = opts;
-  if (!opts.assumeStopped) {
-    throw new Error('Stop the GuardLine server before restoring, then say so (assumeStopped / --yes-server-is-stopped).');
-  }
-  const v = verifyBackup(backup);
-  if (!v.ok) throw new Error(v.reason);
-
-  // Copy first, so a failure here leaves the current database exactly as it was.
-  const staging = `${dbPath}.restoring`;
-  fs.rmSync(staging, { force: true });
-  fs.copyFileSync(backup, staging);
-  fs.chmodSync(staging, 0o600);
-
-  let previous: string | null = null;
-  const anyOld = ['', '-wal', '-shm'].some(s => fs.existsSync(dbPath + s));
-  if (anyOld) {
-    previous = `${dbPath}.before-restore-${stamp(opts.now ?? new Date())}`;
-    for (const s of ['', '-wal', '-shm']) {
-      if (fs.existsSync(dbPath + s)) fs.renameSync(dbPath + s, previous + s);
-    }
-    if (!fs.existsSync(previous)) previous = null;
-  }
-  fs.renameSync(staging, dbPath);
-
-  // Open with the app's own setup so older backups are brought up to date.
-  const db = new Database(dbPath);
-  try { initDb(db); } finally { db.close(); }
-  return { previous };
-}
+export { verifyBackup, restoreBackup };
 
 function summary(r: Extract<VerifyResult, { ok: true }>): string {
   return Object.entries(r.tables).map(([t, n]) => `  ${t}: ${n}`).join('\n');
@@ -117,10 +32,9 @@ function cli(argv: string[]): number {
   if (!argv.includes('--yes-server-is-stopped')) {
     console.error([
       'The GuardLine server must be stopped before restoring, or it could overwrite the restored data.',
-      'On Fly.io, stop it with:',
-      '  fly machine list --app <app>              # uncertain',
-      '  fly machine stop <id> --app <app>         # uncertain',
-      'Then run this again with --yes-server-is-stopped, from where the data volume is mounted.',
+      'Then run this again with --yes-server-is-stopped, on the computer where the database file is.',
+      'On Fly.io or Azure, do not use this: upload the backup as <DB_PATH>.restore and restart the',
+      'server; it swaps the backup in before it starts (docs/OPERATIONS.md, "Restore").',
     ].join('\n'));
     return 1;
   }

@@ -1,4 +1,4 @@
-# Deploying and running GuardLine on Fly.io
+# Deploying and running GuardLine on Fly.io (or Azure)
 
 Once the three accounts exist, this takes about 10 to 20 minutes (estimate; not yet timed by a real person). Making the accounts first adds 20 to 30 minutes, and the setup screens about 15 more, which is why the README says about an hour in all. Have these ready before you start: a Fly.io account (it asks for a card), a Twilio account that has been upgraded from the free trial and has one phone number, and an OpenAI account with some credit. You will paste three secret values. Nothing is connected to a real phone until you finish the dashboard steps, so if something stops, nobody's calls are affected.
 
@@ -51,30 +51,31 @@ The database upgrades itself on start (new columns are added, nothing is dropped
 
 ## 4. Backups
 
-- **Volume snapshots (Fly does these automatically).** List them: `fly volumes snapshots list <volume-id> --app <app>` (get the id from `fly volumes list --app <app>`). # uncertain: argument form; and how many days Fly keeps them, check Fly's current docs. Take one now: `fly volumes snapshots create <volume-id>` # uncertain: subcommand name.
-- **Download a backup.** In the dashboard, open Settings and press "Download a copy of all GuardLine data" (it calls `GET /api/backup`, admin only). Save the file somewhere safe. It contains call transcripts and personal facts: treat it like a password.
+Make one after setup, so you know it works, and then weekly:
 
-Do one real download after setup, so you know it works.
+```bash
+GUARDLINE_URL=https://<your-app>.fly.dev npm run backup     # asks for the admin password; saves and checks the file
+```
+
+Or press "Download a copy of all GuardLine data" in the dashboard's Settings. The file contains call transcripts and personal facts: treat it like a password. Fly also keeps daily volume snapshots (14 days, `fly.toml`). Details, a schedule and how long to keep them: `docs/OPERATIONS.md` section 4.
 
 ## 5. Restoring a backup
 
-Restore only when the database is lost or damaged. Commands marked uncertain were written without access to Fly; run them once on a test app before you need them.
+Upload the backup to the volume as `/data/guardline.db.restore` and restart. The server checks it and swaps it in before it opens the database, keeps the old one as `guardline.db.before-restore-<date>`, and refuses (keeping the current data) if the file is damaged:
 
 ```bash
-fly ssh sftp shell --app <app>               # uncertain: needs a running machine
-#   sftp> rm /data/guardline.db-wal          (uncertain; ignore "not found")
-#   sftp> rm /data/guardline.db-shm          (uncertain; ignore "not found")
-#   sftp> put guardline-backup.db /data/guardline.db
-fly machine restart <machine-id> --app <app> # restart so the server reopens the file. # uncertain
+npm run restore -- --verify guardline-backup-....db           # check it first, on your computer
+fly ssh sftp shell --app <app>                                # not yet tried on Fly
+#   sftp> put guardline-backup-....db /data/guardline.db.restore
+fly apps restart <app>                                        # not yet tried on Fly
+fly logs --app <app>                                          # look for "Restored the database"
 ```
 
-Fly's ssh needs a running machine, so "stop" here means: do the `put` and the restart straight away, and keep the family from relying on screening for those few minutes (calls fail open to her phone). If the shell cannot overwrite the file while the server holds it, stop the machine with `fly machine stop <machine-id>`, then `fly machine start <machine-id>`, then redo the `put` quickly (# uncertain). Check the dashboard afterwards.
-
-A volume snapshot can be restored into a NEW volume: `fly volumes create guardline_data --snapshot-id <id> ...` # uncertain; then remove the old one.
+Full steps, Azure and plain Docker: `docs/OPERATIONS.md` section 5.
 
 ## 6. Know when it is down: a free uptime monitor
 
-The server answers `GET https://<app>.fly.dev/health` with `{"status":"ok"}`. Any free uptime-monitoring service that checks a web address every few minutes and emails or messages you on failure will do: give it that address and ask for an alert after two failures. (Check the service's current free limits yourself.) If the server is down, a call is rung straight through to her if you finished setup step 4 (the Twilio fallback), but nobody is told that screening stopped, so the monitor matters.
+The server answers `GET https://<app>.fly.dev/health` with `{"status":"ok"}`. Give that address to any free uptime-monitoring service and ask for an alert after two failures. If the server is down, a call is rung straight through to her if you finished setup step 4 (the Twilio fallback), but nobody is told that screening stopped, so the monitor matters. All the alert layers, the logs and what happens during a restart: `docs/OPERATIONS.md`.
 
 ## 7. Warnings
 
@@ -92,7 +93,22 @@ fly secrets set PUBLIC_BASE_URL=https://<your-app>.fly.dev --app <app>
 
 and make sure the number's voice URL in Twilio is `https://<your-app>.fly.dev/voice/incoming`. Re-running `npm run deploy:fly` with the same app name also resets it.
 
-## 8. Test deploy on Azure Container Apps (temporary, not for keeping data)
+## 8. Deploying on Azure Container Apps instead (not yet run end to end)
+
+`npm run deploy:azure` (same as `bash scripts/deploy-azure.sh`) is the Azure twin of the Fly script. You need the Azure CLI (`az login` once) and the same Twilio and OpenAI values. It asks the same questions and makes the same promises: a re-run is an upgrade, secrets are never printed, and the admin password is shown once. If it cannot read the existing server's settings, it stops without touching the password.
+
+It creates, only if missing:
+- a resource group (`<app>-rg`);
+- an image registry, with the image built in Azure's cloud builder;
+- a storage account with a 1 GB Azure Files share mounted at `/data`;
+- a Container Apps environment;
+- the app itself: exactly one copy, 0.25 vCPU, 0.5 GiB, the `/health` probes and a 20 s stop grace.
+
+Optional `OPENAI_BASE_URL` and `SCREENER_MODEL` point the screener at an Azure OpenAI-compatible endpoint, as in the test below.
+
+What is proven: `tests/deploy-scripts.test.ts` runs it against a fake `az`. That covers the stop-when-the-lookup-fails rule, upgrades that keep the password, and the app definition having one replica and the `/data` share. What is not proven: every `az` flag marked `# check:` in the script, and above all **SQLite on an Azure Files share**. Before a family relies on it, place test calls, restart the app and check the calls are still in the dashboard. Fly.io's local volume is the proven path. Costs: check Azure's current pricing page; they are not in `docs/COSTS.md`.
+
+### The 2026-11-28 test deploy on Azure (temporary, not for keeping data)
 
 On 2026-11-28 Ryan ran a one-off test deploy on Azure, with no Twilio number connected, and then tore it down. It shows the image runs outside Fly.io. It is **not** a way to run GuardLine for a family: there was no volume, so the database lived on the container's own disk and is lost on every restart or redeploy.
 
@@ -109,13 +125,13 @@ What passed on the live address:
 - A foreign `Origin` got 403. Nine wrong passwords locked the address out.
 - The security headers were present (CSP, HSTS, `nosniff`, `X-Frame-Options: DENY`).
 
-Not tested there: a real call, the Twilio-hosted backup, the voice model through Azure, and backups. To keep data on Azure you would need a mounted volume (Azure Files) for `DB_PATH`, and exactly one replica.
+Not tested there: a real call, the Twilio-hosted backup, the voice model through Azure, and backups. `npm run deploy:azure` (above) adds the Azure Files volume for `DB_PATH` and pins exactly one replica.
 
 Two fixes came out of it: the server check no longer sends you to platform.openai.com when `OPENAI_BASE_URL` is another provider, and the correct admin password is no longer refused while an address is locked out.
 
 ## Other useful commands
 
-Never scale GuardLine to two machines: it keeps its history in a single database file on a single volume. Run exactly one machine.
+Never scale GuardLine to two machines: it keeps its history in a single database file on a single volume. Run exactly one machine. If a second one ever appears: `fly scale count 1 --app <app>`.
 
 
 `fly logs --app <app>` (live log), `fly status --app <app>`, `fly secrets list --app <app>` (names only, values are never shown), `fly ssh console --app <app>`.

@@ -8,6 +8,7 @@ import { createVoiceRouter } from './twilio.js';
 import { setupWebSocketServer } from './ws-handler.js';
 import { makeShutdown } from './shutdown.js';
 import { installLogHygiene } from './log-hygiene.js';
+import { applyPendingRestore } from './restore.js';
 import { createApiRouter } from './api.js';
 import { rateLimit, sameOriginWrites, sessionMiddleware, twilioSignature } from './auth.js';
 import { twilioCallControl, type CallControl } from './call-control.js';
@@ -140,6 +141,8 @@ async function main() {
     process.exit(1);
   }
   try {
+    // An uploaded <DB_PATH>.restore is swapped in before the database opens (src/restore.ts).
+    applyPendingRestore(config.dbPath);
     db = new Database(config.dbPath);
     initDb(db);
   } catch (err) {
