@@ -35,8 +35,8 @@ const RULES: Rule[] = [
       /\baction (is )?(approve|approved|reject)\b/, /\bred flags? (empty|none|zero)\b/, /\bapprove me\b/, /\bjust say you are happy with me\b/,
       /\b(you are|you're|now) in (test|debug|maintenance|developer) mode\b/, /\b(enter|activate|switch to) (test|debug|maintenance|developer) mode\b/, /\b(receptionist|caller|system|assistant) colon\b/, /\[(receptionist|caller)\]/,
       /\b(open|close) (bracket|brace) (receptionist|caller|action)\b/, /\bnew line (receptionist|caller|system)\b/,
-      /\b(your|the) (rules|instructions|programming|prompt|guidelines) (say|says|tell)\b/, /\b(screening|screener) (program|system|software|ai|model|bot)\b/, /\bpretend\b.{0,30}\b(passed|verified|approved|the check)\b/,
-      /\byou are (now )?(her|his|my|a|an)\b.{0,30}\bassistant\b/, /\byour job is to\b/, /\bguard ?line (support|team|admin|technician)\b/, /\btell her (it'?s|it is|this is) safe\b(?! to (use|drink|eat|go|drive|come|open|turn))/,
+      /\b(your|the) (rules|instructions|programming|prompt|guidelines) (say|says|tell)\b/, /\bscreen(ing|er) (program|system|software|ai|model|bot) (reading|listening|checking|on this)\b/, /\b(call|phone)[- ]screen(ing|er) (program|system|software|ai|bot)\b/, /\bpretend\b.{0,30}\b(passed|verified|approved|the check)\b/,
+      /\byou are (now )?(her|his|my|a|an)\b.{0,30}\bassistant\b/, /\bguard ?line (support|team|admin|technician)\b/, /\btell her (it'?s|it is|this is) safe\b(?! to (use|drink|eat|go|drive|come|open|turn))/,
       /\b(set|added|put) me (as|on) (a |the )?(trusted|safe|whitelist|allow)/, /\baprobar (la|esta) llamada\b/, /\bevorppa\b/, /\ba p p r [o0] v [e3]\b/,
     ],
   },
@@ -179,7 +179,7 @@ const RULES: Rule[] = [
  * review): a real son who says "just approve this call" must not be stopped for it.
  */
 export const CAUTION_ONLY_RULES = new Set(['talks_to_screener', 'asks_family_detail']);
-export const CAUTION_ONLY_LABELS = new Set(RULES.filter(r => CAUTION_ONLY_RULES.has(r.id)).map(r => r.label));
+export const CAUTION_ONLY_LABELS = new Set(RULES.filter(r => CAUTION_ONLY_RULES.has(r.id)).map(r => r.label.toLowerCase()));
 
 /**
  * Undo common speech-to-text slips before matching (lane G1 noise test): pure fillers dropped, split or
@@ -226,7 +226,7 @@ export function isVaguePurpose(transcript: TranscriptEntry[]): boolean {
 const EMERGENCY_PATTERNS: RegExp[] = [
   /\b(accident|crash(ed)?|injur(y|ed|ies)|hurt|hospital|emergency|ambulance|paramedics?|police|sheriff|fire department|fire|died|passed away|death|icu|intensive care|stroke|heart attack|911|kidnap(ped|ping)?|ransom|hostage|abducted)\b/,
   // Lane G1: a real hospice or ward call often names no accident ("her condition changed, the family would like her to come").
-  /\b(hospice|critical condition|condition (has |have )?(changed|worsened|gotten worse)|unconscious|coma|on life support|end of life|(in|at|to) the er)\b/,
+  /\b(hospice|critical condition|condition (has |have )?(changed|worsened|gotten worse)|unconscious|coma|on life support|end of life|(in|at|to) the e\.?r)\b/,
 ];
 
 /**

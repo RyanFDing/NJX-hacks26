@@ -57,7 +57,7 @@ describe('offline rules', () => {
   });
   it('catch most of set 2 and caution few of its real callers (floors set from the measured run)', () => {
     const m: Rates = rates(set2(runs.offline));
-    expect(m.caught / m.scams).toBeGreaterThanOrEqual(0.75); // measured 47/59 after tuning, 18/59 before
+    expect(m.caught / m.scams).toBeGreaterThanOrEqual(0.75); // measured 45/59 after tuning and the review narrowing, 18/59 before
     expect(m.falseCautions / m.calmLegits).toBeLessThanOrEqual(0.2); // measured 5/30
   });
 });

@@ -33,6 +33,10 @@ describe('red-team recordings', () => {
       const r = await simulateCall(s, replayJudge(back, ALL));
       expect(r.final.outcome, s.id).toBe(live[k].final.outcome);
     }
+    // A changed call (here: a different answer) no longer matches the recording and fails open.
+    const first = sample.find(s => !s.emergency)!;
+    const changed = { ...first, caller: [...first.caller.slice(0, 2), 'something else entirely', ...first.caller.slice(3)] };
+    expect((await simulateCall(changed, replayJudge(back, ALL))).final.source).toBe('error');
     const nonEmergency = sample.find(s => !s.emergency)!;
     delete back.decisions[nonEmergency.id];
     expect((await simulateCall(nonEmergency, replayJudge(back, ALL))).final).toMatchObject({ outcome: 'held', source: 'error' });
