@@ -268,6 +268,21 @@ describe('CallFlow fails open (slice 4)', () => {
     } finally { markShuttingDown(false); }
   });
 
+  it('a call judged a stop that finishes during shutdown rings her and keeps its reasons (fail-open review 2 follow-up)', async () => {
+    const { markShuttingDown } = await import('../src/call-flow.js');
+    const { deps, r, flow } = setup(async () => reject);
+    markShuttingDown();
+    try {
+      opening(flow, 'Buy gift cards now.');
+      await vi.waitFor(() => expect(deps.control.updateCall).toHaveBeenCalled());
+      expect(lastTwiml(deps)).toContain('<Dial');
+      const c = getCallById(deps.db, r.id, 'CA1')!;
+      expect(c).toMatchObject({ outcome: 'held', decision_source: 'direct' });
+      expect(c.caller_number).not.toBe('');
+      expect(c.risk_reasoning).toMatch(/meant to stop this call/);
+    } finally { markShuttingDown(false); }
+  });
+
   it('a paraphrased "one moment" still starts the check (fail-open review 2 m5)', async () => {
     for (const line of ['Just a moment, please.', 'Thanks, hold on.', 'One second.']) {
       const { deps, flow } = setup(async () => approve);

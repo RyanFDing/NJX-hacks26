@@ -49,6 +49,8 @@ const MAX_OPENING_TURNS = 4;
 const DEDUPE_LOW_ALERT_MS = 86400e3;
 
 export class CallFlow {
+  /** Set when a call judged a concern rings through unchecked at shutdown: keep its details as she was told. */
+  private keepConcernDetails = false;
   readonly transcript: TranscriptEntry[] = [];
   state: State = 'collecting';
   followups = 0;
@@ -201,7 +203,15 @@ export class CallFlow {
     if (this.finished) return;
     if (shuttingDown && !opts.bare) {
       // Its decision cannot be carried out (no whisper, no message): ring her plainly and record that.
-      return this.finish({ ...failOpen('error', 'GuardLine was restarting, so this call was put through to her without a check.', this.round), source: 'direct' }, { bare: true });
+      // A call already judged a concern keeps its reasons, as on the Twilio-failure path (FAIL-OPEN-REVIEW-2 follow-up).
+      const concern = gated.outcome === 'blocked' || gated.outcome === 'held';
+      const base = failOpen('error', 'GuardLine was restarting, so this call was put through to her without a check.', this.round);
+      if (concern) {
+        this.keepConcernDetails = true;
+        const meant = gated.outcome === 'blocked' ? 'meant to stop this call' : 'meant to put this call through with a caution';
+        return this.finish({ ...base, source: 'direct', decision: { ...gated.decision, reasoning: `GuardLine ${meant}, but it was restarting, so the call rang her directly with no caution. ${gated.decision.reasoning}`.trim() } }, { bare: true });
+      }
+      return this.finish({ ...base, source: 'direct' }, { bare: true });
     }
     this.state = 'finishing';
     this.final = gated;
@@ -274,7 +284,7 @@ export class CallFlow {
     const outcome = gated.outcome!;
     // Visibility: with "concerns only", calls put through cleanly keep no transcript or details, and
     // so do calls that rang through before GuardLine judged them (source 'direct').
-    const minimal = r.visibility === 'concerns' && (outcome === 'forwarded' || gated.source === 'direct');
+    const minimal = r.visibility === 'concerns' && (outcome === 'forwarded' || (gated.source === 'direct' && !this.keepConcernDetails));
     return {
       id: this.callSid,
       recipient_id: r.id,
