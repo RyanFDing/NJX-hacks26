@@ -65,7 +65,7 @@ Then open `https://<your-app>.fly.dev`, sign in with your `ADMIN_SECRET`, and fo
 3. Who GuardLine answers for: her first name, a word for alerts like "Mom", her real number, your first name.
 4. The GuardLine number: paste the Twilio number and press "Connect this number", then press "Turn on the backup for when GuardLine's server is down" to set up a Twilio-hosted backup that rings her if your server is ever down (or follow the shown manual steps). The dashboard warns until the backup is set.
 5. How calls reach GuardLine: keep her number (recommended) or give her a new one, and her carrier. Nothing on her phone changes yet.
-6. People who always get through: the pharmacy, the doctor's office, her closest people, and hospital/emergency numbers.
+6. Saved numbers: the pharmacy, the doctor's office, her closest people, and hospital/emergency numbers.
 7. Alerts: install ntfy, subscribe to her (random) topic and send a test; choose how strict GuardLine is.
 8. Ask Mom and turn it on: with her beside you, press "Call Mom now"; GuardLine rings her and asks; she presses 1 and her number goes live. Only then set up her phone: save the GuardLine number as "GuardLine call", dial the forwarding code, and turn on the setting that silences unsaved numbers. Then a test call to her real number from a phone she hasn't saved.
 9. Setup finished: a printable card for her fridge with how to turn it off.
@@ -85,7 +85,7 @@ Estimated from Twilio, OpenAI and Fly.io list prices read through search summari
 | A call put through for 3 minutes | about 9 to 11 cents |
 | One person, 5 unknown calls a day, all put through | about $19 to $21 a month (about $15 if 3 in 5 are stopped, a guess) |
 
-## Honest limits
+## Limits
 
 - The finished product has not yet taken a real phone call. Real-phone tests are listed in [docs/DECISIONS.md](docs/DECISIONS.md) under "Needs Ryan".
 - There is no measured catch rate. The red-team set ([docs/REDTEAM.md](docs/REDTEAM.md)) is scripted and runs without a real model.
@@ -103,7 +103,7 @@ Caller → her number → (no answer / unsaved) carrier forwards → GuardLine n
   saved or emergency number?  → ring her straight through
   otherwise: Twilio <Say> disclosure → media stream → voice assistant asks 3 questions
            → screening model proposes → src/core/decision.ts decides
-           → put through (whisper "checked") | put through with a caution (whisper "Careful...") | stopped (voice message for family)
+           → put through (whisper "GuardLine spoke to this caller first") | put through with a caution (whisper "Careful...") | stopped (voice message for family)
   any failure → her phone rings
 ```
 
