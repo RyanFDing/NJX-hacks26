@@ -48,6 +48,8 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
   - The Origin check now accepts only `PUBLIC_BASE_URL`, so local development opened on another host cannot save changes.
   - Over the screening cap (`MAX_SCREENINGS` 20, `MAX_SCREENINGS_PER_PERSON` 3) each call rings through with the caution, is logged as held and sends the usual held push, so a flood sends one push per call, not one in all.
   - Unsigned WebSocket upgrades are still accepted (per-/64 cap of 3) until a real call shows Twilio signs the upgrade.
+- "Always let this number through" is no longer offered on calls GuardLine was sure to stop, and everywhere else it asks first and quotes why the call was stopped or cautioned (dashboard audit B2). If such a call really was someone she knows, the number can still be typed in under Saved numbers. Reverse in `public/app.js` `trustButton`.
+
 ## Could not be done as worded
 - Security review 2 M4 (screen a saved, non-emergency number unless its caller ID carries full STIR/SHAKEN attestation A) is not done: hard rule 9 says whitelisted numbers always pass, and many real carriers and landlines send B, C or no attestation, so her own family would be questioned. Kept: a saved number is screened only when the carrier says caller ID verification failed. Your call; the change would be in `src/twilio.ts` where `StirVerstat` is read.
 - PRO-BAR's promise line "Your parent says yes first." now reads "Your parent is asked first." (site, deck, demo script): the family can still skip the setup call and turn it on with the first-call fallback, so "says yes first" is not always true (CLAIMS-AUDIT M1, B2). PRO-BAR M1's "two accounts (phone and AI)" now says three accounts, because the guide also needs Fly.io with a card (CLAIMS-AUDIT M8).
