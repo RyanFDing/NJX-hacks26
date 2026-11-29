@@ -131,7 +131,7 @@ export async function simulateCall(scenario: Scenario, judge: Judge): Promise<Si
         break;
       }
       decision = await judge({ transcript: [...transcript], round, ruleHits, recipientName: scenario.recipientName, facts: scenario.facts ?? [], callerNumber: scenario.callerNumber });
-      gated = applyGates(decision, { followupsAsked: followups, hasFacts: (scenario.facts ?? []).length > 0, ruleHits, vaguePurpose: isVaguePurpose(transcript), facts: scenario.facts ?? [], recipientName: scenario.recipientName });
+      gated = applyGates(decision, { followupsAsked: followups, hasFacts: (scenario.facts ?? []).length > 0, ruleHits, vaguePurpose: isVaguePurpose(transcript), facts: scenario.facts ?? [], recipientName: scenario.recipientName, transcript });
     } catch (err) {
       gated = failOpen('error', `Screener unavailable (${err instanceof Error ? err.message : String(err)}). Put through with a caution.`, round);
       decision = gated.decision;

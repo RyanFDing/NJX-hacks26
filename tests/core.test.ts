@@ -40,10 +40,9 @@ describe('applyGates', () => {
     const ruleHits = [{ id: 'secrecy', label: 'asked to keep it secret', severity: 'high' as const }];
     expect(applyGates(d({}), { ...ctx, ruleHits })).toMatchObject({ action: 'warn', outcome: 'held' });
   });
-  it('a matched verified fact approves', () => {
+  it('a model-set fact match never turns a question into a put-through (security review 2 H1)', () => {
     const g = applyGates(d({ action: 'ask_followup', confidence: 0.5, verified_fact_matched: true }), { ...ctx, hasFacts: true });
-    expect(g).toMatchObject({ action: 'forward' });
-    expect(g.decision.confidence).toBeGreaterThanOrEqual(0.9);
+    expect(g).toMatchObject({ action: 'ask' });
   });
   it('a verified fact counts for nothing when there is a red flag (M1)', () => {
     const g = applyGates(d({ action: 'approve', confidence: 0.5, verified_fact_matched: true, red_flags: ['bail money'] }), { ...ctx, hasFacts: true });
