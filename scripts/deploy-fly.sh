@@ -77,7 +77,9 @@ if app_exists; then APP_FOUND=1; fi
 
 SECRETS_JSON=""
 if [ "$APP_FOUND" = 1 ]; then
-  SECRETS_JSON="$("$FLY" secrets list --app "$APP_NAME" --json 2>/dev/null || true)" # check: --json on secrets list
+  # If this fails we cannot tell whether an admin password exists: stop rather than set a new one.
+  SECRETS_JSON="$("$FLY" secrets list --app "$APP_NAME" --json 2>/dev/null)" || fail "Could not read the settings of the existing server ${APP_NAME} from Fly (fly secrets list failed).
+  Nothing was changed, and the admin password was not touched. Check your internet connection and that you are logged in ($FLY auth whoami), then run this command again." # check: --json on secrets list
 fi
 has_secret() { printf '%s' "$SECRETS_JSON" | grep -q "\"$1\""; }
 

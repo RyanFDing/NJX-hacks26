@@ -3,13 +3,14 @@
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import crypto from 'crypto';
+import net from 'net';
+import Database from 'better-sqlite3';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { serviceStatus } from './service-health.js';
 import { runDoctor } from './doctor.js';
 import { PRESETS } from './core/decision.js';
-import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import type { CallControl } from './call-control.js';
 import type { CallRecord, RecipientRow } from './types.js';
@@ -54,6 +55,23 @@ function str(v: unknown, max: number): string | null {
 export function validTimeZone(v: unknown): string | null {
   if (typeof v !== 'string' || !v || v.length > 64) return null;
   try { new Intl.DateTimeFormat('en-US', { timeZone: v }); return v; } catch { return null; }
+}
+
+/** True for an address the alert server must not be: localhost, private, link-local or internal names (security review 2 L9). */
+export function isInternalHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (!h) return true;
+  const kind = net.isIP(h);
+  if (kind === 4) {
+    const [a, b] = h.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (kind === 6) {
+    // Loopback, unspecified, unique-local (fc00::/7), link-local (fe80::/10), IPv4-mapped.
+    return h === '::' || h === '::1' || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith('::ffff:');
+  }
+  // shortcut: names are not resolved, so a public name pointing at a private address passes; upgrade with a DNS check at send time.
+  return !h.includes('.') || h === 'localhost' || /\.(localhost|local|internal|lan|home|corp|intranet)$/.test(h);
 }
 
 export function detailsKept(r: RecipientRow, c: CallRecord): boolean {
@@ -146,6 +164,9 @@ export function createApiRouter(deps: ApiDeps): Router {
     const file = path.join(os.tmpdir(), `guardline-backup-${crypto.randomUUID()}.db`);
     try {
       await db.backup(file);
+      // The copy must not carry the session signing key (security review 2 L4); VACUUM so it is not left in free pages.
+      const copy = new Database(file);
+      try { copy.prepare("DELETE FROM meta WHERE key = 'session_key'").run(); copy.exec('VACUUM'); } finally { copy.close(); }
       res.setHeader('Content-Type', 'application/vnd.sqlite3');
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Disposition', `attachment; filename="guardline-backup-${new Date().toISOString().slice(0, 10)}.db"`);
@@ -218,8 +239,8 @@ export function createApiRouter(deps: ApiDeps): Router {
       if (b.time_zone !== undefined) { const tz = validTimeZone(b.time_zone); if (tz) patch.time_zone = tz; }
       if (b.carrier !== undefined) patch.carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;
       if (b.ntfy_server !== undefined) {
-        try { const u = new URL(String(b.ntfy_server)); if (u.protocol !== 'https:') throw new Error(); patch.ntfy_server = u.toString().replace(/\/+$/, ''); }
-        catch { return bad(res, 400, 'The alert server must be an https address.'); }
+        try { const u = new URL(String(b.ntfy_server)); if (u.protocol !== 'https:' || isInternalHost(u.hostname)) throw new Error(); patch.ntfy_server = u.toString().replace(/\/+$/, ''); }
+        catch { return bad(res, 400, 'The alert server must be a public https address.'); }
         // A new server never gets the old server's token (relay review 1100 m2).
         if (patch.ntfy_server !== req.recipient!.ntfy_server && b.ntfy_token === undefined) patch.ntfy_token = null;
       }
@@ -386,7 +407,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   });
 
   // ── Facts ──
-  router.get('/recipients/:rid/facts', (req, res) => res.json(getSecurityContext(db, req.recipient!.id)));
+  router.get('/recipients/:rid/facts', requireAdmin, (req, res) => res.json(getSecurityContext(db, req.recipient!.id)));
   router.post('/recipients/:rid/facts', requireAdmin, (req, res) => {
     const fact = str(req.body?.fact, 200);
     if (!fact) return bad(res, 400, 'Please write the fact in 200 characters or fewer.');
@@ -437,7 +458,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     };
   };
 
-  router.get('/recipients/:rid/setup/status', async (req, res) => res.json(await setupStatus(req.recipient!)));
+  router.get('/recipients/:rid/setup/status', requireAdmin, async (req, res) => res.json(await setupStatus(req.recipient!)));
 
   router.post('/recipients/:rid/setup/connect-number', requireAdmin, async (req, res) => {
     const r = req.recipient!;

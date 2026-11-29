@@ -7,7 +7,7 @@ import type { RecipientRow } from './types.js';
 import type { AlertKind } from './alerts.js';
 import type { CallControl } from './call-control.js';
 import { appendCallNote, markAnswered, recentUnansweredSaved, queueRecordingDelete, setVoicemailText, findContact, getCallBySid, getRecipient, getRecipientByGuardlineNumber, lastCallFrom, countCallsFrom, logCall, setVoicemail, updateRecipient } from './db.js';
-import { blockWithVoicemail, consentAnswer, setupCall, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
+import { blockWithVoicemail, consentAnswer, fallbackTwiml, setupCall, empty, forwardCall, hangup, sayAndHangup, startScreening, whisper } from './twiml.js';
 import { registerPendingStream } from './pending.js';
 import { normalizeNumber, maskNumber } from './phone.js';
 import { LINES, SETUP_CALL } from './core/lines.js';
@@ -33,7 +33,38 @@ export function wsUrl(config: Config): string {
   return `${config.publicBaseUrl.replace(/^http/, 'ws')}/media-stream`;
 }
 
+// Last known numbers per GuardLine number, so a database error can still ring her (security review 2 L7).
+// shortcut: in memory, lost on restart (then Twilio's own fallback rings her via the 503); upgrade if restarts during DB trouble matter.
+const lastKnown = new Map<string, { real: string; guardline: string }>();
+
+// shortcut: in memory, one process; replays after a restart or on a second instance are not caught.
+const answered = new Set<string>();
+/** True the first time a CallSid gives this kind of answer; false on a replay (security review 2 L2). */
+function firstAnswer(kind: 'consent' | 'visibility', rid: string, callSid: string): boolean {
+  if (!callSid) return true;
+  const key = `${kind}:${rid}:${callSid}`;
+  if (answered.has(key)) return false;
+  if (answered.size >= 5000) answered.clear();
+  answered.add(key);
+  return true;
+}
+
+/** Never a 500: if anything throws before an answer is sent, ring her (fail open). */
 export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps): void {
+  try {
+    handleIncoming(req, res, deps);
+  } catch (err) {
+    console.error('Incoming call failed; ringing her directly:', err instanceof Error ? err.message : err);
+    if (res.headersSent) return;
+    let known: { real: string; guardline: string } | undefined;
+    try { known = lastKnown.get(normalizeNumber(String(req.body?.To || '')) ?? ''); } catch { /* none */ }
+    if (known) { xml(res, fallbackTwiml(known.real, known.guardline)); return; }
+    // Nothing remembered: answer with an error so Twilio runs the number's own fallback, which rings her.
+    res.status(503).type('text/plain').send('Temporarily unavailable');
+  }
+}
+
+function handleIncoming(req: Request, res: Response, deps: VoiceDeps): void {
   const { db, config } = deps;
   const base = config.publicBaseUrl;
   const callSid = String(req.body.CallSid || '');
@@ -48,7 +79,12 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
     res.status(503).type('text/plain').send('No protected person for this number');
     return;
   }
+  lastKnown.set(r.guardline_number, { real: r.real_number, guardline: r.guardline_number });
   const rid = encodeURIComponent(r.id);
+  // Carrier STIR/SHAKEN result: only an explicit failure is distrusted (security review L1, L8).
+  // shortcut: many landlines carry no attestation at all, so a missing result is trusted.
+  const stir = String(req.body.StirVerstat || '');
+  const stirFailed = /fail/i.test(stir);
 
   // She said no, or has not said yes yet (the number is not live): GuardLine steps aside.
   // Ring her directly and keep no record (PRO-BAR B1: she says yes first).
@@ -73,7 +109,8 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   };
 
   // Loop guard: a call she did not answer, forwarded back by her carrier. Take a message instead.
-  if (from === r.guardline_number) {
+  // A caller ID claiming to be her own GuardLine number that failed verification is screened (L8).
+  if (from === r.guardline_number && !stirFailed) {
     // The carrier shows GuardLine's own number here; the real caller is the one GuardLine just
     // put through. Use that number if it is clear, otherwise record the caller as unknown.
     // Only when exactly one call was put through in the last 3 minutes is it clearly that caller
@@ -93,9 +130,6 @@ export function handleIncomingCall(req: Request, res: Response, deps: VoiceDeps)
   // Saved and emergency numbers ring straight through, with their own caller ID, never transcribed.
   // A caller ID can be faked. When the carrier says it failed verification (STIR/SHAKEN), a saved
   // number is screened like any other (security review L1).
-  // shortcut: only an explicit failure is distrusted; many landlines carry no attestation at all.
-  const stir = String(req.body.StirVerstat || '');
-  const stirFailed = /fail/i.test(stir);
   let saved: ReturnType<typeof findContact> = null;
   try { saved = findContact(db, r.id, from); } catch (err) { console.error('Contact lookup failed:', err instanceof Error ? err.message : err); }
   // An emergency number whose caller ID failed verification is still never screened: it rings
@@ -174,8 +208,11 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
     if (!r) return xml(res, empty());
     const digit = String(req.body.Digits || '');
     const viaSetup = req.query.via === 'setup';
+    const callSid = String(req.body.CallSid || '');
     const consentUrl = `${config.publicBaseUrl}/voice/consent?rid=${encodeURIComponent(r.id)}${viaSetup ? '&via=setup' : ''}`;
     const now = new Date().toISOString();
+    // One answer per call: a replayed signed webhook must not apply twice (security review 2 L2).
+    if ((digit === '1' || digit === '2') && !firstAnswer('consent', r.id, callSid)) return xml(res, empty());
     if (digit === '1') {
       // Her yes turns screening on (if it was not already on through the fallback).
       updateRecipient(db, r.id, { consent_at: now, declined_at: null, live_at: r.live_at ?? now });
@@ -215,6 +252,7 @@ export function createVoiceRouter(deps: VoiceDeps): Router {
     const r = recipientFrom(req);
     if (!r) return xml(res, hangup());
     const digit = String(req.body.Digits || '');
+    if ((digit === '1' || digit === '2') && !firstAnswer('visibility', r.id, String(req.body.CallSid || ''))) return xml(res, hangup());
     if (digit === '1') {
       updateRecipient(db, r.id, { visibility: 'all', visibility_declined_at: null });
       return xml(res, sayAndHangup(SETUP_CALL.visibilityAll(r.family_name)));

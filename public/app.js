@@ -767,6 +767,7 @@ function factsPanel(rid) {
   const count = h('span', { class: 'small muted' }, '0 of 200 characters');
   const add = h('button', { class: 'btn primary', type: 'submit' }, 'Save this fact');
   const refresh = async () => {
+    if (!isAdmin()) return; // the facts are admin only (security review 2 L3)
     const facts = await api('GET', `/recipients/${e}/facts`);
     list.replaceChildren(facts.length ? h('ul', { class: 'list' }, facts.map((f) => {
       const del = isAdmin() ? h('button', { type: 'button', class: 'btn small danger', 'aria-label': `Remove the fact: ${f.fact}` }, 'Remove') : null;
