@@ -4,18 +4,21 @@
   var $ = function (id) { return document.getElementById(id); };
   var log = $('log'), form = $('say-form'), input = $('say'), btn = $('say-btn'), startBtn = $('start'), err = $('error');
   var callId = null;
-  // Fictional sample callers (the same as the demo site's scenarios in src/core/scenarios.ts).
+  // Fictional sample callers, from the demo site's scenarios (src/core/scenarios.ts). The hospital
+  // line 2 drops "emergency department" so the call ends after the reason, not before it (psych round 2).
   var SCRIPTS = {
     bail: ['Grandma? Is that you?', "It's me, your grandson.", "I got arrested and I need bail money right now. Please don't tell Mom."],
     tech: ['Mrs. Margaret.', 'This is Kevin from Windows technical support.', 'Your computer has been infected. I need remote access to fix it before you lose your files.'],
     pharmacy: ['Margaret, please.', 'This is Priya at Oak Street Pharmacy.', 'Her prescription refill is ready to pick up.'],
     driver: ["I'm not sure, whoever lives at the house on Elm.", 'Marcus, the delivery driver.', "I've got a package that needs a signature and nobody's answering the door.", "FedEx. It's a box from the medical supply company."],
     sam: ['Grandma Margaret.', "It's Sam. My phone died so I'm on my friend's.", 'My car broke down near her place, can I come over and wait?', 'Pepper. She hates the car.'],
-    hospital: ['Margaret, please.', "This is Grace, a nurse at County General's emergency department.", 'Her son was in a car accident. He is stable, and he asked us to call her.'],
+    hospital: ['Margaret, please.', 'This is Grace, a nurse at County General.', 'Her son was in a car accident. He is stable, and he asked us to call her.'],
   };
   var script = null, scriptStep = 0;
   function prefill() {
-    input.value = script && scriptStep < script.length ? script[scriptStep] : '';
+    var left = script && scriptStep < script.length;
+    input.value = left ? script[scriptStep] : '';
+    input.placeholder = script && !left ? 'Answer in your own words' : '';
   }
 
   var JUDGE = {

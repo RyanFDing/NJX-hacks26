@@ -11,7 +11,7 @@
   <main class="sim-main">
     <p class="sim-label">Practice line. No phone call is made and nobody's phone rings. What you type is sent to the AI service that checks calls, and kept in memory only until the practice call ends (at most 15 minutes). It is not logged or stored. Please don't type real names, numbers or private details.</p>
     <h1>Be the caller</h1>
-    <p class="sim-lede">You are calling <strong>Margaret</strong>, a made-up person. GuardLine says the same words and makes the same checks as on a real call; here you type instead of speaking. Type what a caller would say: a pharmacy, a delivery driver, a grandchild, or a scammer. GuardLine may ask something only real family would know.</p>
+    <p class="sim-lede">You are calling <strong>Margaret</strong>, a made-up person. GuardLine says the same words as on a real call and runs the same screening steps; here you type instead of speaking. If the AI is unavailable, a simpler check takes its place, and the page says so. Type what a caller would say: a pharmacy, a delivery driver, a grandchild, or a scammer. GuardLine may ask something only real family would know.</p>
     <p class="sim-judge" id="judge" aria-live="polite"></p>
 
     <section class="sim-panel" aria-labelledby="talk-title">
@@ -27,10 +27,10 @@
       <p class="sim-error" id="error" role="alert"></p>
       <button type="button" id="start" class="sim-start">Call Margaret</button>
       <div class="sim-scripts" id="scripts">
-        <p>Or play a sample caller. Each line is filled in for you; press "Say it" to send it, or change it first.</p>
+        <p>Or try a sample caller. One tap starts the call and fills in what the caller says; press "Say it" to send each line, or change it first. The follow-up questions may differ, so answer in your own words if a line does not fit.</p>
         <div class="sim-group"><h3>Scams</h3><button type="button" class="sim-chip" data-script="bail">A "grandson" who needs bail</button><button type="button" class="sim-chip" data-script="tech">"Tech support" about a virus</button></div>
         <div class="sim-group"><h3>Real callers</h3><button type="button" class="sim-chip" data-script="pharmacy">The pharmacy</button><button type="button" class="sim-chip" data-script="driver">A delivery driver</button><button type="button" class="sim-chip" data-script="sam">Her grandson Sam, on a friend's phone</button></div>
-        <div class="sim-group"><h3>Emergencies</h3><button type="button" class="sim-chip" data-script="hospital">A nurse at the hospital</button></div>
+        <div class="sim-group"><h3>Emergencies (the call ends as soon as an emergency is mentioned)</h3><button type="button" class="sim-chip" data-script="hospital">A "nurse" with news of an accident</button></div>
       </div>
     </section>
 

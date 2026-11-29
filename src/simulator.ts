@@ -272,7 +272,7 @@ export class SimSession {
           // A live call never rings straight through without the model's decision (it fails open
           // with a caution), so neither does the practice line (SIMULATOR-REVIEW M3).
           if (decision.action === 'approve') {
-            decision = { ...decision, action: 'hold_for_review', reasoning: `${decision.reasoning} Without the AI, GuardLine puts the call through with a caution, never straight through.` };
+            decision = { ...decision, action: 'hold_for_review', reasoning: `${decision.reasoning} The AI was not available, so GuardLine adds a caution instead of putting the call straight through.` };
           }
         }
         gated = applyGates(decision, {
@@ -386,7 +386,7 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
     const addr = addressKey(req.ip || req.socket.remoteAddress);
     // Check every limit before counting any, so a refused call uses up no allowance (SIMULATOR-REVIEW m2).
     const mine = perAddressCalls.check(addr, t);
-    if (mine) return limited(res, mine, 'That is the limit for practice calls from this connection for now. Please try again in an hour.');
+    if (mine) return limited(res, mine, 'That is the limit for practice calls from this connection for now. Please try again later.');
     const all = globalCalls.check('all', t);
     if (all) return limited(res, all, 'The practice line is busy. Please try again later.');
     if (sessions.size >= s.maxSessions) return limited(res, 60, 'The practice line is busy. Please try again in a minute.');

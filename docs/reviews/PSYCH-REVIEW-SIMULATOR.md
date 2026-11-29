@@ -73,3 +73,58 @@ Also current `GuardLine answers the way it answers a real call.` -> `The recepti
 
 ## Not done
 The agent file asks for a vault copy in ~/vault/raw; the brief says to edit no file but this one, so it was skipped.
+
+---
+
+# Round 2
+
+Scope: sample-caller chips and prefill, reworded banner/lede/card strings, the offline "never straight through" sentence, API error strings, and the hospital sample. Checked by running `detectEmergencyClaim` on the sample lines (my inference elsewhere is labelled).
+
+VERDICT: CHANGES (4)
+
+## BLOCKER
+None.
+
+## MAJOR
+
+**R2-M1. Hospital sample ends the call at line 2, before the visitor says why they called.** (index.html chip + sim.js `SCRIPTS.hospital`)
+Verified (measured): `...a nurse at County General's emergency department.` matches the emergency rule (the word "emergency"); the same text without "'s emergency department" does not. The visitor presses "Say it" expecting a third line (the box is pre-filled), gets a result card instead, and reads it as a bug or as GuardLine ignoring the reason. It also teaches the wrong thing: the emergency rule is meant to react to a claim of an emergency, not to the name of a hospital ward.
+Smallest page fix (sample text only, rules untouched):
+Current line 2: `This is Grace, a nurse at County General's emergency department.`
+Replace: `This is Grace, a nurse at County General.`
+The call then ends at line 3 (`accident`), after the reason is said, which matches the "Emergencies" label. Verified (measured): lines 1-2 alone do not trigger; with line 3 they do.
+Also add a one-line expectation so it is honest whichever line ends it. Current group heading: `Emergencies`. Replace: `Emergencies (the call ends as soon as an emergency is mentioned)`.
+Test: five people play it; count how many say "why did it stop?" Target 0.
+
+**R2-M2. The offline sentence is shown as if the family would read it, and it reads like a fault.** (src/simulator.ts, appended to `reasoning`; shown under "What her family would see")
+Current: `<keyword reasoning> Without the AI, GuardLine puts the call through with a caution, never straight through.`
+Problem: it is simulator commentary, not what a real family message says, and a pharmacy visitor sees "caution" with no reason except the missing AI. "never straight through" sounds like an unexplained rule.
+Replace: `<keyword reasoning> The AI was not available, so GuardLine adds a caution instead of putting the call straight through.`
+(Better still, keep the family card to the family-facing text and put this sentence in `r-meta` next to "Judged by a simple keyword check, not the AI." Needs a small code change; the wording above is the cheap version.)
+
+**R2-M3. The lede promises "the same checks" even when the offline check is judging.** (index.html lede; the judge notice only appears after "Call Margaret", so the lede is read first)
+Current: `GuardLine says the same words and makes the same checks as on a real call; here you type instead of speaking.`
+Replace: `GuardLine says the same words as on a real call and runs the same screening steps; here you type instead of speaking. If the AI is unavailable, a simpler check takes its place, and the page says so.`
+Backfires for: nobody; slightly longer.
+
+**R2-M4. Prefill runs out silently, and "Pepper." is a non-sequitur if the follow-up differs.** (sim.js `prefill`, `SCRIPTS.sam`, `SCRIPTS.driver`)
+After the last scripted line, `prefill()` leaves the box empty with a required field and no hint; the AI or the keyword check may ask a different question than the one line 4 answers (my inference: the offline check will not ask about the dog at all).
+Fix: when the script is used up or the question is unexpected, show a hint. Add `input.placeholder = 'Answer in your own words'` in `prefill()` (set to `''` while a scripted line is present). Add to the intro line: `...press "Say it" to send it, or change it first. The follow-up questions may differ, so answer in your own words if a line does not fit.`
+
+## MINOR
+
+**R2-m1. Intro line wording.** Current: `Or play a sample caller. Each line is filled in for you; press "Say it" to send it, or change it first.` Replace: `Or try a sample caller. One tap starts the call and fills in what the caller says; press "Say it" to send each line, or change it first.` (It currently hides that a tap starts the call, so visitors who expected a preview are surprised.)
+
+**R2-m2. "Real callers" heading and the hospital chip.** `A nurse at the hospital` sits under "Emergencies" but the result gives no hint that a real hospital and the family-emergency scam sound the same, which is the whole reason it is never blocked. Chip label current: `A nurse at the hospital`. Replace: `A "nurse" with news of an accident`. (The quotes mark that GuardLine cannot tell if it is real; it matches the `"grandson"` chip style.)
+
+**R2-m3. FAMILY_CLEAN is a promise about the real product.** Current: `They see what was said only if GuardLine stops or warns about a call, or the caller hangs up.` I did not verify this against the family notification code; if "hangs up" or "warns" differ from what is sent, fix it before launch. Verify rather than reword.
+
+**R2-m4. Hospital emergency reasoning mentions "it was put through".** Current: `The caller mentioned an emergency. GuardLine never stops these calls, so it was put through at once with a caution.` Replace `it was put through` with `her phone rings` (the visitor's mental model is the phone card, not a transfer): `The caller mentioned an emergency. GuardLine never stops these calls, so her phone rings at once, with a caution.` (Same text exists in src/core/simulate.ts line 127; keep the two in step.)
+
+**R2-m5. Error strings (all fine except two).**
+- `That is the limit for practice calls from this connection for now. Please try again in an hour.` The real wait is the `Retry-After` value; "in an hour" can be wrong. Replace: `That is the limit for practice calls from this connection for now. Please try again later.`
+- `The practice line is busy. Please try again later.` and the 60-second variant are fine.
+- `This practice call has ended (calls last 15 minutes). Start a new one.` fine. The network, 403, 400, 413, 500 texts are fine, and 500/404 now show "Call again" (checked in `sim.js` catch: `end()`). Note a 429 or 400 keeps the line in the box, which is right.
+
+## Not done
+No vault copy (the brief says edit nothing except this file).
