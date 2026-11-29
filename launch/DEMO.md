@@ -14,7 +14,7 @@ Record on a phone-sized browser (390 × 844). Turn on "Read it aloud" in the cal
 | 4 | "It says it's an automated assistant, and asks three questions: who are you calling for, your name, what's it about." | The bubbles appear and are read aloud: disclosure, the three questions, the caller's answers. |
 | 5 | "In this sample the model's answer is pre-written, but the rules that turn it into a decision are the real ones: stopping a call needs a near-certain score and a named reason." | The decision card ("GuardLine decided: Stopped (sure)"), then the red "Stopped" result with its warning signs. |
 | 6 | "Her phone doesn't ring. He's asked to leave a message, which goes to her family." | Result card: "The call did not ring. The caller was asked to leave a message for her family." |
-| 7 | "Now the pharmacy. Three questions, about forty seconds by our estimate, put through. The caller never hears the word scam." | Back, tap "The pharmacy". Green "Put through". |
+| 7 | "Now the pharmacy. Three questions, about forty seconds by our estimate, put through. GuardLine's own lines never say the word scam." | Back, tap "The pharmacy". Green "Put through". |
 | 8 | "When GuardLine isn't sure, it still rings her, but she hears a caution first. Only she hears it." | Tap "The Medicare benefits call". Amber result with "Careful. GuardLine is not sure about this caller…". |
 | 9 | "And a caller who says it's an emergency is always put through, with a warning to her." | Tap "The hospital". Amber "Put through with a caution". |
 | 10 | "It's built so that if the screening fails, the call rings through. If the server is down, calls ring straight to her once the backup is on." | "How it works" page, "What happens when something breaks". |
@@ -60,7 +60,7 @@ Only if a real test call has worked beforehand: replace 0:45 to 1:10 with a call
 | The live demo runs the real screener prompt | `site/app.js` `liveJudge` uses `buildScreeningPrompt` from `src/core/prompt.ts` |
 | She hears a caution when unsure | `WHISPER.held` (`src/core/lines.ts`), spoken via `<Number url>` (`src/twiml.ts`; `/voice/whisper` in `src/twilio.ts`; `src/call-flow.ts` picks it) |
 | Emergency mentions are never stopped | `detectEmergencyClaim` (`src/core/rules.ts`) + gate in `applyGates` (`src/core/decision.ts`); `tests/call-flow.test.ts`, `tests/redteam.test.ts` |
-| The caller never hears "scam" | `NEVER_SAY` checks in `tests/core.test.ts` and `tests/call-flow.test.ts` |
+| GuardLine's own lines never say "scam" (the voice model is told not to) | `NEVER_SAY` checks in `tests/core.test.ts` and `tests/call-flow.test.ts` |
 | If anything breaks, her phone rings | `tests/call-flow.test.ts` "fails open", `tests/bridge.test.ts`; real-phone tests pending |
 | Message for the family | `blockWithVoicemail` (`src/twiml.ts`), `/voice/recording` (`src/twilio.ts`), dashboard voice messages |
 | About $15 to $21 a month | `docs/COSTS.md` (estimate, list prices from search summaries, unverified) |

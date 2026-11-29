@@ -1,6 +1,6 @@
 # GuardLine: the 15 hardest questions
 
-Written 2026-11-28. Each answer is two sentences. Money figures are from `docs/COSTS.md` (estimate, unverified: the pricing pages were not opened from this session). Competitor facts are from search summaries in `docs/research/MARKET-CARRIERS-LEGAL.md` (unverified). GuardLine has not yet taken a real phone call in its finished form.
+Written 2026-11-28. Each answer is two sentences; Q7 adds the required server-down wording word for word. Money figures are from `docs/COSTS.md` (estimate, unverified: the pricing pages were not opened from this session). Competitor facts are from search summaries in `docs/research/MARKET-CARRIERS-LEGAL.md` (unverified). GuardLine has not yet taken a real phone call in its finished form.
 
 **1. Why not just use iPhone or Pixel call screening?**
 If she has an iPhone 11 or newer or a recent Pixel, the free built-in screening does the core job, and for many families that is the right answer. GuardLine is for the people those features miss: flip phones, landlines and other phones, families who want to see stopped calls and hear the voice messages, and a caution spoken to her when a call is doubtful.
@@ -12,12 +12,12 @@ GuardLine is built never to block one: a caller who says it's an emergency is al
 Not much, and the spec says so: a skilled scam will usually be put through with a caution rather than stopped. What it gets in return is a spoken warning to her before the call joins ("if they ask for money, gift cards or bank details, hang up"), plus an alert to the family while the call may still be going on.
 
 **4. What does a call cost, and who pays?**
-By the estimate in `docs/COSTS.md` (unverified), a stopped call costs about 3 to 4 cents, a call put through for 3 minutes about 9 to 11 cents, and one person with 5 unknown calls a day about $15 to $21 a month including the number and server. The family pays Twilio, OpenAI and Fly.io directly on their own accounts and GuardLine charges nothing; there is no spending cap, so 100 extra stopped calls in a month would add about $3 to $4, and a call that is put through adds about 2 cents a minute while she is on it.
+By the estimate in `docs/COSTS.md` (unverified), a stopped call costs about 3 to 4 cents, a call put through for 3 minutes about 9 to 11 cents, and one person with 5 unknown calls a day about $15 to $21 a month including the number and server. The family pays Twilio, OpenAI and Fly.io directly on their own accounts and GuardLine charges nothing; there is no spending cap: 100 extra stopped calls in a month would add about $3 to $4, and a call that is put through adds about 2 cents a minute while she is on it.
 
 **5. Is this legal under call-recording consent laws?**
 We do not know yet, and we do not claim it is legal everywhere: about 11 to 12 states are commonly listed as needing every party's consent, and `docs/LEGAL-NOTES.md` lists 15 questions for a lawyer, none answered. GuardLine does not store call audio (voice messages callers leave are kept in the family's Twilio account until deleted), but it says at the start that an automated assistant is answering and the call is transcribed, and the caller's audio passes through Twilio and OpenAI.
 
-**6. Why would grandma accept this?**
+**6. Why would an older parent accept this?**
 She may not, and the research says adult children tend to want monitoring more than their parents do and underrate how much the parents understand. So the setup starts with a conversation with her, the default family view shows details only of stopped, cautioned and hung-up calls (other calls are listed with their time only), and GuardLine counts as confirmed only when she presses 1 on her own phone.
 
 **7. What happens when the server is down?**
