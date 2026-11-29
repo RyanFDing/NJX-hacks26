@@ -279,3 +279,87 @@ describe('simulator: review fixes (docs/reviews/SIMULATOR-REVIEW.md)', () => {
     }
   });
 });
+
+// The practice line must decide exactly as a live call does on the same words and the same model
+// answers: run each script through CallFlow (the live path) and through SimSession, and compare.
+import { CallFlow } from '../src/call-flow.js';
+import { addSecurityFact, getRecipient } from '../src/db.js';
+import { SimSession } from '../src/simulator.js';
+import { addMargaret } from './helpers.js';
+import { resetServiceHealth } from '../src/service-health.js';
+
+type Step = ScreeningDecision | Error;
+const ask = (q: string): ScreeningDecision => ({ action: 'ask_followup', confidence: 0.5, next_question: q, reasoning: 'unsure', red_flags: [], iteration: 1 });
+const sequence = (steps: Step[]) => {
+  let i = 0;
+  return vi.fn(async () => {
+    const s = steps[Math.min(i++, steps.length - 1)];
+    if (s instanceof Error) throw s;
+    return s;
+  });
+};
+
+async function viaCallFlow(lines: string[], steps: Step[]) {
+  resetServiceHealth();
+  const deps = makeDeps();
+  const r = addMargaret(deps.db, { name: SIM_PERSON.name });
+  for (const fact of SIM_PERSON.facts) addSecurityFact(deps.db, r.id, { id: `f-${fact.length}`, fact, created_at: new Date().toISOString() });
+  deps.screen.mockImplementation(sequence(steps));
+  const spoken: string[] = [];
+  const flow = new CallFlow({ db: deps.db, config: deps.config, recipient: getRecipient(deps.db, r.id)!, control: deps.control, screen: deps.screen, alert: deps.alert, say: t => spoken.push(t), dropStream: vi.fn() }, 'CA-parity', SIM_PERSON.callerNumber);
+  flow.start();
+  const queue = [...lines];
+  const opening = [LINES.askWho, LINES.askName, LINES.askReason];
+  for (let i = 0; i < 3 && queue.length && !flow.final; i++) {
+    flow.onReceptionistTurn(opening[i]);
+    flow.onCallerTurn(queue.shift()!);
+  }
+  if (!flow.final) flow.onReceptionistTurn(LINES.waiting);
+  const questions: string[] = [];
+  while (true) {
+    await vi.waitFor(() => expect(flow.state === 'done' || flow.state === 'finishing' || spoken.length > questions.length).toBe(true));
+    if (flow.final) break;
+    const q = spoken[questions.length];
+    questions.push(q);
+    flow.onReceptionistTurn(q);
+    flow.onCallerTurn(queue.shift() ?? '');
+    if (!queue.length && flow.state === 'collecting') break;
+  }
+  await vi.waitFor(() => expect(flow.final).not.toBeNull());
+  return { action: flow.final!.action, outcome: flow.final!.outcome, source: flow.final!.source, questions };
+}
+
+async function viaSimulator(lines: string[], steps: Step[]) {
+  const s = new SimSession({ screen: sequence(steps), meter: new SpendMeter(100, 0.001), now: Date.now });
+  s.start();
+  const questions: string[] = [];
+  let r;
+  for (const line of lines) {
+    r = await s.callerSays(line);
+    if (!r.done && s.phase === 'waiting_answer') questions.push(r.lines.at(-1)!);
+    if (r.done) break;
+  }
+  return { action: r!.result!.action, outcome: r!.result!.outcome, source: r!.result!.source, questions };
+}
+
+describe('simulator: same decisions as a live call (CallFlow)', () => {
+  const cases: [string, string[], Step[]][] = [
+    ['a clean approval', PHARMACY, [approve]],
+    ['a clear scam', ['Grandma?', "It's me, your grandson.", "I need bail money, don't tell Mom."], [reject]],
+    ['a low-confidence reject becomes a caution', PHARMACY, [{ ...reject, confidence: 0.4 }]],
+    ['an approval with a gift-card mention gets a caution', ['Margaret.', 'Jo from the store.', 'Your gift card order is ready.'], [approve]],
+    ['"it\'s personal" is not enough to ring cleanly', ['Margaret.', 'Chris.', "It's personal."], [approve]],
+    ['an emergency on the first answer', ["There's been an accident, she's in the hospital."], [reject]],
+    ['a screener error fails open', PHARMACY, [new Error('boom')]],
+    ['a fact question, answered', ['Margaret.', 'Sam.', 'Just saying hi.', 'Pepper.'], [ask('What is the name of the family dog?'), { ...approve, verified_fact_matched: true }]],
+    ['a question that would leak the fact is replaced', ['Margaret.', 'Sam.', 'Just saying hi.', 'No idea.'], [ask('Is the dog called Pepper?'), { ...reject, confidence: 0.1 }]],
+    ['the follow-up cap', ['Margaret.', 'Lee.', 'A parcel.', 'Parcel Co.', 'Really.', 'Truly.'], [ask('Which company?')]],
+  ];
+  for (const [name, lines, steps] of cases) {
+    it(name, async () => {
+      const live = await viaCallFlow(lines, steps);
+      const sim = await viaSimulator(lines, steps);
+      expect(sim).toEqual(live);
+    });
+  }
+});
