@@ -471,10 +471,10 @@ async function viewPeople() {
 // ---------- families (several families on one server) ----------
 // The admin of the server adds families and hands each one its password; each family's
 // password holder sets up and sees only their own family. The admin never sees a family's calls.
-function familyPasswordBox(secret, intro) {
+function familyPasswordBox(secret, intro, extra) {
   return h('div', { class: 'notice ok', role: 'status' }, h('p', {}, intro),
     copyBox(secret, 'Family password'),
-    h('p', { class: 'small' }, 'It is shown only this once. GuardLine keeps no readable copy.'));
+    h('p', { class: 'small' }, 'It is shown only this once. GuardLine keeps no readable copy.'), extra && h('p', { class: 'small' }, extra));
 }
 async function familiesCard() {
   if (!session) return null;
@@ -488,12 +488,13 @@ async function familiesCard() {
       if (!ok) return;
       await act(mk, async () => {
         const r = await api('POST', '/family/owner-secret');
-        out.replaceChildren(familyPasswordBox(r.owner_secret, 'Your new family password. Save it in a password manager.'));
+        out.replaceChildren(familyPasswordBox(r.owner_secret, 'Your new family password.', 'Write it down and keep it somewhere safe, or save it in a password manager. If you lose it, the person who runs this server can make you a new one.'));
       });
     });
     return h('section', { class: 'card', 'aria-labelledby': 'fam-h' }, h('h2', { id: 'fam-h', style: 'margin-top:4px' }, fam.name),
-      h('p', {}, 'This server is shared with other families. Only your family sees these calls: you, with this password, and anyone you give a family code. Other families and the person who runs the server cannot open them in the dashboard.'),
-      !fam.own_password && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, fam.owner_reset_at ? `The person who runs this server made a new password for your family on ${fullDate(fam.owner_reset_at)}.` : 'You are still using the password the person who runs this server gave you.'), ' Make a new one now so only your family knows it.')),
+      h('p', {}, 'This server is shared with other families. Other families cannot see your calls. The person who runs this server cannot see them in GuardLine, but they do run the server, so you are trusting them with it, as you would a relative who keeps your spare key. Only you and anyone you give a family code can open these calls.'),
+      h('p', { class: 'small' }, 'Your family password lets you change everything. A family code is for relatives who only need to look. Make one in Settings.'),
+      !fam.own_password && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, fam.owner_reset_at ? `The person who runs this server made a new password for your family on ${fullDate(fam.owner_reset_at)}.` : 'You are still using the password the person who runs this server gave you.'), ' Make a new one now, so the one they gave you stops working.')),
       h('p', { class: 'small' }, fam.numbers.length ? `GuardLine numbers for your family: ${fam.numbers.map(fmtPhone).join(', ')}. Use one of these when you add someone.` : 'Your family has no GuardLine number yet. Ask the person who runs this server for one before you add someone.'),
       h('div', { class: 'cta-row' }, mk), out);
   }
@@ -514,7 +515,7 @@ async function familiesCard() {
       nameIn.value = ''; numIn.value = '';
       await render();
       const box = document.getElementById('fam-out');
-      if (box) box.replaceChildren(familyPasswordBox(r.owner_secret, `The password for ${r.family.name}. Give it to the person who will set GuardLine up for that family, in person or on a call. They sign in with it and make a new one, so only they know it.`));
+      if (box) box.replaceChildren(familyPasswordBox(r.owner_secret, `This is the family password for ${r.family.name}, for the person who will set GuardLine up for them.`, `Tell them the password in person or on a call. Do not text or email it. They sign in at ${location.origin} and then make a new password of their own.`));
     });
   });
   const rows = fams.map((f) => {
@@ -524,7 +525,7 @@ async function familiesCard() {
       if (!ok) return;
       await act(reset, async () => {
         const r = await api('POST', `/families/${encodeURIComponent(f.id)}/owner-secret`);
-        out.replaceChildren(familyPasswordBox(r.owner_secret, `The new password for ${f.name}. Give it to them in person or on a call, and ask them to make their own one after they sign in.`));
+        out.replaceChildren(familyPasswordBox(r.owner_secret, `This is the new family password for ${f.name}.`, `Tell them the password in person or on a call. Do not text or email it. They sign in at ${location.origin} and then make a new password of their own.`));
       });
     });
     const rm = h('button', { type: 'button', class: 'btn small danger' }, 'Remove');
@@ -542,12 +543,12 @@ async function familiesCard() {
     });
     return h('li', { class: 'item' },
       h('div', { class: 'row' }, h('strong', { class: 'grow' }, f.name), reset, rm),
-      h('div', { class: 'small' }, f.people ? `${f.people} protected, ${f.live} with GuardLine on.${f.fallback_set ? '' : ' The backup for when the server is down is not on for everyone yet.'}` : 'No one set up yet.'),
+      h('div', { class: 'small' }, f.people ? `${f.people} protected, ${f.live} with GuardLine on.${f.fallback_set ? '' : ' The backup for when the server is down is not on for everyone yet. Ask them to turn it on in setup step 4.'}` : 'No one set up yet.'),
       h('div', { class: 'small' }, f.numbers.length ? `GuardLine numbers: ${f.numbers.map(fmtPhone).join(', ')}` : 'No GuardLine number yet.'),
       !f.own_password && h('div', { class: 'small' }, 'Still using the password you gave them.'),
       giveForm);
   });
-  const intro = h('p', {}, 'Each family sets up and sees only their own calls, with their own password. You see how many people each family protects, never their calls.');
+  const intro = h('p', {}, 'Each family sets up and sees only their own calls, with their own password. GuardLine does not show you their calls, only how many people each family protects. You do run the server and the Twilio account, so you could still reach the data behind it. Tell families that plainly.');
   // Most servers protect one family: until a second one is added, keep this folded away.
   if (!fams.length) {
     return h('details', { class: 'card' }, h('summary', {}, 'Share this server with another family'), intro, h('div', { id: 'fam-out' }, out), form);

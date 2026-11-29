@@ -141,12 +141,12 @@ function numberRule(db: Database.Database, s: Session, numbers: { guardline?: st
   if (numbers.guardline !== undefined) {
     const fam = numberFamily(db, numbers.guardline);
     if (s.role === 'owner' && fam !== s.familyId) {
-      return { status: 403, error: 'That GuardLine number is not one of your family\'s. Ask the person who runs this server to give your family a number.' };
+      return { status: 403, error: 'That GuardLine number is not assigned to your family. Ask the person who runs this server to give you one.' };
     }
     if (s.role === 'admin' && fam) return { status: 409, error: 'That GuardLine number belongs to a family on this server.' };
   }
   if (s.role === 'owner' && numbers.real !== undefined && !ownerMayRing(numbers.real)) {
-    return { status: 400, error: 'Her real number must be a US or Canadian number.' };
+    return { status: 400, error: 'Enter a US or Canadian number, starting with +1. GuardLine cannot ring other countries.' };
   }
   return null;
 }

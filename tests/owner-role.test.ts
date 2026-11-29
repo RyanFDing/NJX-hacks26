@@ -414,8 +414,8 @@ describe('owner role: the admin\'s server check', () => {
     const checks = await runDoctor({ ...deps, fetchImpl: (async () => new Response('', { status: 401 })) as any, env: {} });
     const mine = checks.filter(c => c.name.startsWith('GuardLine number'));
     expect(mine).toHaveLength(1);
-    expect(mine[0].name).toBe('GuardLine number for someone in The Parks');
+    expect(mine[0].name).toBe('GuardLine number for a person in The Parks');
     expect(JSON.stringify(checks)).not.toMatch(/Grandma Jo|Margaret|\+15550001111/);
-    expect(mine[0].fix).toMatch(/owner of The Parks/);
+    expect(mine[0].fix).toMatch(/set up GuardLine for The Parks/);
   });
 });

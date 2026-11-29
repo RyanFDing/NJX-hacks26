@@ -79,13 +79,13 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
     for (const r of people) {
       // A family's person is the family owner's to fix; the admin sees the family name, not hers.
       const fam = r.family_id ? getFamily(db, r.family_id)?.name ?? 'a family' : null;
-      const who = fam ? `someone in ${fam}` : r.label;
+      const who = fam ? `a person in ${fam}` : r.label;
       const label = `GuardLine number for ${who}`;
-      const step4 = fam ? `Ask the owner of ${fam} to open setup step 4 and press` : 'Open setup step 4 and press';
+      const step4 = fam ? `Ask the person who set up GuardLine for ${fam} to open setup step 4 and press` : 'Open setup step 4 and press';
       const n = await control.findNumber(r.guardline_number);
-      if (!n) { checks.push(fail(label, `${r.guardline_number} is not in this Twilio account.`, fam ? `Buy it in the Twilio Console, or ask the owner of ${fam} to check the number in Settings.` : 'Check the number in Settings, or buy it in the Twilio Console.')); continue; }
+      if (!n) { checks.push(fail(label, `${r.guardline_number} is not in this Twilio account.`, fam ? `Buy it in the Twilio Console, or ask the person who set up GuardLine for ${fam} to check the number in Settings.` : 'Check the number in Settings, or buy it in the Twilio Console.')); continue; }
       if (n.voiceUrl !== voiceUrl) checks.push(fail(label, `Calls to ${r.guardline_number} do not reach GuardLine.`, `${step4} "Connect this number".`));
-      else if (!n.voiceFallbackUrl) checks.push(warn(label, `Connected, but calls would not reach ${who} if GuardLine stopped working.`, `${step4} "Make sure calls reach ${fam ? 'her' : r.label} if GuardLine stops working".`));
+      else if (!n.voiceFallbackUrl) checks.push(warn(label, `Connected, but calls would not reach ${who} if GuardLine stopped working.`, `${step4} "Make sure calls reach ${fam ? 'them' : r.label} if GuardLine stops working".`));
       else checks.push(ok(label, 'Connected, with a backup.'));
     }
   } catch (err) {

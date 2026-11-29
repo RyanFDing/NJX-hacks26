@@ -14,7 +14,7 @@ Scripts may send `Authorization: Bearer <ADMIN_SECRET>` instead of the cookie. T
 
 ## Roles
 
-- **Admin** (`ADMIN_SECRET`). Manages the people who have no family. Creates, renames and removes families. For a family's people the admin sees counts only, never calls, transcripts, saved numbers, facts or real phone numbers. GuardLine (Twilio) numbers belong to a family: the admin gives them (see Families). The server check (`/api/doctor`) names a family's number as "someone in <family name>" and does not show a family's alert server address.
+- **Admin** (`ADMIN_SECRET`). Manages the people who have no family. Creates, renames and removes families. For a family's people the admin sees counts only, never calls, transcripts, saved numbers, facts or real phone numbers. GuardLine (Twilio) numbers belong to a family: the admin gives them (see Families). The server check (`/api/doctor`) names a family's number as "a person in <family name>" and does not show a family's alert server address.
 - **Owner** (a family's owner secret, sent to `POST /api/login`). Does everything the admin can do, for that family's people only: setup, facts, saved numbers, family codes, and a backup of their own family. An owner may only use a GuardLine number the admin gave their family, and may only have GuardLine ring a real US or Canadian +1 number: not a Caribbean +1 country, not premium rate (900 area code, 976 exchange). The admin is not limited this way, because the admin pays the bill.
 - **Family code**. Unchanged. It sees one person's calls, as she chose.
 
