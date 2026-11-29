@@ -7,10 +7,21 @@ import twilio from 'twilio';
 import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import { getOrCreateMeta, getRecipient, getRecipientByFamilyCode } from './db.js';
+import { getFamily, getFamilyByOwnerSecret } from './families.js';
+import type { RecipientRow } from './types.js';
+
+/**
+ * admin: the install's operator (ADMIN_SECRET). Manages people with no family, creates and removes
+ * families, never reads a family's calls or facts.
+ * owner: one family's owner secret. Manages that family's people only.
+ * family: a family code. Sees one person's calls, as she chose.
+ */
+export type Role = 'admin' | 'owner' | 'family';
 
 export interface Session {
-  role: 'admin' | 'family';
+  role: Role;
   recipientId?: string;
+  familyId?: string;
   /** Fingerprint of the secret the session was made with; changing that secret ends the session. */
   ver: string;
   exp: number;
@@ -47,28 +58,41 @@ function mac(db: Database.Database, data: string): string {
  * shortcut: logout signs out every device of that role or person, not just this one; per-device
  * revocation needs a sessions table, add one if families complain about being signed out.
  */
-function epochKey(role: Session['role'], recipientId?: string): string {
-  return role === 'admin' ? 'logout_epoch:admin' : `logout_epoch:family:${recipientId ?? ''}`;
+type Who = Pick<Session, 'role' | 'recipientId' | 'familyId'>;
+
+function epochKey(s: Who): string {
+  if (s.role === 'admin') return 'logout_epoch:admin';
+  if (s.role === 'owner') return `logout_epoch:owner:${s.familyId ?? ''}`;
+  return `logout_epoch:family:${s.recipientId ?? ''}`;
 }
-function logoutEpoch(db: Database.Database, role: Session['role'], recipientId?: string): string {
-  const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(epochKey(role, recipientId)) as { value: string } | undefined;
+function logoutEpoch(db: Database.Database, s: Who): string {
+  const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(epochKey(s)) as { value: string } | undefined;
   return row?.value ?? '0';
 }
-export function revokeSessions(db: Database.Database, s: Pick<Session, 'role' | 'recipientId'>): void {
+export function revokeSessions(db: Database.Database, s: Who): void {
   db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-    .run(epochKey(s.role, s.recipientId), crypto.randomBytes(9).toString('base64url'));
+    .run(epochKey(s), crypto.randomBytes(9).toString('base64url'));
 }
 
-/** Admin sessions end when ADMIN_SECRET changes; family sessions end when their code is replaced or removed. Both end at logout. */
-function currentVer(db: Database.Database, config: Config, role: Session['role'], recipientId?: string): string | null {
-  if (role === 'admin') return mac(db, `admin:${config.adminSecret}:${logoutEpoch(db, 'admin')}`).slice(0, 16);
-  const r = recipientId ? getRecipient(db, recipientId) : null;
+/**
+ * Admin sessions end when ADMIN_SECRET changes; owner sessions when that family's owner secret is
+ * replaced or the family is removed; family sessions when their code is replaced or removed, or
+ * their person moves to another family. All end at logout.
+ */
+function currentVer(db: Database.Database, config: Config, s: Who): string | null {
+  if (s.role === 'admin') return mac(db, `admin:${config.adminSecret}:${logoutEpoch(db, s)}`).slice(0, 16);
+  if (s.role === 'owner') {
+    const f = s.familyId ? getFamily(db, s.familyId) : null;
+    if (!f) return null;
+    return mac(db, `owner:${f.id}:${f.owner_secret_hash}:${logoutEpoch(db, s)}`).slice(0, 16);
+  }
+  const r = s.recipientId ? getRecipient(db, s.recipientId) : null;
   if (!r?.family_code_hash) return null;
-  return mac(db, `family:${r.family_code_hash}:${logoutEpoch(db, 'family', r.id)}`).slice(0, 16);
+  return mac(db, `family:${r.family_code_hash}:${r.family_id ?? ''}:${logoutEpoch(db, s)}`).slice(0, 16);
 }
 
-export function makeSessionToken(s: Pick<Session, 'role' | 'recipientId'>, db: Database.Database, config: Config, now = Date.now()): string {
-  const ver = currentVer(db, config, s.role, s.recipientId) ?? '';
+export function makeSessionToken(s: Who, db: Database.Database, config: Config, now = Date.now()): string {
+  const ver = currentVer(db, config, s) ?? '';
   const payload = Buffer.from(JSON.stringify({ ...s, ver, exp: now + SESSION_MS })).toString('base64url');
   return `${payload}.${mac(db, payload)}`;
 }
@@ -82,8 +106,8 @@ export function readSessionToken(token: string | undefined, db: Database.Databas
   try {
     const s = JSON.parse(Buffer.from(payload, 'base64url').toString()) as Session;
     if (typeof s.exp !== 'number' || s.exp < now) return null;
-    if (s.role !== 'admin' && s.role !== 'family') return null;
-    const ver = currentVer(db, config, s.role, s.recipientId);
+    if (s.role !== 'admin' && s.role !== 'owner' && s.role !== 'family') return null;
+    const ver = currentVer(db, config, s);
     if (!ver || s.ver !== ver) return null;
     return s;
   } catch {
@@ -193,10 +217,12 @@ export function noteAuthFailure(req: Request, now = Date.now()): void {
   globalFailures.count++;
 }
 
-/** Check a login secret: the admin password or a family code. */
-export function login(secret: unknown, db: Database.Database, config: Config): Pick<Session, 'role' | 'recipientId'> | null {
+/** Check a login secret: the admin password, a family's owner secret, or a family code. */
+export function login(secret: unknown, db: Database.Database, config: Config): Who | null {
   if (typeof secret !== 'string' || !secret || secret.length > 200) return null;
   if (safeEqual(secret, config.adminSecret)) return { role: 'admin' };
+  const f = getFamilyByOwnerSecret(db, secret.trim());
+  if (f) return { role: 'owner', familyId: f.id };
   const r = getRecipientByFamilyCode(db, secret.trim());
   if (r) return { role: 'family', recipientId: r.id };
   return null;
@@ -236,6 +262,7 @@ export function requireSession(req: Request, res: Response, next: NextFunction):
   next();
 }
 
+/** The install admin only: install-wide settings and the list of families. */
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   if (req.session?.role !== 'admin') {
     res.status(403).json({ error: 'Only the admin can do that.' });
@@ -244,10 +271,32 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   next();
 }
 
-/** Whether this session may see this person. Family sessions see only their own. */
-export function canAccess(s: Session | undefined, recipientId: string): boolean {
+/**
+ * The person who manages a protected person: the admin for the install's own people, the owner
+ * for their family's. Use after the /recipients/:rid loader, which has already checked canAccess,
+ * so an admin here can only be looking at a person with no family.
+ */
+export function requireManager(req: Request, res: Response, next: NextFunction): void {
+  if (!isManager(req.session)) {
+    res.status(403).json({ error: 'Only the person who set up GuardLine can do that.' });
+    return;
+  }
+  next();
+}
+
+export function isManager(s: Session | undefined): boolean {
+  return s?.role === 'admin' || s?.role === 'owner';
+}
+
+/**
+ * Whether this session may see this person at all. The admin sees only people with no family;
+ * an owner only their family's people; a family code only its own person.
+ */
+export function canAccess(s: Session | undefined, r: Pick<RecipientRow, 'id' | 'family_id'>): boolean {
   if (!s) return false;
-  return s.role === 'admin' || s.recipientId === recipientId;
+  if (s.role === 'admin') return !r.family_id;
+  if (s.role === 'owner') return !!s.familyId && r.family_id === s.familyId;
+  return s.recipientId === r.id;
 }
 
 /**

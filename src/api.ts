@@ -20,7 +20,11 @@ import {
   toPublicRecipient, updateRecipient, queueRecordingDelete, markTestCall, purgeDeleted, type RecipientUpdate,
 } from './db.js';
 import { buildAlert, sendAlert } from './alerts.js';
-import { authBlocked, canAccess, cookieHeader, login, makeSessionToken, noteAuthFailure, requireAdmin, requireSession } from './auth.js';
+import { authBlocked, canAccess, cookieHeader, isManager, login, makeSessionToken, noteAuthFailure, requireAdmin, requireManager, requireSession } from './auth.js';
+import {
+  createFamily, deleteFamilyRow, FamilyError, familyRecipientIds, getFamily, listFamilies, renameFamily, rotateOwnerSecret,
+  setRecipientFamily, toPublicFamily, trimBackup,
+} from './families.js';
 import { normalizeNumber } from './phone.js';
 import { fallbackTwiml } from './twiml.js';
 import { FORWARDING_CODES } from './forwarding-codes.js';
@@ -123,9 +127,22 @@ export function publicCall(c: CallRecord, r?: RecipientRow) {
   };
 }
 
+/** Outbound setup calls a family owner may place per day, and people per family (both on the operator's bill). */
+export const OWNER_CALLS_PER_DAY = 10;
+export const PEOPLE_PER_FAMILY = 10;
+
 export function createApiRouter(deps: ApiDeps): Router {
   const { db, config, control } = deps;
   const router = Router();
+  // shortcut: in memory, per process, so a restart resets the budget; move to the database if owners abuse it.
+  const ownerCalls = new Map<string, { count: number; reset: number }>();
+  const ownerCallBudget = (familyId: string, now = Date.now()) => {
+    let c = ownerCalls.get(familyId);
+    if (!c || c.reset <= now) { c = { count: 0, reset: now + 86400e3 }; ownerCalls.set(familyId, c); }
+    if (c.count >= OWNER_CALLS_PER_DAY) return false;
+    c.count++;
+    return true;
+  };
   // ── Sessions ──
   router.post('/login', (req, res) => {
     if (authBlocked(req)) return bad(res, 429, 'Too many tries. Wait 15 minutes.');
@@ -144,7 +161,9 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   router.use(requireSession);
   router.get('/me', (req, res) => {
-    res.json({ role: req.session!.role, recipientId: req.session!.recipientId });
+    const s = req.session!;
+    const family = s.familyId ? getFamily(db, s.familyId) : null;
+    res.json({ role: s.role, recipientId: s.recipientId, familyId: s.familyId, family_name: family?.name });
   });
 
   router.get('/forwarding-codes', (_req, res) => res.json(FORWARDING_CODES));
@@ -158,15 +177,16 @@ export function createApiRouter(deps: ApiDeps): Router {
   // Whether screening has been failing (shown as a banner on the dashboard).
   router.get('/service-status', (_req, res) => res.json(serviceStatus()));
 
-  // A copy of the whole database, for the admin to keep somewhere safe. Contains every person's
-  // calls and settings, so admin only, never cached.
-  router.get('/backup', requireAdmin, async (_req, res) => {
+  // A copy of the database, for the person who set GuardLine up to keep somewhere safe. The
+  // admin's copy holds only the install's own people (no family's calls); an owner's holds only
+  // that family's people. Never cached. Whole-volume snapshots are the operator's disaster copy.
+  router.get('/backup', requireManager, async (req, res) => {
     const file = path.join(os.tmpdir(), `guardline-backup-${crypto.randomUUID()}.db`);
     try {
       await db.backup(file);
       // The copy must not carry the session signing key (security review 2 L4); VACUUM so it is not left in free pages.
       const copy = new Database(file);
-      try { copy.prepare("DELETE FROM meta WHERE key = 'session_key'").run(); copy.exec('VACUUM'); } finally { copy.close(); }
+      try { trimBackup(copy, req.session!.role === 'owner' ? req.session!.familyId! : null); copy.exec('VACUUM'); } finally { copy.close(); }
       res.setHeader('Content-Type', 'application/vnd.sqlite3');
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Disposition', `attachment; filename="guardline-backup-${new Date().toISOString().slice(0, 10)}.db"`);
@@ -179,13 +199,86 @@ export function createApiRouter(deps: ApiDeps): Router {
     }
   });
 
+  // ── Families (several unrelated families on one install) ──
+  // The admin creates and removes families and sees counts only; each family's owner manages its
+  // people. Nothing here returns a call, transcript, saved number, fact or phone number.
+  router.get('/families', requireAdmin, (_req, res) => {
+    res.json(listFamilies(db).map(f => toPublicFamily(db, f)));
+  });
+
+  router.post('/families', requireAdmin, (req, res) => {
+    const name = str(req.body?.name, 60);
+    if (!name) return bad(res, 400, 'Please enter a family name, 60 characters or fewer.');
+    const adopt = req.body?.adopt;
+    if (adopt !== undefined && (!Array.isArray(adopt) || adopt.length > 50 || !adopt.every(a => typeof a === 'string'))) {
+      return bad(res, 400, 'adopt must be a list of person ids.');
+    }
+    try {
+      const { family, secret } = createFamily(db, name, adopt ?? []);
+      res.status(201).json({ family: toPublicFamily(db, family), owner_secret: secret });
+    } catch (err) {
+      if (err instanceof FamilyError) return bad(res, 400, err.message);
+      throw err;
+    }
+  });
+
+  router.use('/families/:fid', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
+    if (!getFamily(db, String(req.params.fid))) return bad(res, 404, 'Not found.');
+    next();
+  });
+
+  router.patch('/families/:fid', (req, res) => {
+    const name = str(req.body?.name, 60);
+    if (!name) return bad(res, 400, 'Please enter a family name, 60 characters or fewer.');
+    renameFamily(db, String(req.params.fid), name);
+    res.json(toPublicFamily(db, getFamily(db, String(req.params.fid))!));
+  });
+
+  // A lost owner secret. Ends the owner's sessions and is shown to the owner (owner_reset_at), so
+  // an admin cannot quietly sign in as a family.
+  router.post('/families/:fid/owner-secret', (req, res) => {
+    const secret = rotateOwnerSecret(db, String(req.params.fid), true);
+    res.json({ family: toPublicFamily(db, getFamily(db, String(req.params.fid))!), owner_secret: secret });
+  });
+
+  // Remove a family and everything of theirs. The family's name must be sent back as `confirm`.
+  router.delete('/families/:fid', async (req, res) => {
+    const f = getFamily(db, String(req.params.fid))!;
+    if (req.body?.confirm !== f.name) return bad(res, 400, `To remove this family and all of its calls, send its name as "confirm".`);
+    let people = 0, recordings = 0, recordings_pending = 0, fallbacks_left = 0;
+    for (const rid of familyRecipientIds(db, f.id)) {
+      const r = getRecipient(db, rid);
+      if (!r) continue;
+      const out = await removePerson(r);
+      people++; recordings += out.recordings; recordings_pending += out.recordings_pending;
+      if (r.fallback_flow_sid && !out.fallback_removed) fallbacks_left++;
+    }
+    deleteFamilyRow(db, f.id);
+    res.json({ ok: true, people, recordings, recordings_pending, fallbacks_left });
+  });
+
+  // The owner's own family.
+  const requireOwner = (req: Request, res: Response, next: NextFunction) => {
+    if (req.session?.role !== 'owner' || !req.session.familyId || !getFamily(db, req.session.familyId)) return bad(res, 403, 'Only a family owner can do that.');
+    next();
+  };
+  router.get('/family', requireOwner, (req, res) => res.json(toPublicFamily(db, getFamily(db, req.session!.familyId!)!)));
+
+  // A new owner secret chosen by the owner (do this after the admin hands one over, so only the
+  // family knows it). Ends every other owner session; this one gets a fresh cookie.
+  router.post('/family/owner-secret', requireOwner, (req, res) => {
+    const secret = rotateOwnerSecret(db, req.session!.familyId!, false);
+    res.setHeader('Set-Cookie', cookieHeader(makeSessionToken({ role: 'owner', familyId: req.session!.familyId }, db, config), config));
+    res.json({ owner_secret: secret });
+  });
+
   // ── Recipients ──
   router.get('/recipients', (req, res) => {
-    const all = listRecipients(db).filter(r => canAccess(req.session, r.id));
+    const all = listRecipients(db).filter(r => canAccess(req.session, r));
     res.json(all.map(toPublicRecipient));
   });
 
-  router.post('/recipients', requireAdmin, (req, res) => {
+  router.post('/recipients', requireManager, (req, res) => {
     const b = req.body ?? {};
     const name = str(b.name, 60);
     const label = str(b.label, 30) ?? 'Mom';
@@ -199,10 +292,15 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (listRecipients(db).some(o => o.real_number === guardline_number || o.guardline_number === real_number)) {
       return bad(res, 409, "That number is already someone's real number or GuardLine number here.");
     }
+    if (req.session!.role === 'owner' && familyRecipientIds(db, req.session!.familyId!).length >= PEOPLE_PER_FAMILY) {
+      return bad(res, 409, `A family can protect up to ${PEOPLE_PER_FAMILY} people on this install.`);
+    }
     const route = b.route === 'B' ? 'B' : 'A';
     const carrier = ['verizon', 'att', 'tmobile', 'other'].includes(b.carrier) ? b.carrier : null;
     try {
       let r = createRecipient(db, { name, label, family_name, real_number, guardline_number, route, carrier });
+      // An owner's new person belongs to their family; the admin's stays the install's own.
+      if (req.session!.role === 'owner') { setRecipientFamily(db, r.id, req.session!.familyId!); r = getRecipient(db, r.id)!; }
       const tz = validTimeZone(b.time_zone);
       if (tz) r = updateRecipient(db, r.id, { time_zone: tz }) ?? r;
       res.status(201).json(toPublicRecipient(r));
@@ -215,7 +313,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   // Load and check access for every /recipients/:rid route.
   router.use('/recipients/:rid', (req: Request, res: Response, next: NextFunction) => {
     const r = getRecipient(db, String(req.params.rid));
-    if (!r || !canAccess(req.session, r.id)) return bad(res, 404, 'Not found.');
+    if (!r || !canAccess(req.session, r)) return bad(res, 404, 'Not found.');
     req.recipient = r;
     next();
   });
@@ -224,7 +322,7 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   router.patch('/recipients/:rid', (req, res) => {
     const b = req.body ?? {};
-    const admin = req.session!.role === 'admin';
+    const admin = isManager(req.session);
     const patch: RecipientUpdate = {};
     if (admin) {
       if (b.name !== undefined) { const v = str(b.name, 60); if (!v) return bad(res, 400, 'Please enter her first name.'); patch.name = v; }
@@ -305,8 +403,8 @@ export function createApiRouter(deps: ApiDeps): Router {
     return { deleted, queued };
   };
 
-  router.delete('/recipients/:rid', requireAdmin, async (req, res) => {
-    const r = req.recipient!;
+  /** Remove a person, their history and their voice messages, and the Twilio fallback flow that holds her number. */
+  const removePerson = async (r: RecipientRow) => {
     const { recordingSids } = deleteRecipient(db, r.id);
     purgeDeleted(db);
     const { deleted, queued } = await deleteRecordings(recordingSids);
@@ -316,17 +414,21 @@ export function createApiRouter(deps: ApiDeps): Router {
         console.error('Could not delete the fallback flow:', err instanceof Error ? err.message : err);
       }
     }
-    res.json({ ok: true, recordings: deleted, recordings_pending: queued, fallback_removed });
+    return { recordings: deleted, recordings_pending: queued, fallback_removed };
+  };
+
+  router.delete('/recipients/:rid', requireManager, async (req, res) => {
+    res.json({ ok: true, ...(await removePerson(req.recipient!)) });
   });
 
-  router.post('/recipients/:rid/delete-data', requireAdmin, async (req, res) => {
+  router.post('/recipients/:rid/delete-data', requireManager, async (req, res) => {
     const { calls, contacts, facts, recordingSids } = deleteRecipientData(db, req.recipient!.id);
     purgeDeleted(db);
     const { deleted, queued } = await deleteRecordings(recordingSids);
     res.json({ deleted: { calls, contacts, facts, recordings: deleted }, recordings_pending: queued });
   });
 
-  router.post('/recipients/:rid/family-code', requireAdmin, (req, res) => {
+  router.post('/recipients/:rid/family-code', requireManager, (req, res) => {
     // Four groups of four letters and digits: easy to read out, about 80 bits.
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const bytes = crypto.randomBytes(16);
@@ -335,7 +437,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     updateRecipient(db, req.recipient!.id, { family_code_hash: hashCode(code) });
     res.json({ code });
   });
-  router.delete('/recipients/:rid/family-code', requireAdmin, (req, res) => {
+  router.delete('/recipients/:rid/family-code', requireManager, (req, res) => {
     updateRecipient(db, req.recipient!.id, { family_code_hash: null });
     res.json({ ok: true });
   });
@@ -355,7 +457,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   });
 
   // The family's own setup test call (step 8): kept out of the caution banner and week counts.
-  router.post('/recipients/:rid/calls/:id/test', requireAdmin, (req, res) => {
+  router.post('/recipients/:rid/calls/:id/test', requireManager, (req, res) => {
     if (!markTestCall(db, req.recipient!.id, String(req.params.id))) return bad(res, 404, 'Call not found.');
     res.json({ ok: true });
   });
@@ -375,7 +477,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     }
   });
 
-  router.post('/recipients/:rid/calls/:id/trust', requireAdmin, (req, res) => {
+  router.post('/recipients/:rid/calls/:id/trust', requireManager, (req, res) => {
     const c = getCallById(db, req.recipient!.id, String(req.params.id));
     if (!c) return bad(res, 404, 'Call not found.');
     if (!visibleTo(req.recipient!, c)) return bad(res, 400, 'No details were kept for this call, by her choice, so its number cannot be saved from here.');
@@ -391,7 +493,7 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   // ── Saved numbers ──
   router.get('/recipients/:rid/contacts', (req, res) => res.json(getContacts(db, req.recipient!.id)));
-  router.post('/recipients/:rid/contacts', requireAdmin, (req, res) => {
+  router.post('/recipients/:rid/contacts', requireManager, (req, res) => {
     const b = req.body ?? {};
     const phone_number = normalizeNumber(b.phone_number);
     const name = str(b.name, 60);
@@ -401,21 +503,21 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (!addContact(db, req.recipient!.id, contact)) return bad(res, 409, 'That number is already saved.');
     res.status(201).json(contact);
   });
-  router.delete('/recipients/:rid/contacts/:id', requireAdmin, (req, res) => {
+  router.delete('/recipients/:rid/contacts/:id', requireManager, (req, res) => {
     if (!removeContact(db, req.recipient!.id, String(req.params.id))) return bad(res, 404, 'Not found.');
     res.json({ ok: true });
   });
 
   // ── Facts ──
-  router.get('/recipients/:rid/facts', requireAdmin, (req, res) => res.json(getSecurityContext(db, req.recipient!.id)));
-  router.post('/recipients/:rid/facts', requireAdmin, (req, res) => {
+  router.get('/recipients/:rid/facts', requireManager, (req, res) => res.json(getSecurityContext(db, req.recipient!.id)));
+  router.post('/recipients/:rid/facts', requireManager, (req, res) => {
     const fact = str(req.body?.fact, 200);
     if (!fact) return bad(res, 400, 'Please write the fact in 200 characters or fewer.');
     const entry = { id: newId(), fact, created_at: new Date().toISOString() };
     addSecurityFact(db, req.recipient!.id, entry);
     res.status(201).json(entry);
   });
-  router.delete('/recipients/:rid/facts/:id', requireAdmin, (req, res) => {
+  router.delete('/recipients/:rid/facts/:id', requireManager, (req, res) => {
     if (!removeSecurityFact(db, req.recipient!.id, String(req.params.id))) return bad(res, 404, 'Not found.');
     res.json({ ok: true });
   });
@@ -458,9 +560,9 @@ export function createApiRouter(deps: ApiDeps): Router {
     };
   };
 
-  router.get('/recipients/:rid/setup/status', requireAdmin, async (req, res) => res.json(await setupStatus(req.recipient!)));
+  router.get('/recipients/:rid/setup/status', requireManager, async (req, res) => res.json(await setupStatus(req.recipient!)));
 
-  router.post('/recipients/:rid/setup/connect-number', requireAdmin, async (req, res) => {
+  router.post('/recipients/:rid/setup/connect-number', requireManager, async (req, res) => {
     const r = req.recipient!;
     try {
       const n = await control.findNumber(r.guardline_number);
@@ -475,9 +577,13 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   // Ring her from her GuardLine number to ask (with the family member beside her). purpose:
   // 'consent' (before the number goes live) or 'visibility' (before the family may see every call).
-  router.post('/recipients/:rid/setup/call-her', requireAdmin, async (req, res) => {
+  router.post('/recipients/:rid/setup/call-her', requireManager, async (req, res) => {
     const r = req.recipient!;
     const purpose = req.body?.purpose === 'visibility' ? 'visibility' : 'consent';
+    // Calls are placed on the operator's Twilio account, so a family owner gets a daily budget.
+    if (req.session!.role === 'owner' && !ownerCallBudget(req.session!.familyId!)) {
+      return bad(res, 429, `That is ${OWNER_CALLS_PER_DAY} calls today. Try again tomorrow.`);
+    }
     // Asking to see every call is not repeated for 30 days after she kept it as it is (PSYCH-SETUP-WALK M6).
     if (purpose === 'visibility' && r.declined_at) return bad(res, 409, `${r.label} said no to GuardLine, so there is nothing to share.`);
     if (purpose === 'visibility' && r.visibility_declined_at && Date.now() - Date.parse(r.visibility_declined_at) < 30 * 86400e3) {
@@ -499,7 +605,7 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   // Turn screening on. Normally after she said yes on the setup call; `without_consent` is the
   // fallback: GuardLine then asks her on the first call it puts through cleanly.
-  router.post('/recipients/:rid/go-live', requireAdmin, (req, res) => {
+  router.post('/recipients/:rid/go-live', requireManager, (req, res) => {
     const r = req.recipient!;
     if (r.declined_at) return bad(res, 409, `${r.label} said no. Talk with ${r.label} first, then turn GuardLine back on in Settings.`);
     if (!r.consent_at && req.body?.without_consent !== true) {
@@ -508,7 +614,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     res.json(toPublicRecipient(updateRecipient(db, r.id, { live_at: r.live_at ?? new Date().toISOString() })!));
   });
 
-  router.post('/recipients/:rid/setup/auto-fallback', requireAdmin, async (req, res) => {
+  router.post('/recipients/:rid/setup/auto-fallback', requireManager, async (req, res) => {
     const r = req.recipient!;
     try {
       const n = await control.findNumber(r.guardline_number);

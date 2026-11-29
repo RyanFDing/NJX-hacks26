@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import type { CallRecord, Contact, Recipient, RecipientRow, SecurityFact } from './types.js';
 import type { Config } from './config.js';
 import { normalizeNumber } from './phone.js';
+import { initFamilies } from './families.js';
 
 type DB = Database.Database;
 
@@ -134,6 +135,7 @@ export function initDb(db: DB): void {
   db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   // Voice messages whose deletion in Twilio failed; retried by the retention sweep.
   db.exec("CREATE TABLE IF NOT EXISTS pending_recording_deletes (sid TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))");
+  initFamilies(db);
 }
 
 /**

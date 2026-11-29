@@ -77,6 +77,8 @@ export interface RecipientRow {
   fallback_set: number;
   fallback_flow_sid: string | null;
   family_code_hash: string | null;
+  /** The family that owns this person; null for the install's own people (managed by the admin). */
+  family_id?: string | null;
   created_at: string;
 }
 
