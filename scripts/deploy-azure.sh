@@ -404,10 +404,14 @@ status_of() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$1" "${BA
 API_CODE="$(status_of GET /api/recipients)"
 VOICE_CODE="$(status_of POST /voice/incoming)"
 if [ "$API_CODE" = 401 ] && [ "$VOICE_CODE" = 403 ]; then
-  say "Checked: the dashboard's data asks for the password, and calls that do not come from Twilio are refused."
+  say "Checked: the dashboard needs your password, and calls that do not come from Twilio are refused."
 else
-  say "Warning: a safety check after the deploy did not give the expected answer (data without the password: ${API_CODE:-none}, a call not from Twilio: ${VOICE_CODE:-none})."
-  say "Do not connect her number yet. Send these two lines to whoever is helping you."
+  say "Warning: one safety check after the deploy did not pass (dashboard data without the password: ${API_CODE:-no answer}; a call not from Twilio: ${VOICE_CODE:-no answer})."
+  if [ "$APP_FOUND" = 1 ]; then
+    say "Run this same command again in a minute. If this warning comes back, send this whole message to whoever is helping you before relying on the calls."
+  else
+    say "Do not connect her number yet. Run this same command again in a minute. If this warning comes back, send this whole message to whoever is helping you."
+  fi
 fi
 
 # 8. plain-words finish ---------------------------------------------------------------------------------------

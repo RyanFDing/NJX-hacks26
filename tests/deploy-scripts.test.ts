@@ -152,7 +152,8 @@ describe('deploy-fly.sh', () => {
     writeFileSync(logFile, '');
     const open = run(FLY_SCRIPT, { FAKE_STATUS_RC: '0', FAKE_SECRETS_JSON: '[{"name":"ADMIN_SECRET"}]', FAKE_API_CODE: '200' });
     expect(open.stdout).toContain('Warning: a safety check');
-    expect(open.stdout).toContain('Do not connect her number yet');
+    expect(open.stdout).toContain('Run this same command again in a minute'); // an upgrade: her number is already connected
+    expect(open.stdout).not.toContain('Do not connect her number yet');
   }, 20000);
 
   it('keeps an existing admin password and deploys one machine', () => {
