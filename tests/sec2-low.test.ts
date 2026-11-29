@@ -55,6 +55,7 @@ describe('security review 2, lows', () => {
 
   it('L4: the backup copy has no session_key', async () => {
     await admin(request(app).get('/api/me')); // makes sure a session key exists
+    deps.db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('session_key', ?)").run(Buffer.from('k'.repeat(32)).toString('base64'));
     const key = deps.db.prepare("SELECT 1 FROM meta WHERE key = 'session_key'").get();
     const res = await admin(request(app).get('/api/backup')).buffer(true).parse((r, cb) => { const c: Buffer[] = []; r.on('data', d => c.push(d)); r.on('end', () => cb(null, Buffer.concat(c))); });
     expect(res.status).toBe(200);
@@ -62,6 +63,10 @@ describe('security review 2, lows', () => {
     fs.writeFileSync(f, res.body);
     const copy = new Database(f, { readonly: true });
     expect(copy.prepare("SELECT 1 FROM meta WHERE key = 'session_key'").get()).toBeUndefined();
+    // Not left in free pages either: the key's value appears nowhere in the file (no VACUUM needed).
+    const value = (deps.db.prepare("SELECT value FROM meta WHERE key = 'session_key'").get() as { value?: string } | undefined)?.value;
+    expect(value).toBeTruthy();
+    expect((res.body as Buffer).includes(Buffer.from(String(value)))).toBe(false);
     expect(copy.prepare('SELECT COUNT(*) AS n FROM recipients').get()).toEqual({ n: 1 });
     copy.close(); fs.rmSync(f);
     if (key) expect(deps.db.prepare("SELECT 1 FROM meta WHERE key = 'session_key'").get()).toBeTruthy(); // the live one is kept

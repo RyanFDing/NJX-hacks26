@@ -171,9 +171,11 @@ export function createApiRouter(deps: ApiDeps): Router {
     const file = path.join(os.tmpdir(), `guardline-backup-${crypto.randomUUID()}.db`);
     try {
       await db.backup(file);
-      // The copy must not carry the session signing key (security review 2 L4); VACUUM so it is not left in free pages.
+      // The copy must not carry the session signing key (security review 2 L4). secure_delete overwrites
+      // the deleted row in place, so it is not left in free pages, without a VACUUM that would block the
+      // server while it rebuilds the whole file (SECURITY-REVIEW-2-VERIFY minor 6).
       const copy = new Database(file);
-      try { copy.prepare("DELETE FROM meta WHERE key = 'session_key'").run(); copy.exec('VACUUM'); } finally { copy.close(); }
+      try { copy.pragma('secure_delete = ON'); copy.prepare("DELETE FROM meta WHERE key = 'session_key'").run(); copy.pragma('wal_checkpoint(TRUNCATE)'); } finally { copy.close(); }
       res.setHeader('Content-Type', 'application/vnd.sqlite3');
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Disposition', `attachment; filename="guardline-backup-${new Date().toISOString().slice(0, 10)}.db"`);
