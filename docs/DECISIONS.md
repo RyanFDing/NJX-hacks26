@@ -40,6 +40,13 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 
 - One install per family (security review 2, H2): the README, DEPLOY, COSTS, the verdict and the public setup page now say one install is for one family with one trusted admin, and unrelated families must not share one, because the admin password reads everything. The per-family owner role is a design note only (`docs/next/FAMILY-OWNER-ROLE.md`).
 
+- Security review 2 trade-offs, each easy to reverse in `src/auth.ts` or `src/ws-handler.ts`:
+  - The correct admin Bearer secret now works while an address is locked out (your Azure finding). That means the lockout no longer slows guessing through Bearer: a guess gets 200 or 429. It rests on the secret being strong (the deploy script makes a random one; a hand-set one must be at least 12 characters). Use a long random `ADMIN_SECRET`.
+  - A global ceiling of 100 failed logins per 15 minutes means anyone can lock everyone out of the login form for 15 minutes. Calls and the Bearer secret are not affected.
+  - Logging out ends every session of that role or family code, so a copied cookie stops working, but so does the same login on other devices.
+  - The Origin check now accepts only `PUBLIC_BASE_URL`, so local development opened on another host cannot save changes.
+  - Over the screening cap (`MAX_SCREENINGS` 20, `MAX_SCREENINGS_PER_PERSON` 3) each call rings through with the caution, is logged as held and sends the usual held push, so a flood sends one push per call, not one in all.
+  - Unsigned WebSocket upgrades are still accepted (per-/64 cap of 3) until a real call shows Twilio signs the upgrade.
 ## Could not be done as worded
 - Security review 2 M4 (screen a saved, non-emergency number unless its caller ID carries full STIR/SHAKEN attestation A) is not done: hard rule 9 says whitelisted numbers always pass, and many real carriers and landlines send B, C or no attestation, so her own family would be questioned. Kept: a saved number is screened only when the carrier says caller ID verification failed. Your call; the change would be in `src/twilio.ts` where `StirVerstat` is read.
 - PRO-BAR's promise line "Your parent says yes first." now reads "Your parent is asked first." (site, deck, demo script): the family can still skip the setup call and turn it on with the first-call fallback, so "says yes first" is not always true (CLAIMS-AUDIT M1, B2). PRO-BAR M1's "two accounts (phone and AI)" now says three accounts, because the guide also needs Fly.io with a card (CLAIMS-AUDIT M8).
