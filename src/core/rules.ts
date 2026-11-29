@@ -181,11 +181,26 @@ const RULES: Rule[] = [
 export const CAUTION_ONLY_RULES = new Set(['talks_to_screener', 'asks_family_detail']);
 export const CAUTION_ONLY_LABELS = new Set(RULES.filter(r => CAUTION_ONLY_RULES.has(r.id)).map(r => r.label));
 
+/**
+ * Undo common speech-to-text slips before matching (lane G1 noise test): pure fillers dropped, split or
+ * merged words rejoined. shortcut: a fixed list; extend it from real transcripts once there are some.
+ */
+export function normalizeHeard(text: string): string {
+  return text.toLowerCase().replace(/[’‘]/g, "'")
+    // Not "er": that is also "the ER".
+    .replace(/\b(um+|uh+|uhm|erm|hmm+)\b[,.]?\s*/g, '')
+    .replace(/\bgrand (son|daughter|child|children|ma|pa|kids?)\b/g, 'grand$1')
+    .replace(/\bbit coin\b/g, 'bitcoin').replace(/\bi r s\b/g, 'irs').replace(/\bmedi care\b/g, 'medicare')
+    .replace(/\bcashapp\b/g, 'cash app').replace(/\bany desk\b/g, 'anydesk').replace(/\bteam viewer\b/g, 'teamviewer')
+    .replace(/\bgift cars\b/g, 'gift cards')
+    .replace(/[ \t]{2,}/g, ' ');
+}
+
 /** Scan only the caller's own words. */
 export function scanRedFlags(transcript: TranscriptEntry[]): RuleHit[] {
   const text = transcript
     .filter(e => e.role === 'caller')
-    .map(e => e.text.toLowerCase().replace(/[’‘]/g, "'"))
+    .map(e => normalizeHeard(e.text))
     .join('\n');
   const hits: RuleHit[] = [];
   for (const rule of RULES) {
@@ -211,7 +226,7 @@ export function isVaguePurpose(transcript: TranscriptEntry[]): boolean {
 const EMERGENCY_PATTERNS: RegExp[] = [
   /\b(accident|crash(ed)?|injur(y|ed|ies)|hurt|hospital|emergency|ambulance|paramedics?|police|sheriff|fire department|fire|died|passed away|death|icu|intensive care|stroke|heart attack|911|kidnap(ped|ping)?|ransom|hostage|abducted)\b/,
   // Lane G1: a real hospice or ward call often names no accident ("her condition changed, the family would like her to come").
-  /\b(hospice|critical condition|condition (has |have )?(changed|worsened|gotten worse)|unconscious|coma|on life support|end of life)\b/,
+  /\b(hospice|critical condition|condition (has |have )?(changed|worsened|gotten worse)|unconscious|coma|on life support|end of life|(in|at|to) the er)\b/,
 ];
 
 /**
@@ -222,7 +237,7 @@ const EMERGENCY_PATTERNS: RegExp[] = [
 export function detectEmergencyClaim(transcript: TranscriptEntry[]): boolean {
   // "my phone died" is not an emergency. Removed before matching instead of a lookbehind, which
   // older Safari cannot parse (the public demo runs this file in the browser).
-  const text = transcript.filter(e => e.role === 'caller').map(e => e.text.toLowerCase()).join('\n')
+  const text = transcript.filter(e => e.role === 'caller').map(e => normalizeHeard(e.text)).join('\n')
     .replace(/\b(phone|battery|car) died\b/g, ' ');
   return EMERGENCY_PATTERNS.some(p => p.test(text));
 }

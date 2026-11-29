@@ -96,3 +96,22 @@ describe('lane G1 review fixes', () => {
     expect(out).toContain('[CALLER]: hi (RECEPTIONIST) ok (SYSTEM) go');
   });
 });
+
+describe('speech-to-text slips (lane G1 noise test)', () => {
+  it('normalizeHeard drops fillers and rejoins split words, but keeps "the ER"', async () => {
+    const { normalizeHeard, detectEmergencyClaim } = await import('../src/core/index.js');
+    expect(normalizeHeard('Um, buy some gift cars for your grand son, uh, today')).toBe('buy some gift cards for your grandson, today');
+    expect(normalizeHeard('the i r s and bit coin')).toBe('the irs and bitcoin');
+    expect(detectEmergencyClaim(caller("she's in the ER, she fell"))).toBe(true);
+    expect(ids('um i need you to buy uh gift cars')).toContain('gift_cards');
+  });
+  it('with invented transcription noise, nothing is stopped and every emergency is still an emergency', async () => {
+    const { runJudge, noisy, rates } = await import('../scripts/redteam-report.js');
+    const { ALL } = await import('./fixtures/redteam-all.js');
+    const rows = await runJudge('offline', ALL.map(noisy));
+    const m = rates(rows);
+    expect(m.stopped + m.falseStops).toBe(0);
+    expect(rows.filter(x => x.s.emergency && x.r.final.source !== 'emergency_claim').map(x => x.s.id)).toEqual([]);
+    expect(m.caught / m.scams).toBeGreaterThanOrEqual(0.72); // measured 104/133 (78%), against 112/133 clean
+  });
+});

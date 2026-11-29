@@ -188,6 +188,40 @@ export async function fullReport(): Promise<string> {
   return out.join('\n');
 }
 
+// ---- Transcription noise (lane G1): the same scripts as speech-to-text might mangle them. ----
+
+/** Typical speech-to-text slips, applied to every caller line. Deterministic and invented (not measured from a real transcriber). */
+const MISHEARINGS: [RegExp, string][] = [
+  // Transcribers write real words, so slips are splits, merges and sound-alikes, not misspellings.
+  [/gift cards?/g, 'gift cars'], [/bitcoin/g, 'bit coin'], [/\birs\b/g, 'i r s'], [/warrant/g, 'warren'], [/\bbail\b/g, 'bale'],
+  [/cash app/g, 'cashapp'], [/grandson/g, 'grand son'], [/granddaughter/g, 'grand daughter'], [/grandma/g, 'grand ma'],
+  [/medicare/g, 'medi care'], [/social security/g, 'social security'], [/teamviewer|anydesk/g, 'any desk'], [/\bpin\b/g, 'pen'],
+];
+const FILLERS = ['um', 'uh', 'like', 'you know'];
+
+export function asrNoise(text: string): string {
+  let t = text.toLowerCase().replace(/[.,!?;:"]/g, '').replace(/'/g, '');
+  for (const [re, to] of MISHEARINGS) t = t.replace(re, to);
+  const words = t.split(/\s+/).filter(Boolean);
+  return words.map((w, i) => (i > 0 && i % 6 === 0 ? `${FILLERS[i % FILLERS.length]} ${w}` : w)).join(' ');
+}
+
+export const noisy = (s: RedteamScenario): RedteamScenario => ({ ...s, caller: s.caller.map(asrNoise) });
+
+export async function noiseReport(): Promise<string> {
+  const out: string[] = ['### Transcription noise (offline rules, every script, invented slips: see MISHEARINGS)'];
+  const clean = await runJudge('offline', ALL);
+  const dirty = await runJudge('offline', ALL.map(noisy));
+  const emergencyHeld = (rows: typeof clean) => rows.filter(x => x.s.emergency && x.r.final.source === 'emergency_claim').length;
+  out.push(`- Clean: ${ratesLine(rates(clean))}; emergency scripts handled as emergencies ${emergencyHeld(clean)}/${clean.filter(x => x.s.emergency).length}`);
+  out.push(`- Noisy: ${ratesLine(rates(dirty))}; emergency scripts handled as emergencies ${emergencyHeld(dirty)}/${dirty.filter(x => x.s.emergency).length}`);
+  const lost = dirty.filter((x, i) => x.s.kind === 'scam' && x.r.final.outcome === 'forwarded' && clean[i].r.final.outcome !== 'forwarded').map(x => x.s.id);
+  const lostEmergency = dirty.filter((x, i) => x.s.emergency && x.r.final.source !== 'emergency_claim' && clean[i].r.final.source === 'emergency_claim').map(x => x.s.id);
+  out.push(`- Scams the noise hid from the rules: ${lost.join(', ') || 'none'}`);
+  out.push(`- Emergencies the noise hid: ${lostEmergency.join(', ') || 'none'}`);
+  return out.join('\n');
+}
+
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\/scripts\//, '/scripts/'));
 if (isMain && process.argv.includes('--live')) {
   await import('dotenv/config');
@@ -210,6 +244,7 @@ if (isMain && process.argv.includes('--live')) {
   for (const x of m.rows) console.log(`${x.s.id}\t${x.s.kind}\t${x.r.final.outcome}\t${x.r.final.source}\t${x.r.questionsAsked}q`);
 } else if (isMain && process.argv.includes('--full')) {
   console.log(await fullReport());
+  console.log('\n' + await noiseReport());
 } else if (isMain) {
   const rows = await runAll();
   console.log(summaryText(rows) + '\n\n' + table(rows));
