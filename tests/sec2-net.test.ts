@@ -81,6 +81,23 @@ describe('security review 2: network limits', () => {
     expect(deps.control.updateCall).not.toHaveBeenCalled();
   });
 
+  it('behind a proxy that is not Fly, the cap counts the X-Forwarded-For client the proxy added, not the proxy', async () => {
+    const { wsUrl } = await start();
+    const via = (xff: string) => {
+      const ws = new WebSocket(wsUrl, { headers: { 'X-Forwarded-For': xff } });
+      cleanups.push(() => ws.close());
+      return new Promise<'open' | 'closed'>(res => {
+        ws.on('open', () => setTimeout(() => res(ws.readyState === WebSocket.OPEN ? 'open' : 'closed'), 50));
+        ws.on('close', () => res('closed'));
+      });
+    };
+    // Three idle sockets from one client fill its cap; a fake first entry does not dodge it.
+    expect(await Promise.all([via('198.51.100.7'), via('198.51.100.7'), via('1.2.3.4, 198.51.100.7')])).toEqual(['open', 'open', 'open']);
+    expect(await via('9.9.9.9, 198.51.100.7')).toBe('closed');
+    // Another client behind the same proxy is not affected.
+    expect(await via('203.0.113.80')).toBe('open');
+  });
+
   it('H3: the per-address cap covers a whole IPv6 /64', async () => {
     const { wsUrl } = await start();
     const same64 = ['2001:db8:5:6::1', '2001:db8:5:6::2', '2001:db8:5:6:abcd::9'].map(a => client(wsUrl, a));

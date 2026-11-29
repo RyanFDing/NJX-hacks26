@@ -75,6 +75,12 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
       // Fly sets this itself; the first X-Forwarded-For entry is client-controlled, so it is not used.
       const fly = req.headers['fly-client-ip'];
       if (typeof fly === 'string' && fly) return addressKey(fly);
+      // Other hosts (Azure Container Apps and most proxies) append the client to X-Forwarded-For: the
+      // last entry is the one our single trusted proxy added, as Express's 'trust proxy' 1 reads it.
+      // Without this every socket looks like the proxy and shares one cap (security review 2 verify, minor 3).
+      const xff = req.headers['x-forwarded-for'];
+      const last = (Array.isArray(xff) ? xff.join(',') : xff ?? '').split(',').map(x => x.trim()).filter(Boolean).pop();
+      if (last) return addressKey(last);
     }
     return addressKey(req.socket.remoteAddress);
   };
