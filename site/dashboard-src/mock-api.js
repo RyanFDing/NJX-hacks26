@@ -36,7 +36,7 @@
       call('c4', 'whitelisted', 1200, { decision_source: 'trusted', sure: null }),
       call('c5', 'hung_up', 1500, { sure: null, decision_source: 'caller' }),
       call('c6', 'blocked', 2000, { has_voicemail: true, voicemail_seconds: 8, voicemail_text: '' }),
-      call('c7', 'held', 3000, { decision_source: 'emergency_claim', sure: false }),
+      call('c7', 'held', 3000, { decision_source: 'emergency_claim', sure: false, questions_asked: 1, transcript: [{ role: 'receptionist', text: 'Who are you calling for?', timestamp: iso(3000) }, { role: 'caller', text: 'Margaret. It is an emergency, I need to talk to her now.', timestamp: iso(3000) }] }),
       call('c8', 'forwarded', 4000, { sure: true })],
     contacts: { r1: [{ id: 'k1', phone_number: '+15555550311', name: 'Corner Pharmacy', kind: 'trusted', relationship: 'pharmacy' }, { id: 'k2', phone_number: '+15555550312', name: 'St. Mary Hospital', kind: 'emergency', relationship: null }] },
     facts: { r1: [{ id: 'f1', fact: 'The first dog was called Biscuit', created_at: iso(900) }] },
@@ -124,7 +124,7 @@
         if (Date.now() - t0 < 4000) return reply(200, []);
         var id = 'ct' + rid;
         var existing = S.calls.filter(function (c) { return c.id === id; })[0];
-        if (!existing) { existing = call('c9', 'held', 0, { id: id, recipient_id: rid, caller_number: '+15555550999', caller_name: 'Dana (test call)', stated_purpose: 'a test call', sure: false }); existing.id = id; S.calls.unshift(existing); }
+        if (!existing) { existing = call('c9', 'held', 0, { id: id, recipient_id: rid, caller_number: '+15555550999', caller_name: 'Dana (test call)', stated_purpose: 'a test call', sure: false, transcript: [{ role: 'receptionist', text: 'Who are you calling for?', timestamp: iso(0) }, { role: 'caller', text: 'Walter, please.', timestamp: iso(0) }, { role: 'receptionist', text: 'And what is your name?', timestamp: iso(0) }, { role: 'caller', text: 'Dana. This is a test call.', timestamp: iso(0) }] }); existing.id = id; S.calls.unshift(existing); }
         return reply(200, [existing]);
       }
       return reply(200, mine().map(function (c) { return view(r2, c); }));

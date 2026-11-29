@@ -113,8 +113,9 @@ function decisionHtml(round, { offline = false, typed = false, compact = false }
   const emergency = g.source === 'emergency_claim';
   const failed = g.source === 'error' || g.source === 'timeout';
   const outcome = ACTION_OUTCOME[g.action];
-  const head = `${ACTION_WORD[g.action]}${emergency ? ' (emergency)' : failed ? ' (the AI did not answer)' : ` (${sure(d)})`}`;
-  const model = emergency ? 'not asked (decided at once)' : failed ? 'did not answer' : `${MODEL_WORD[d.action]} (${sure(d)})`;
+  // A clean put-through carries no sure/not-sure label: 'not sure' reads as a caution (QA-PASS-8 #3).
+  const head = `${ACTION_WORD[g.action]}${emergency ? ' (emergency)' : failed ? ' (the AI did not answer)' : outcome === 'forwarded' ? '' : ` (${sure(d)})`}`;
+  const model = emergency ? 'not asked (decided at once)' : failed ? 'did not answer' : d.action === 'approve' ? MODEL_WORD[d.action] : `${MODEL_WORD[d.action]} (${sure(d)})`;
   const n = round.ruleHits.length;
   const headLine = `<p class="decision-head">${icon('shield', 20)}<span>GuardLine decided: <b>${esc(head)}</b></span></p>`;
   // The landing page shows only the verdict line, not the table (POLISH-REVIEW MAJOR 2).

@@ -187,7 +187,7 @@ dialog.dlg .cta-row { justify-content: flex-end; }
 /* Fridge card: print-first, black on white */
 .fridge { background: #fff; color: #000; border: 4px solid #000; border-radius: var(--r-sm); padding: var(--s5); margin: var(--s4) 0; font-size: var(--t-title); line-height: 1.5; }
 .fridge h2 { font-size: 1.667rem; margin-top: 0; }
-.fridge .blank { display: inline-block; width: 9em; max-width: 100%; border-bottom: 2px solid #000; }
+.fridge .blank { display: inline-block; width: 9em; max-width: 100%; border-bottom: 2px solid currentColor; }
 
 /* Reflow and target size */
 .item > *, .row > *, .choice > span, .notice > * { min-width: 0; }
