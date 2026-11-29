@@ -9,10 +9,11 @@
 
 import express, { type Request, type Response, type NextFunction, type Router } from 'express';
 import { randomBytes } from 'crypto';
+import { posix } from 'path';
 import type { ScreeningDecision, TranscriptEntry } from './types.js';
 import type { ScreenInput } from './screener.js';
 import { addressKey } from './auth.js';
-import { applyGates, failOpen, spokenLineFor, type GatedDecision } from './core/decision.js';
+import { applyGates, failOpen, spokenLineFor, SCREENER_TIMEOUT_MS, type GatedDecision } from './core/decision.js';
 import { scanRedFlags, detectEmergencyClaim, isVaguePurpose, type RuleHit } from './core/rules.js';
 import { offlineJudge } from './core/simulate.js';
 import { LINES, WHISPER } from './core/lines.js';
@@ -36,18 +37,31 @@ export interface SimulatorSettings {
 }
 
 export function simulatorSettings(env: NodeJS.ProcessEnv = process.env): SimulatorSettings {
-  return {
+  const out: SimulatorSettings = {
     enabled: env.SIMULATOR_ENABLED === '1' || env.SIMULATOR_ENABLED === 'true',
     perAddressPerMinute: positive(env.SIMULATOR_PER_ADDRESS_PER_MINUTE, 20),
     perAddressCallsPerHour: positive(env.SIMULATOR_CALLS_PER_ADDRESS_PER_HOUR, 10),
     globalCallsPerHour: positive(env.SIMULATOR_CALLS_PER_HOUR, 200),
     maxSessions: positive(env.SIMULATOR_MAX_SESSIONS, 300),
     dailyCapUsd: nonNegative(env.SIMULATOR_DAILY_CAP_USD, 1),
-    // 1,500 input + 150 output tokens at the gpt-4o-mini prices in docs/COSTS.md (about $0.0003).
-    // Rounded up so the cap errs on the side of spending less.
-    costPerScreenUsd: positive(env.SIMULATOR_COST_PER_SCREEN_USD, 0.0005),
+    costPerScreenUsd: positive(env.SIMULATOR_COST_PER_SCREEN_USD, DEFAULT_COST_PER_SCREEN_USD),
   };
+  // The default estimate is only for the default model: with another SCREENER_MODEL the cap would be
+  // wrong by up to 20x, so the simulator stays off until a cost is given (SIMULATOR-REVIEW M2).
+  if (out.enabled && (env.SCREENER_MODEL || DEFAULT_MODEL) !== DEFAULT_MODEL && !env.SIMULATOR_COST_PER_SCREEN_USD) {
+    console.warn(`Simulator left off: SCREENER_MODEL is ${env.SCREENER_MODEL}, so set SIMULATOR_COST_PER_SCREEN_USD to its worst-case cost per request.`);
+    out.enabled = false;
+  }
+  return out;
 }
+
+const DEFAULT_MODEL = 'gpt-4o-mini';
+/**
+ * Worst case for one screener request on gpt-4o-mini at the prices in docs/COSTS.md ($0.15 / $0.60
+ * per 1M tokens): about 2,500 input tokens (prompt plus 8 caller lines of 300 characters) and the
+ * full 600 completion tokens (src/screener.ts) = $0.00074. Rounded up so the cap errs on spending less.
+ */
+export const DEFAULT_COST_PER_SCREEN_USD = 0.001;
 
 function positive(v: string | undefined, fallback: number): number {
   const n = Number(v);
@@ -71,6 +85,7 @@ export const SIM_PERSON = {
 export const MAX_CALLER_CHARS = 300;
 export const SESSION_TTL_MS = 15 * 60_000;
 /** Caller turns allowed in one call: 3 opening answers, 3 follow-ups, and slack for a 4th opening turn. */
+// Safety net only: the follow-up cap in applyGates ends a call by the 6th caller turn.
 const MAX_CALLER_TURNS = 8;
 
 // ── Limits ───────────────────────────────────────────────────────────────────
@@ -80,6 +95,12 @@ const MAX_CALLER_TURNS = 8;
 class Window {
   private hits = new Map<string, { count: number; reset: number }>();
   constructor(private readonly windowMs: number, private readonly max: number) {}
+  /** Seconds to wait if one more hit would be over the limit, else 0. Counts nothing. */
+  check(key: string, now: number): number {
+    const c = this.hits.get(key);
+    if (!c || c.reset <= now || c.count < this.max) return 0;
+    return Math.max(1, Math.ceil((c.reset - now) / 1000));
+  }
   /** Counts one hit; returns seconds to wait if over the limit, else 0. */
   hit(key: string, now: number): number {
     let c = this.hits.get(key);
@@ -156,6 +177,16 @@ export interface SessionDeps {
   screen: (input: ScreenInput) => Promise<ScreeningDecision>;
   meter: SpendMeter;
   now: () => number;
+  /** Hard limit on one screener request, as CallFlow (SCREENER_TIMEOUT_MS + 500). */
+  screenTimeoutMs?: number;
+}
+
+class SimTimeout extends Error {}
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new SimTimeout(`timed out after ${ms} ms`)), ms);
+    p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+  });
 }
 
 /**
@@ -234,19 +265,24 @@ export class SimSession {
         let decision: ScreeningDecision;
         if (this.deps.meter.tryReserve(this.deps.now())) {
           this.lastJudge = 'model';
-          decision = await this.deps.screen(input);
+          decision = await withTimeout(this.deps.screen(input), this.deps.screenTimeoutMs ?? SCREENER_TIMEOUT_MS + 500);
         } else {
           this.lastJudge = 'offline';
           decision = await offlineJudge({ ...input, round });
+          // A live call never rings straight through without the model's decision (it fails open
+          // with a caution), so neither does the practice line (SIMULATOR-REVIEW M3).
+          if (decision.action === 'approve') {
+            decision = { ...decision, action: 'hold_for_review', reasoning: `${decision.reasoning} Without the AI, GuardLine puts the call through with a caution, never straight through.` };
+          }
         }
         gated = applyGates(decision, {
           followupsAsked: this.followups, hasFacts: facts.length > 0, ruleHits,
           vaguePurpose: isVaguePurpose(this.transcript), facts, recipientName: SIM_PERSON.name, transcript: this.transcript,
         });
-      } catch {
+      } catch (err) {
         // The provider's error text is never shown (PSYCH-REVIEW-SIMULATOR M2), and no one judged the call (M1).
         this.lastJudge = 'none';
-        gated = failOpen('error', 'GuardLine could not reach its checker, so the call was put through with a caution.', round);
+        gated = failOpen(err instanceof SimTimeout ? 'timeout' : 'error', 'GuardLine could not reach its checker, so the call was put through with a caution.', round);
       }
     }
     if (gated.action === 'ask') {
@@ -291,18 +327,24 @@ export interface SimulatorRouterOptions {
   /** Our public origin (PUBLIC_BASE_URL): POSTs from any other site are refused, so no page can spend the cap. */
   allowedOrigin?: string;
   now?: () => number;
+  screenTimeoutMs?: number;
 }
 
 /**
- * Mounted at /simulator. Disabled: every path is a plain 404 (the page in public/simulator/ too).
- * Enabled: POST /simulator/api/calls starts a call, POST /simulator/api/calls/:id/say sends one
+ * Mounted at the site root, before the static files. Disabled: every path under /simulator is a plain
+ * 404 (the page in public/simulator/ too). Enabled: POST /simulator/api/calls starts a call, POST /simulator/api/calls/:id/say sends one
  * caller line, GET /simulator/api/status tells the page whether the model or the offline check judges.
  */
 export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
   const router = express.Router();
   const s = opts.settings;
   if (!s.enabled) {
-    router.use((_req, res) => { res.status(404).type('text').send('Not found'); });
+    // Mounted at the root, before the static files: express.static decodes and normalises the path
+    // ("/%73imulator/", "/x/../simulator/"), so the check must too (SIMULATOR-REVIEW M1).
+    router.use((req, res, next) => {
+      if (!isSimulatorPath(req.path)) return next();
+      res.status(404).type('text').send('Not found');
+    });
     return router;
   }
   const now = opts.now ?? Date.now;
@@ -341,13 +383,17 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
 
   api.post('/calls', (req, res) => {
     const t = now();
-    const mine = perAddressCalls.hit(addressKey(req.ip || req.socket.remoteAddress), t);
+    const addr = addressKey(req.ip || req.socket.remoteAddress);
+    // Check every limit before counting any, so a refused call uses up no allowance (SIMULATOR-REVIEW m2).
+    const mine = perAddressCalls.check(addr, t);
     if (mine) return limited(res, mine, 'That is the limit for practice calls from this connection for now. Please try again in an hour.');
-    const all = globalCalls.hit('all', t);
+    const all = globalCalls.check('all', t);
     if (all) return limited(res, all, 'The practice line is busy. Please try again later.');
     if (sessions.size >= s.maxSessions) return limited(res, 60, 'The practice line is busy. Please try again in a minute.');
+    perAddressCalls.hit(addr, t);
+    globalCalls.hit('all', t);
     const id = randomBytes(16).toString('hex');
-    const sess = new SimSession({ screen: opts.screen, meter, now });
+    const sess = new SimSession({ screen: opts.screen, meter, now, screenTimeoutMs: opts.screenTimeoutMs });
     sessions.set(id, sess);
     res.status(201).json({ id, lines: sess.start(), person: SIM_PERSON.name, judge: meter.remaining(t) >= s.costPerScreenUsd ? 'model' : 'offline' });
   });
@@ -391,6 +437,13 @@ export function createSimulatorRouter(opts: SimulatorRouterOptions): Router {
     res.status(500).json({ error: 'Something went wrong. Please start a new practice call.' });
   });
 
-  router.use('/api', api);
+  router.use('/simulator/api', api);
   return router;
+}
+
+/** Whether a request path, once decoded and normalised as express.static would, is under /simulator. */
+export function isSimulatorPath(raw: string): boolean {
+  let p = raw;
+  try { p = decodeURIComponent(raw); } catch { /* express.static would 400 it */ }
+  return /^\/simulator(\/|$)/i.test(posix.normalize(p.replace(/\\/g, '/')));
 }

@@ -111,7 +111,7 @@ export function createApp(deps?: AppDeps): Express {
   }
 
   // Before the static files, so public/simulator/ is a 404 while the simulator is off.
-  app.use('/simulator', createSimulatorRouter({
+  app.use(createSimulatorRouter({
     settings: deps?.simulator ?? simulatorSettings({}),
     screen: deps ? deps.screen : async () => { throw new Error('no screener'); },
     allowedOrigin: deps?.config.publicBaseUrl,

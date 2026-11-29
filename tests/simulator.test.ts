@@ -186,9 +186,96 @@ describe('simulator: limits', () => {
   it('ends a call after the time limit', async () => {
     let t = Date.UTC(2026, 10, 28, 12);
     const app = express();
-    app.use('/simulator', createSimulatorRouter({ settings: on(), screen: vi.fn(async () => approve), now: () => t }));
+    app.use(createSimulatorRouter({ settings: on(), screen: vi.fn(async () => approve), now: () => t }));
     const { body } = await request(app).post('/simulator/api/calls').send({});
     t += SESSION_TTL_MS + 1;
     expect((await request(app).post(`/simulator/api/calls/${body.id}/say`).send({ text: 'hello' })).status).toBe(404);
+  });
+});
+
+describe('simulator: review fixes (docs/reviews/SIMULATOR-REVIEW.md)', () => {
+  it('M1: while off, the page is a 404 at encoded and dot-segment paths too', async () => {
+    const app = createApp(makeDeps());
+    for (const p of ['/%73imulator/', '/%73imulator/index.html', '/%73imulator/sim.js', '/simulator%2Fsim.js', '/SIMULATOR/sim.js', '/x/../simulator/sim.js', '/public/../simulator/index.html']) {
+      expect((await request(app).get(p)).status, p).toBe(404);
+    }
+    expect((await request(app).get('/')).status).toBe(200);
+    expect((await request(app).get('/app.js')).status).toBe(200);
+  });
+
+  it('M2: stays off with another screener model unless its cost is given', () => {
+    expect(simulatorSettings({ SIMULATOR_ENABLED: '1', SCREENER_MODEL: 'gpt-4o' }).enabled).toBe(false);
+    expect(simulatorSettings({ SIMULATOR_ENABLED: '1', SCREENER_MODEL: 'gpt-4o', SIMULATOR_COST_PER_SCREEN_USD: '0.02' })).toMatchObject({ enabled: true, costPerScreenUsd: 0.02 });
+    expect(simulatorSettings({ SIMULATOR_ENABLED: '1', SCREENER_MODEL: 'gpt-4o-mini' }).enabled).toBe(true);
+  });
+
+  it('M2: the cap is shared by every call and can run out in the middle of one', async () => {
+    const screen = vi.fn(async () => ({ action: 'ask_followup', confidence: 0.5, next_question: 'Which company?', reasoning: 'unsure', red_flags: [], iteration: 1 }) as ScreeningDecision);
+    const { app } = appWith(screen, on({ dailyCapUsd: 0.003, costPerScreenUsd: 0.001 }));
+    const a = await call(app, ['Margaret.', 'Lee.', 'A parcel for her.', 'Parcel Co.']);
+    expect(screen).toHaveBeenCalledTimes(2);
+    const b = await call(app, ['Margaret.', 'Lee.', 'A parcel for her.', 'Parcel Co.']);
+    expect(screen).toHaveBeenCalledTimes(3);
+    expect(a.last.body.done).toBe(false);
+    expect(b.last.body.done).toBe(true);
+    expect(b.last.body.result.judge).toBe('offline');
+  });
+
+  it('M3: past the cap, a call is never put straight through', async () => {
+    const { app } = appWith(vi.fn(), on({ dailyCapUsd: 0 }));
+    const { last } = await call(app, PHARMACY);
+    expect(last.body.result).toMatchObject({ action: 'warn', judge: 'offline' });
+    expect(last.body.lines.at(-1)).toBe(LINES.unsure);
+  });
+
+  it('m1: a screener that hangs is cut off and the call goes through with a caution', async () => {
+    const app = express();
+    app.use(createSimulatorRouter({ settings: on(), screen: () => new Promise<ScreeningDecision>(() => {}), screenTimeoutMs: 30 }));
+    const { last } = await call(app, PHARMACY);
+    expect(last.body.result).toMatchObject({ action: 'warn', source: 'timeout', judge: 'none' });
+  });
+
+  it('m2: a call refused by one limit uses up no other allowance', async () => {
+    const { app } = appWith(vi.fn(), on({ maxSessions: 1, perAddressCallsPerHour: 2 }));
+    expect((await request(app).post('/simulator/api/calls').send({})).status).toBe(201);
+    for (let i = 0; i < 3; i++) expect((await request(app).post('/simulator/api/calls').send({})).status).toBe(429);
+    // Still only one of this address's two calls used: finish the first call, then start one more.
+    const { app: app2 } = appWith(vi.fn(async () => approve), on({ maxSessions: 1, perAddressCallsPerHour: 2 }));
+    const first = await call(app2, []);
+    expect((await request(app2).post('/simulator/api/calls').send({})).status).toBe(429);
+    for (const text of PHARMACY) await request(app2).post(`/simulator/api/calls/${first.start.body.id}/say`).send({ text });
+    expect((await request(app2).post('/simulator/api/calls').send({})).status).toBe(201);
+  });
+
+  it('m4: at most 4 model requests in one call (3 follow-ups, then a caution)', async () => {
+    const screen = vi.fn(async () => ({ action: 'ask_followup', confidence: 0.5, next_question: 'Which company?', reasoning: 'unsure', red_flags: [], iteration: 1 }) as ScreeningDecision);
+    const { app } = appWith(screen);
+    const { last } = await call(app, ['Margaret.', 'Lee.', 'A parcel.', 'Parcel Co.', 'Parcel Co, really.', 'Still Parcel Co.']);
+    expect(screen).toHaveBeenCalledTimes(4);
+    expect(last.body.result).toMatchObject({ action: 'warn', source: 'max_rounds', questionsAsked: 6 });
+  });
+
+  it('two lines sent at once on one call: the second waits its turn (409)', async () => {
+    let release!: () => void;
+    const screen = vi.fn(() => new Promise<ScreeningDecision>(r => { release = () => r(approve); }));
+    const { app } = appWith(screen);
+    const { start } = await call(app, PHARMACY.slice(0, 2));
+    const path = `/simulator/api/calls/${start.body.id}/say`;
+    const first = request(app).post(path).send({ text: PHARMACY[2] }).then(r => r);
+    await vi.waitFor(() => expect(screen).toHaveBeenCalled());
+    expect((await request(app).post(path).send({ text: 'again' })).status).toBe(409);
+    release();
+    expect((await first).body.done).toBe(true);
+  });
+
+  it('never writes what the caller typed to the console', async () => {
+    const spies = (['log', 'error', 'warn', 'info'] as const).map(k => vi.spyOn(console, k).mockImplementation(() => {}));
+    try {
+      const { app } = appWith(vi.fn(async () => { throw new Error('boom'); }));
+      await call(app, ['Margaret.', 'Zebediah Quill.', 'Secretword123 about the parcel.']);
+      for (const s of spies) expect(JSON.stringify(s.mock.calls)).not.toMatch(/Zebediah|Secretword123/);
+    } finally {
+      spies.forEach(s => s.mockRestore());
+    }
   });
 });
