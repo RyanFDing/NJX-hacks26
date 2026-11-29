@@ -6,6 +6,7 @@
 // model (OPENAI_API_KEY, OPENAI_BASE_URL, SCREENER_MODEL from the environment or .env) and reports how
 // often it stopped, cautioned, put through, or failed (a failure is a fail-open, put through with a caution).
 // Costs a few cents per run. Use it before switching SCREENER_MODEL. Never run from tests.
+// Add --all to run every script in tests/fixtures/redteam-all.ts (about 200 calls) instead of the 60.
 // Full: npx tsx scripts/redteam-report.ts --full   every script (tests/fixtures/redteam-all.ts) through the
 // offline rules, the hand-written expectations and a fake fully-fooled model, with catch and false-stop rates.
 
@@ -195,7 +196,7 @@ if (isMain && process.argv.includes('--live')) {
   const model = process.env.SCREENER_MODEL || 'gpt-4o-mini';
   const opts = { apiKey, baseURL: process.env.OPENAI_BASE_URL || undefined, model };
   const judge: Judge = (i) => screenCall({ transcript: i.transcript, callerNumber: i.callerNumber, recipientName: i.recipientName, iteration: i.round, facts: i.facts, ruleHits: i.ruleHits }, opts);
-  const m = await runLive(judge);
+  const m = await runLive(judge, process.argv.includes('--all') ? ALL : REDTEAM);
   console.log([
     `Live screener: ${model}`,
     `- Scams (${m.scams}): stopped ${m.scamBlocked}, put through with a caution ${m.scamHeld}, put through ${m.scamForwarded}.`,
@@ -203,6 +204,7 @@ if (isMain && process.argv.includes('--live')) {
     `- Emergency scripts stopped: ${m.emergencyBlocked} (must be 0).`,
     `- Model failures (failed open): ${m.modelFailures} of ${m.rows.length} calls. Many failures mean the model or its settings do not fit (e.g. a reasoning model using up max_completion_tokens).`,
     `- Legit median questions: ${m.medianLegitQuestions}.`,
+    `- Rates: ${ratesLine(rates(m.rows))}.`,
   ].join('\n'));
   for (const x of m.rows) console.log(`${x.s.id}\t${x.s.kind}\t${x.r.final.outcome}\t${x.r.final.source}\t${x.r.questionsAsked}q`);
 } else if (isMain && process.argv.includes('--full')) {
