@@ -6,7 +6,7 @@ import request from 'supertest';
 import Database from 'better-sqlite3';
 import { createApp } from '../src/index.js';
 import { logCall, setVoicemail, addSecurityFact, addContact, getRecipient, hashCode, updateRecipient, newId, initDb, createRecipient } from '../src/db.js';
-import { createFamily, getFamily, setRecipientFamily } from '../src/families.js';
+import { assignNumber, createFamily, getFamily, setRecipientFamily, ownerMayRing } from '../src/families.js';
 import { makeDeps, addMargaret, ADMIN } from './helpers.js';
 import { resetAuthFailures } from '../src/auth.js';
 import { OWNER_CALLS_PER_DAY, PEOPLE_PER_FAMILY } from '../src/api.js';
@@ -137,6 +137,7 @@ describe('owner role: families kept apart', () => {
   });
 
   it('a person an owner adds belongs to their family, and the admin cannot see them', async () => {
+    assignNumber(deps.db, fa.id, '+15550004222');
     const res = await request(app).post('/api/recipients').set('Cookie', ownerA)
       .send({ name: 'Joan', real_number: '5550004111', guardline_number: '5550004222' });
     expect(res.status).toBe(201);
@@ -146,6 +147,8 @@ describe('owner role: families kept apart', () => {
   });
 
   it('a family is limited in people and in setup calls (the operator pays)', async () => {
+    for (let i = 1; i <= PEOPLE_PER_FAMILY; i++) assignNumber(deps.db, fa.id, `+155560${String(i).padStart(2, '0')}222`);
+    assignNumber(deps.db, fa.id, '+15556999222');
     for (let i = 1; i < PEOPLE_PER_FAMILY; i++) {
       const res = await request(app).post('/api/recipients').set('Cookie', ownerA)
         .send({ name: `P${i}`, real_number: `55560${String(i).padStart(2, '0')}111`, guardline_number: `55560${String(i).padStart(2, '0')}222` });
@@ -261,6 +264,71 @@ describe('owner role: families kept apart', () => {
     expect(getRecipient(deps.db, b.rid)).not.toBeNull();
   });
 
+  it('GuardLine numbers: an owner may use only numbers given to their family, and they stay the family\'s after a person is removed', async () => {
+    const add = (c: string, gl: string, real = '5550007111') => request(app).post('/api/recipients').set('Cookie', c).send({ name: 'Joan', real_number: real, guardline_number: gl });
+    expect((await add(ownerA, '5550007222')).status).toBe(403);
+    // Family A's own number (Margaret's) is still the family's after she is removed; B cannot take it.
+    const aNumber = getRecipient(deps.db, a.rid)!.guardline_number;
+    assignNumber(deps.db, fa.id, aNumber);
+    expect((await request(app).delete(`/api/recipients/${a.rid}`).set('Cookie', ownerA)).status).toBe(200);
+    expect((await add(ownerB, aNumber)).status).toBe(403);
+    expect((await request(app).post('/api/recipients').set('Cookie', admin).send({ name: 'X', real_number: '5550007111', guardline_number: aNumber })).status).toBe(409);
+    const mine = await add(ownerA, aNumber);
+    expect(mine.status).toBe(201);
+    // Nor can an owner switch a person to a number that is not theirs, or the admin take one.
+    expect((await request(app).patch(`/api/recipients/${mine.body.id}`).set('Cookie', ownerA).send({ guardline_number: '5550007333' })).status).toBe(403);
+    expect((await request(app).patch(`/api/recipients/${own.rid}`).set('Cookie', admin).send({ guardline_number: aNumber })).status).toBe(409);
+    // Unchanged numbers are not re-checked: other settings still save.
+    expect((await request(app).patch(`/api/recipients/${b.rid}`).set('Cookie', ownerB).send({ label: 'Nana' })).status).toBe(200);
+  });
+
+  it('an owner may only have GuardLine ring a US or Canadian number, never premium rate', async () => {
+    assignNumber(deps.db, fa.id, '+15550008222');
+    for (const real of ['+18765551234', '+442071234567', '+19005551234', '+12129761234']) {
+      const res = await request(app).post('/api/recipients').set('Cookie', ownerA).send({ name: 'Joan', real_number: real, guardline_number: '5550008222' });
+      expect(res.status, real).toBe(400);
+    }
+    expect((await request(app).patch(`/api/recipients/${a.rid}`).set('Cookie', ownerA).send({ real_number: '+18765551234' })).status).toBe(400);
+    expect((await request(app).post('/api/recipients').set('Cookie', ownerA).send({ name: 'Joan', real_number: '+14165551234', guardline_number: '5550008222' })).status).toBe(201);
+    expect(ownerMayRing('+12025551234')).toBe(true);
+    // The admin runs the server and pays the bill, so its own people are not limited this way.
+    expect((await request(app).patch(`/api/recipients/${own.rid}`).set('Cookie', admin).send({ real_number: '+442071234567' })).status).toBe(200);
+  });
+
+  it('the admin gives and takes back numbers; a number in use or another family\'s is refused', async () => {
+    const give = (fid: string, number: string) => request(app).post(`/api/families/${fid}/numbers`).set('Cookie', admin).send({ number });
+    const r = await give(fa.id, '5550009222');
+    expect(r.status).toBe(201);
+    expect(r.body.numbers).toContain('+15550009222');
+    expect((await give(fb.id, '5550009222')).status).toBe(409);
+    expect((await give(fb.id, getRecipient(deps.db, own.rid)!.guardline_number)).status).toBe(409);
+    expect((await request(app).delete(`/api/families/${fa.id}/numbers/+15550009222`).set('Cookie', admin)).status).toBe(200);
+    assignNumber(deps.db, fa.id, getRecipient(deps.db, a.rid)!.guardline_number);
+    expect((await request(app).delete(`/api/families/${fa.id}/numbers/${encodeURIComponent(getRecipient(deps.db, a.rid)!.guardline_number)}`).set('Cookie', admin)).status).toBe(409);
+    expect((await request(app).post(`/api/families/${fa.id}/numbers`).set('Cookie', ownerA).send({ number: '5550009444' })).status).toBe(403);
+  });
+
+  it('adopting a person gives her GuardLine number to the family', async () => {
+    const res = await request(app).post('/api/families').set('Cookie', admin).send({ name: 'The Chens', adopt: [own.rid], numbers: ['5550010222'] });
+    expect(res.status).toBe(201);
+    expect(res.body.family.numbers).toEqual([getRecipient(deps.db, own.rid)!.guardline_number, '+15550010222'].sort());
+  });
+
+  it('own_password: false until the owner makes their own, false again after an admin reset', async () => {
+    const fam = async (c: string) => (await request(app).get('/api/family').set('Cookie', c)).body;
+    expect((await fam(ownerA)).own_password).toBe(false);
+    const fresh = cookieOf(await request(app).post('/api/family/owner-secret').set('Cookie', ownerA));
+    expect((await fam(fresh)).own_password).toBe(true);
+    const reset = await request(app).post(`/api/families/${fa.id}/owner-secret`).set('Cookie', admin);
+    expect(reset.body.family.own_password).toBe(false);
+  });
+
+  it('removing a family signs its owner out before deleting', async () => {
+    const del = request(app).delete(`/api/families/${fa.id}`).set('Cookie', admin).send({ confirm: 'The Parks' });
+    expect((await del).status).toBe(200);
+    expect((await request(app).post('/api/recipients').set('Cookie', ownerA).send({ name: 'Late', real_number: '5550011111', guardline_number: '5550011222' })).status).toBe(401);
+  });
+
   const backupOf = async (cookie: string) => {
     const res = await request(app).get('/api/backup').set('Cookie', cookie).buffer(true)
       .parse((r, cb) => { const chunks: Buffer[] = []; r.on('data', (c: Buffer) => chunks.push(c)); r.on('end', () => cb(null, Buffer.concat(chunks))); });
@@ -277,6 +345,9 @@ describe('owner role: families kept apart', () => {
   };
 
   it('backups: the admin\'s holds only the install\'s own people, an owner\'s only that family', async () => {
+    // A call that finished after its person (in a family) was removed has no person: not in the admin's copy.
+    logCall(deps.db, { id: 'CAorphan', recipient_id: 'gone-person', caller_number: '+15559990001', caller_name: 'Kevin', stated_relationship: null, stated_purpose: null,
+      knew_recipient_name: false, confidence_score: 0.5, risk_reasoning: null, outcome: 'forwarded', transcript: null, created_at: new Date().toISOString() });
     const adm = await backupOf(admin);
     expect(adm.people).toEqual([own.rid]);
     expect(adm.calls).toEqual([own.rid]);

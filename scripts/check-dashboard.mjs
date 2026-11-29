@@ -66,6 +66,7 @@ async function api(route) {
   if (p === '/logout') { S.loggedIn = false; return json(route, 200, { ok: true }); }
   if (!hasCookie) return json(route, 401, { error: 'Sign in first.' });
   if (p === '/me') return json(route, 200, S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' });
+  if (p === '/families') return json(route, 200, []); // lane G2: the admin's families card
   if (p === '/service-status') return json(route, 200, { ok: S.svcOk, consecutive_failures: S.svcOk ? 0 : 3, last_failure_at: S.svcOk ? null : iso(2), last_success_at: iso(30) });
   if (p === '/backup') return S.backupFail ? json(route, 404, { error: 'Sample: there is no real database to download.' }) : route.fulfill({ status: 200, contentType: 'application/vnd.sqlite3', headers: { 'content-disposition': 'attachment; filename="guardline-test.db"' }, body: Buffer.from('SQLite format 3') });
   if (p === '/doctor') return json(route, S.role === 'admin' ? 200 : 403, S.role === 'admin' ? { checks: [{ name: "GuardLine's web address", level: 'ok', detail: 'PUBLIC_BASE_URL is set.' }, { name: 'Twilio', level: 'warn', detail: 'The account balance is low.', fix: 'Add credit in the Twilio Console.' }, { name: 'OpenAI account', level: 'fail', detail: 'OpenAI refused the key.', fix: 'Check the OpenAI key and credit, then restart GuardLine.' }] } : { error: 'Not allowed.' });

@@ -71,7 +71,7 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   const people = listRecipients(db);
   try {
     const type = await control.accountType();
-    const who = people[0]?.label || 'them';
+    const who = people.find(r => !r.family_id)?.label || 'them';
     if (type === 'full') checks.push(ok('Twilio account', 'Upgraded (not a trial). This check cannot see your balance: open Billing in the Twilio Console and turn on auto-recharge.'));
     else if (type === 'trial') checks.push(fail('Twilio account', 'This is a Twilio trial account.', `Upgrade it in the Twilio Console (Billing). On a trial, callers hear a trial message and GuardLine cannot ring ${who}.`));
     else checks.push(fail('Twilio account', 'Twilio did not answer.', 'The Twilio Account SID or Auth Token may be wrong, or the account is closed. Check them in the Twilio Console.'));
@@ -121,11 +121,13 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   // ntfy
   const servers = [...new Set(people.map(r => r.ntfy_server))];
   for (const s of servers) {
+    // A server only families use is named for what it is, not by its address (the admin does not see a family's settings).
+    const shown = people.some(r => r.ntfy_server === s && !r.family_id) ? s : "A family's alert server";
     try {
       const res = await f(`${s.replace(/\/+$/, '')}/v1/health`, { signal: AbortSignal.timeout(5000) });
-      checks.push(res.ok ? ok('Alerts to your phone', `${s} is reachable.`) : warn('Alerts to your phone', `${s} answered with an error.`, 'Press "Send a test alert" in Settings to check.'));
+      checks.push(res.ok ? ok('Alerts to your phone', `${shown} is reachable.`) : warn('Alerts to your phone', `${shown} answered with an error.`, 'Press "Send a test alert" in Settings to check.'));
     } catch {
-      checks.push(warn('Alerts to your phone', `Could not reach ${s}.`, 'Check the alert address in Settings, then press "Send a test alert".'));
+      checks.push(warn('Alerts to your phone', `Could not reach ${shown}.`, 'Check the alert address in Settings, then press "Send a test alert".'));
     }
   }
 

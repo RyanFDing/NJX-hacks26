@@ -22,9 +22,10 @@ import {
 import { buildAlert, sendAlert } from './alerts.js';
 import { authBlocked, canAccess, cookieHeader, isManager, login, makeSessionToken, noteAuthFailure, requireAdmin, requireManager, requireSession } from './auth.js';
 import {
-  createFamily, deleteFamilyRow, FamilyError, familyRecipientIds, getFamily, listFamilies, renameFamily, rotateOwnerSecret,
-  setRecipientFamily, toPublicFamily, trimBackup,
+  assignNumber, createFamily, deleteFamilyRow, FamilyError, familyRecipientIds, getFamily, listFamilies, numberFamily, ownerMayRing,
+  renameFamily, rotateOwnerSecret, setRecipientFamily, toPublicFamily, trimBackup, unassignNumber,
 } from './families.js';
+import type { Session } from './auth.js';
 import { normalizeNumber } from './phone.js';
 import { fallbackTwiml } from './twiml.js';
 import { FORWARDING_CODES } from './forwarding-codes.js';
@@ -131,6 +132,25 @@ export function publicCall(c: CallRecord, r?: RecipientRow) {
 export const OWNER_CALLS_PER_DAY = 10;
 export const PEOPLE_PER_FAMILY = 10;
 
+/**
+ * Which numbers this manager may use for a person (null when allowed, else the reason). An owner
+ * may only use a GuardLine number the admin gave their family, and may only have GuardLine ring a
+ * US or Canadian number that is not premium rate. The admin may not use a number given to a family.
+ */
+function numberRule(db: Database.Database, s: Session, numbers: { guardline?: string; real?: string }): { status: number; error: string } | null {
+  if (numbers.guardline !== undefined) {
+    const fam = numberFamily(db, numbers.guardline);
+    if (s.role === 'owner' && fam !== s.familyId) {
+      return { status: 403, error: 'That GuardLine number is not one of your family\'s. Ask the person who runs this server to give your family a number.' };
+    }
+    if (s.role === 'admin' && fam) return { status: 409, error: 'That GuardLine number belongs to a family on this server.' };
+  }
+  if (s.role === 'owner' && numbers.real !== undefined && !ownerMayRing(numbers.real)) {
+    return { status: 400, error: 'Her real number must be a US or Canadian number.' };
+  }
+  return null;
+}
+
 export function createApiRouter(deps: ApiDeps): Router {
   const { db, config, control } = deps;
   const router = Router();
@@ -213,8 +233,12 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (adopt !== undefined && (!Array.isArray(adopt) || adopt.length > 50 || !adopt.every(a => typeof a === 'string'))) {
       return bad(res, 400, 'adopt must be a list of person ids.');
     }
+    const rawNumbers = req.body?.numbers;
+    if (rawNumbers !== undefined && (!Array.isArray(rawNumbers) || rawNumbers.length > 20)) return bad(res, 400, 'numbers must be a list of up to 20 GuardLine numbers.');
+    const numbers = (rawNumbers ?? []).map((n: unknown) => normalizeNumber(typeof n === 'string' ? n : null));
+    if (numbers.some((n: string | null) => !n)) return bad(res, 400, 'One of the numbers does not look right.');
     try {
-      const { family, secret } = createFamily(db, name, adopt ?? []);
+      const { family, secret } = createFamily(db, name, adopt ?? [], numbers);
       res.status(201).json({ family: toPublicFamily(db, family), owner_secret: secret });
     } catch (err) {
       if (err instanceof FamilyError) return bad(res, 400, err.message);
@@ -234,6 +258,26 @@ export function createApiRouter(deps: ApiDeps): Router {
     res.json(toPublicFamily(db, getFamily(db, String(req.params.fid))!));
   });
 
+  // GuardLine (Twilio) numbers the family may use. The admin buys them in Twilio and gives them here.
+  router.post('/families/:fid/numbers', (req, res) => {
+    const n = normalizeNumber(req.body?.number);
+    if (!n) return bad(res, 400, 'Please enter the GuardLine (Twilio) number, like 555 123 4567.');
+    try { assignNumber(db, String(req.params.fid), n); } catch (err) {
+      if (err instanceof FamilyError) return bad(res, 409, err.message);
+      throw err;
+    }
+    res.status(201).json(toPublicFamily(db, getFamily(db, String(req.params.fid))!));
+  });
+  router.delete('/families/:fid/numbers/:number', (req, res) => {
+    const n = normalizeNumber(String(req.params.number));
+    if (!n) return bad(res, 404, 'Not found.');
+    try { if (!unassignNumber(db, String(req.params.fid), n)) return bad(res, 404, 'Not found.'); } catch (err) {
+      if (err instanceof FamilyError) return bad(res, 409, err.message);
+      throw err;
+    }
+    res.json(toPublicFamily(db, getFamily(db, String(req.params.fid))!));
+  });
+
   // A lost owner secret. Ends the owner's sessions and is shown to the owner (owner_reset_at), so
   // an admin cannot quietly sign in as a family.
   router.post('/families/:fid/owner-secret', (req, res) => {
@@ -245,13 +289,17 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.delete('/families/:fid', async (req, res) => {
     const f = getFamily(db, String(req.params.fid))!;
     if (req.body?.confirm !== f.name) return bad(res, 400, `To remove this family and all of its calls, send its name as "confirm".`);
+    // Sign the owner out first, so no one adds a person while this runs.
+    rotateOwnerSecret(db, f.id, true);
     let people = 0, recordings = 0, recordings_pending = 0, fallbacks_left = 0;
-    for (const rid of familyRecipientIds(db, f.id)) {
-      const r = getRecipient(db, rid);
-      if (!r) continue;
-      const out = await removePerson(r);
-      people++; recordings += out.recordings; recordings_pending += out.recordings_pending;
-      if (r.fallback_flow_sid && !out.fallback_removed) fallbacks_left++;
+    for (let ids = familyRecipientIds(db, f.id); ids.length; ids = familyRecipientIds(db, f.id)) {
+      for (const rid of ids) {
+        const r = getRecipient(db, rid);
+        if (!r) continue;
+        const out = await removePerson(r);
+        people++; recordings += out.recordings; recordings_pending += out.recordings_pending;
+        if (r.fallback_flow_sid && !out.fallback_removed) fallbacks_left++;
+      }
     }
     deleteFamilyRow(db, f.id);
     res.json({ ok: true, people, recordings, recordings_pending, fallbacks_left });
@@ -289,6 +337,8 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (!real_number) return bad(res, 400, 'Please enter her real phone number, like 555 123 4567.');
     if (!guardline_number) return bad(res, 400, 'Please enter the GuardLine (Twilio) number, like 555 123 4567.');
     if (real_number === guardline_number) return bad(res, 400, 'Her real number and the GuardLine number must be different.');
+    const rule = numberRule(db, req.session!, { guardline: guardline_number, real: real_number });
+    if (rule) return bad(res, rule.status, rule.error);
     if (listRecipients(db).some(o => o.real_number === guardline_number || o.guardline_number === real_number)) {
       return bad(res, 409, "That number is already someone's real number or GuardLine number here.");
     }
@@ -378,6 +428,11 @@ export function createApiRouter(deps: ApiDeps): Router {
     const real = (patch.real_number as string | undefined) ?? cur.real_number;
     const gl = (patch.guardline_number as string | undefined) ?? cur.guardline_number;
     if (real === gl) return bad(res, 400, 'Her real number and the GuardLine number must be different.');
+    const rule = numberRule(db, req.session!, {
+      guardline: patch.guardline_number !== undefined && patch.guardline_number !== cur.guardline_number ? gl : undefined,
+      real: patch.real_number !== undefined && patch.real_number !== cur.real_number ? real : undefined,
+    });
+    if (rule) return bad(res, rule.status, rule.error);
     if (listRecipients(db).some(o => o.id !== cur.id && (o.real_number === gl || o.guardline_number === real))) {
       return bad(res, 409, "That number is already someone's real number or GuardLine number here.");
     }

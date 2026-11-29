@@ -21,6 +21,8 @@ export interface FamilyRow {
   owner_secret_hash: string;
   /** When the install admin last issued a new owner secret (null if only the owner ever set it). */
   owner_reset_at: string | null;
+  /** When the owner last chose their own secret; null while they still use one the admin handed over. */
+  owner_chose_at: string | null;
   created_at: string;
 }
 
@@ -28,7 +30,11 @@ export interface PublicFamily {
   id: string;
   name: string;
   owner_reset_at: string | null;
+  /** The owner has made their own secret since the admin last handed one over, so the admin does not know it. */
+  own_password: boolean;
   created_at: string;
+  /** The GuardLine (Twilio) numbers the admin gave this family. Only these can be a family person's GuardLine number. */
+  numbers: string[];
   people: number;
   live: number;
   /** Every person in the family has the Twilio fallback set (so a dead server still rings them). */
@@ -49,6 +55,17 @@ export function initFamilies(db: DB): void {
   const cols = (db.prepare('PRAGMA table_info(recipients)').all() as { name: string }[]).map(c => c.name);
   if (!cols.includes('family_id')) db.exec('ALTER TABLE recipients ADD COLUMN family_id TEXT REFERENCES families(id)');
   db.exec('CREATE INDEX IF NOT EXISTS recipients_family ON recipients (family_id)');
+  if (!(db.prepare('PRAGMA table_info(families)').all() as { name: string }[]).some(c => c.name === 'owner_chose_at')) {
+    db.exec('ALTER TABLE families ADD COLUMN owner_chose_at TEXT');
+  }
+  // GuardLine numbers belong to a family, not to a person, so removing a person never frees her
+  // number for another family whose callers would then reach them (security review G2 #1, #2).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS family_numbers (
+      number TEXT PRIMARY KEY,
+      family_id TEXT NOT NULL REFERENCES families(id)
+    )
+  `);
 }
 
 /** Owner secrets are random and long (about 160 bits), so a plain salted SHA-256 is enough to store them. */
@@ -75,8 +92,8 @@ export function toPublicFamily(db: DB, f: FamilyRow): PublicFamily {
                                SUM(fallback_set = 0) AS no_fallback FROM recipients WHERE family_id = ?`).get(f.id) as
     { people: number; live: number | null; no_fallback: number | null };
   return {
-    id: f.id, name: f.name, owner_reset_at: f.owner_reset_at, created_at: f.created_at,
-    people: c.people, live: c.live ?? 0, fallback_set: c.people > 0 && !c.no_fallback,
+    id: f.id, name: f.name, owner_reset_at: f.owner_reset_at, own_password: !!f.owner_chose_at, created_at: f.created_at,
+    numbers: familyNumbers(db, f.id), people: c.people, live: c.live ?? 0, fallback_set: c.people > 0 && !c.no_fallback,
   };
 }
 
@@ -89,7 +106,7 @@ export function listFamilies(db: DB): FamilyRow[] {
  * family yet into it: that is the migration path for an install that already protects several
  * families under the admin. Once moved, the admin can no longer read their calls.
  */
-export function createFamily(db: DB, name: string, adopt: string[] = []): { family: FamilyRow; secret: string } {
+export function createFamily(db: DB, name: string, adopt: string[] = [], numbers: string[] = []): { family: FamilyRow; secret: string } {
   const secret = newOwnerSecret();
   const id = newId();
   db.transaction(() => {
@@ -97,19 +114,66 @@ export function createFamily(db: DB, name: string, adopt: string[] = []): { fami
     const move = db.prepare('UPDATE recipients SET family_id = ? WHERE id = ? AND family_id IS NULL');
     for (const rid of adopt) {
       if (move.run(id, rid).changes !== 1) throw new FamilyError(`No unassigned person with id ${rid}.`);
+      // An adopted person keeps her GuardLine number, which now belongs to the family.
+      const r = db.prepare('SELECT guardline_number FROM recipients WHERE id = ?').get(rid) as { guardline_number: string };
+      assignNumber(db, id, r.guardline_number);
     }
+    for (const n of numbers) assignNumber(db, id, n);
   })();
   return { family: getFamily(db, id)!, secret };
 }
 
 export class FamilyError extends Error {}
 
-/** Replace the owner secret. `byAdmin` records the reset so the owner can see it happened. */
+/**
+ * Replace the owner secret. `byAdmin` records the reset so the owner can see it happened, and
+ * marks the family as using a secret the admin knows until the owner makes their own.
+ */
 export function rotateOwnerSecret(db: DB, familyId: string, byAdmin: boolean): string {
   const secret = newOwnerSecret();
-  db.prepare(`UPDATE families SET owner_secret_hash = ?, owner_reset_at = CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE owner_reset_at END WHERE id = ?`)
-    .run(hashOwnerSecret(secret), byAdmin ? 1 : 0, familyId);
+  const now = new Date().toISOString();
+  if (byAdmin) db.prepare('UPDATE families SET owner_secret_hash = ?, owner_reset_at = ?, owner_chose_at = NULL WHERE id = ?').run(hashOwnerSecret(secret), now, familyId);
+  else db.prepare('UPDATE families SET owner_secret_hash = ?, owner_chose_at = ? WHERE id = ?').run(hashOwnerSecret(secret), now, familyId);
   return secret;
+}
+
+// ── GuardLine numbers ────────────────────────────────────────────────────────
+
+export function familyNumbers(db: DB, familyId: string): string[] {
+  return (db.prepare('SELECT number FROM family_numbers WHERE family_id = ? ORDER BY number').all(familyId) as { number: string }[]).map(r => r.number);
+}
+
+/** The family a GuardLine number was given to, or null if it is the install's own. */
+export function numberFamily(db: DB, number: string): string | null {
+  return (db.prepare('SELECT family_id FROM family_numbers WHERE number = ?').get(number) as { family_id: string } | undefined)?.family_id ?? null;
+}
+
+/** Give a GuardLine number to a family. Refused if another family has it or one of the install's own people uses it. */
+export function assignNumber(db: DB, familyId: string, number: string): void {
+  const owner = numberFamily(db, number);
+  if (owner === familyId) return;
+  if (owner) throw new FamilyError(`${number} already belongs to another family.`);
+  const user = db.prepare('SELECT family_id FROM recipients WHERE guardline_number = ? OR real_number = ?').get(number, number) as { family_id: string | null } | undefined;
+  if (user && user.family_id !== familyId) throw new FamilyError(`${number} is already used by someone on this server.`);
+  db.prepare('INSERT INTO family_numbers (number, family_id) VALUES (?, ?)').run(number, familyId);
+}
+
+/** Take a number back from a family. Refused while one of its people uses it. */
+export function unassignNumber(db: DB, familyId: string, number: string): boolean {
+  if (db.prepare('SELECT 1 FROM recipients WHERE guardline_number = ?').get(number)) {
+    throw new FamilyError(`${number} is still a protected person's GuardLine number. The family must remove that person first.`);
+  }
+  return db.prepare('DELETE FROM family_numbers WHERE number = ? AND family_id = ?').run(number, familyId).changes > 0;
+}
+
+// Countries that share +1 but are not the US or Canada, and premium-rate codes. An owner is not
+// the operator, so forwarding her calls must not reach a number billed at international or
+// premium rates on the operator's account (security review G2 #3).
+const NOT_US_CA = new Set(['242', '246', '264', '268', '284', '345', '441', '473', '649', '658', '664', '721', '758', '767', '784', '809', '829', '849', '868', '869', '876', '900']);
+/** Whether a family owner may set this as the number GuardLine rings: a US or Canadian number, not premium rate. */
+export function ownerMayRing(n: string): boolean {
+  const m = /^\+1([2-9]\d\d)(\d{3})\d{4}$/.exec(n);
+  return !!m && !NOT_US_CA.has(m[1]) && m[2] !== '976';
 }
 
 export function renameFamily(db: DB, familyId: string, name: string): void {
@@ -126,6 +190,7 @@ export function familyRecipientIds(db: DB, familyId: string): string[] {
 
 /** Remove the family row; its people must already be deleted. */
 export function deleteFamilyRow(db: DB, familyId: string): void {
+  db.prepare('DELETE FROM family_numbers WHERE family_id = ?').run(familyId);
   db.prepare('DELETE FROM families WHERE id = ?').run(familyId);
   db.prepare("DELETE FROM meta WHERE key = ?").run(`logout_epoch:owner:${familyId}`);
 }
@@ -141,8 +206,9 @@ export function trimBackup(copy: DB, familyId: string | null): void {
   const keep = familyId === null ? 'family_id IS NULL' : 'family_id IS @fid';
   const params = familyId === null ? {} : { fid: familyId };
   // The admin's copy keeps rows with no person (old hackathon rows are the install's); an owner's does not.
+  // Rows of a person removed while a call was still finishing have no person any more: drop those too.
   const drop = familyId === null
-    ? 'recipient_id IN (SELECT id FROM recipients WHERE family_id IS NOT NULL)'
+    ? 'recipient_id IS NOT NULL AND recipient_id NOT IN (SELECT id FROM recipients WHERE family_id IS NULL)'
     : 'recipient_id IS NULL OR recipient_id NOT IN (SELECT id FROM recipients WHERE family_id = @fid)';
   copy.transaction(() => {
     for (const t of ['calls', 'whitelist', 'security_context']) copy.prepare(`DELETE FROM ${t} WHERE ${drop}`).run(params);
@@ -150,6 +216,7 @@ export function trimBackup(copy: DB, familyId: string | null): void {
     if (familyId === null) copy.prepare("UPDATE families SET owner_secret_hash = 'removed-' || id").run();
     else {
       copy.prepare('DELETE FROM families WHERE id != @fid').run(params);
+      copy.prepare('DELETE FROM family_numbers WHERE family_id != @fid').run(params);
       copy.prepare("UPDATE families SET owner_secret_hash = 'removed-' || id").run();
       // Twilio recording ids waiting to be deleted are the install's, not the family's.
       copy.prepare('DELETE FROM pending_recording_deletes').run();
