@@ -235,6 +235,15 @@ describe('owner role: families kept apart', () => {
     expect((await request(app).get('/api/family').set('Cookie', owner)).body.owner_reset_at).toEqual(expect.any(String));
   });
 
+  it('a correct family password still signs in while sign-ins are locked out; wrong ones count', async () => {
+    for (let i = 0; i < 11; i++) await request(app).post('/api/login').send({ secret: `gl-owner-wrong${i}` });
+    expect((await request(app).post('/api/login').send({ secret: 'gl-owner-wrong-again' })).status).toBe(429);
+    expect((await request(app).post('/api/login').send({ secret: ADMIN })).status).toBe(429);
+    const ok = await request(app).post('/api/login').send({ secret: fa.secret });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ role: 'owner', familyId: fa.id });
+  });
+
   it('owner logout ends that family\'s owner sessions only', async () => {
     const other = cookieOf(await request(app).post('/api/login').send({ secret: fa.secret }));
     await request(app).post('/api/logout').set('Cookie', ownerA);

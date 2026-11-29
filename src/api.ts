@@ -22,7 +22,7 @@ import {
 import { buildAlert, sendAlert } from './alerts.js';
 import { authBlocked, canAccess, cookieHeader, isManager, login, makeSessionToken, noteAuthFailure, requireAdmin, requireManager, requireSession } from './auth.js';
 import {
-  assignNumber, createFamily, deleteFamilyRow, FamilyError, familyRecipientIds, getFamily, listFamilies, numberFamily, ownerMayRing,
+  assignNumber, createFamily, deleteFamilyRow, FamilyError, familyRecipientIds, getFamily, getFamilyByOwnerSecret, listFamilies, numberFamily, ownerMayRing,
   renameFamily, rotateOwnerSecret, setRecipientFamily, toPublicFamily, trimBackup, unassignNumber,
 } from './families.js';
 import type { Session } from './auth.js';
@@ -176,8 +176,18 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   // ── Sessions ──
   router.post('/login', (req, res) => {
+    // A correct family password always works, even during a lockout: it is 192 random bits, so
+    // letting it through helps no guesser, and a stranger's wrong tries cannot lock families out
+    // (security review G2 #8). Wrong ones still count below.
+    const secret = req.body?.secret;
+    const owner = typeof secret === 'string' && secret.length <= 200 ? getFamilyByOwnerSecret(db, secret.trim()) : null;
+    if (owner) {
+      const s = { role: 'owner' as const, familyId: owner.id };
+      res.setHeader('Set-Cookie', cookieHeader(makeSessionToken(s, db, config), config));
+      return res.json(s);
+    }
     if (authBlocked(req)) return bad(res, 429, 'Too many tries. Wait 15 minutes.');
-    const s = login(req.body?.secret, db, config);
+    const s = login(secret, db, config);
     if (!s) {
       noteAuthFailure(req);
       return bad(res, 401, 'That password or family code is not right.');
