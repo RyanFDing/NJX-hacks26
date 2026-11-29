@@ -539,7 +539,7 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
     const choice = curRec && curRec.consent_at ? ` (${L}'s choice)` : '';
     if (c.outcome === 'missed') { t1 = missedText(c, L); }
     else if (c.outcome === 'whitelisted') { t1 = 'Saved number'; t2.push(h('span', {}, 'Rang straight through. Not screened.')); }
-    else { t1 = 'Put through'; t2.push(h('span', {}, `No details kept${choice}.`)); }
+    else { t1 = c.decision_source === 'direct' ? callLabel(c) : 'Put through'; t2.push(h('span', {}, `No details kept${choice}.`)); }
   } else {
     const shown = callerShown(c);
     let who = c.caller_name && shown ? `${c.caller_name} · ${callerText(c)}` : callerText(c);
@@ -599,9 +599,9 @@ async function viewHome(rid) {
       recent.length && h('section', { class: 'notice warn', 'aria-labelledby': 'caution-h' },
         h('h2', { id: 'caution-h', style: 'margin-top:0' }, recent.every((c) => c.decision_source === 'direct') ? 'A call was not checked' : 'A call came through with a caution'),
         recent.map((c) => h('div', {},
-          h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : 'Unknown number'}, ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `GuardLine had a problem, so it rang ${L} without a check.` : `${L} heard a warning on the call.`}`),
-          h('p', { class: 'small' }, c.decision_source === 'direct' ? `Most calls are fine. Check on ${L} if you don't know the number.` : `If you call, ask how ${L} is first.`),
-          h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`), h('a', { class: 'btn', href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))))),
+          h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : c.details_kept === false ? 'A call' : 'Unknown number'}, ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `GuardLine had a problem, so it rang ${L} without a check.` : `${L} heard a warning on the call.`}`),
+          h('p', { class: 'small' }, c.decision_source !== 'direct' ? `If you call, ask how ${L} is first.` : c.details_kept === false ? `Most calls are fine. No details were kept (${L}'s choice). If you are unsure, check on ${L}.` : `Most calls are fine. Check on ${L} if you don't know the number.`),
+          h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`), c.details_kept !== false && h('a', { class: 'btn', href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))))),
       !rec.declined_at && h('h2', {}, 'Voice messages'),
       !rec.declined_at && (vms.length ? callList(rid, vms, { withTrust: true, withPlayer: true }) : h('p', { class: 'muted' }, 'No voice messages.')),
       !rec.declined_at && h('h2', {}, 'Callers who hung up'),
@@ -663,7 +663,7 @@ async function viewCall(rid, id) {
     h('a', { class: 'back', href: `#/p/${e}` }, '← All calls'),
     h('div', { class: `verdict ${oclass(c.outcome)}` }, outcomeIcon(c.outcome),
       h('div', {}, h('h2', { class: 'vt' }, callLabel(c), sureText(c) && h('span', { class: 'visually-hidden' }, '. '), sureText(c) && h('span', { class: 'small muted', style: 'font-weight:400;margin-left:8px' }, sureText(c))),
-        kept ? h('p', {}, why) : h('p', {}, c.outcome === 'missed' ? missedText(c, L) : `No details kept${rec && rec.consent_at ? ` (${L}'s choice)` : ''}.`),
+        kept ? h('p', {}, why) : h('p', {}, c.outcome === 'missed' ? missedText(c, L) : `${c.decision_source === 'direct' ? `GuardLine had a problem, so it rang ${L} without a check. ` : ''}No details kept${rec && rec.consent_at ? ` (${L}'s choice)` : ''}.`),
         flags.length > 0 && h('ul', { class: 'chips', 'aria-label': 'Warning signs' }, flags.map((f) => h('li', {}, f))))),
     kept && h('div', { class: 'card' }, h('dl', { class: 'facts' },
       dt('When', dayTime(c.created_at)),
@@ -1485,7 +1485,7 @@ async function step8() {
     h('h2', {}, `3. ${L}'s answer`), statusEl, h('p', {}, fallback),
     turnOnSec, phoneSec,
     testSec), { next: nextB, skip, title: `Ask ${L} and turn it on` });
-  let shown = false; let lastKey = ''; let testCallId = null;
+  let shown = false; let lastKey = ''; let testCallId = null; let lastDirectId = null;
   const poll = async (force) => {
     if (document.hidden && !force) return;
     try {
@@ -1510,17 +1510,18 @@ async function step8() {
       }
       if (rec.live_at) {
         const calls = await api('GET', `/recipients/${e}/calls?since=${encodeURIComponent(since)}&limit=5`);
-        if (calls.length && !shown) {
-          shown = true; wiz.testSeen[rid] = true;
+        if (calls.length && !shown && calls[0].id !== lastDirectId) {
           const c = calls[0];
           const direct = c.decision_source === 'direct';
+          // An unchecked call is not the test: keep waiting for the next call (CODE-REVIEW-4 M2).
+          if (direct) lastDirectId = c.id; else { shown = true; wiz.testSeen[rid] = true; }
           // A call GuardLine did not check proves nothing about screening: not marked as the test (CODE-REVIEW-3 M3).
           testCallId = direct ? null : c.id;
           landed.replaceChildren(h('div', { class: `notice ${direct ? 'warn' : 'ok'}` }, h('p', {}, h('strong', {}, 'The test call arrived.')), h('p', {}, direct ? callLabel(c) : outcomeBadge(c.outcome), c.caller_number ? ` from ${fmtPhone(c.caller_number)}, ${dayTime(c.created_at)}` : ` ${dayTime(c.created_at)}`),
             direct ? h('p', {}, 'GuardLine had a problem and did not check this call. Try the test again.')
               : c.outcome === 'held' && h('p', {}, 'It was put through with a caution. That is fine for a test.'),
             h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))));
-          q.hidden = false; announce('The test call arrived.');
+          q.hidden = direct; announce(direct ? 'The test call arrived, but GuardLine did not check it. Try again.' : 'The test call arrived.');
         }
       }
     } catch (err) { if (err.status !== 401) showError('GuardLine could not check for updates. It will try again.'); }

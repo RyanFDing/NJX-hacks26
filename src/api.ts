@@ -75,7 +75,7 @@ export function publicCall(c: CallRecord, r?: RecipientRow) {
   if (r && !detailsKept(r, c)) {
     return {
       id: c.id, recipient_id: c.recipient_id ?? null, caller_number: null, caller_name: null, stated_purpose: null,
-      outcome: c.outcome, decision_source: null, sure: null, risk_reasoning: null, red_flags: [],
+      outcome: c.outcome, decision_source: c.decision_source === 'direct' ? 'direct' : null, sure: null, risk_reasoning: null, red_flags: [],
       questions_asked: null, screening_ms: null, transcript: null, has_voicemail: !!c.voicemail_sid, voicemail_seconds: null,
       voicemail_text: null, details_kept: false, is_test: !!c.is_test, created_at: c.created_at,
     };

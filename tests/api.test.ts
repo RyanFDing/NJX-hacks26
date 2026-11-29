@@ -361,3 +361,13 @@ describe('API behaviour', () => {
     } finally { globalThis.fetch = original; }
   });
 });
+
+describe('publicCall for an unchecked call with no details kept (CODE-REVIEW-4 m1)', () => {
+  it('still says it was not checked, and shows nothing about the caller', async () => {
+    const { publicCall } = await import('../src/api.js');
+    const r = { visibility: 'concerns' } as any;
+    const c = { id: 'CAd', recipient_id: 'r', caller_number: '', outcome: 'held', decision_source: 'direct', transcript: null, created_at: '2026-01-01T00:00:00Z' } as any;
+    expect(publicCall(c, r)).toMatchObject({ details_kept: false, decision_source: 'direct', caller_number: null });
+    expect(publicCall({ ...c, decision_source: 'screener' }, r).decision_source).toBeNull();
+  });
+});

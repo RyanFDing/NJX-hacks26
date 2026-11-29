@@ -77,7 +77,7 @@ interface Call {
   has_voicemail: boolean;
   voicemail_seconds: number | null;
   voicemail_text: string | null; // written transcript of the voice message (may arrive a few seconds after the message)
-  details_kept: boolean;           // false: listed by her choice with no number, name, reason or transcript
+  details_kept: boolean;           // false: listed by her choice with no number, name, reason or transcript (decision_source is then null, except 'direct' so an unchecked call still says so)
   is_test: boolean;                // the family's own setup test call
   created_at: string;
 }

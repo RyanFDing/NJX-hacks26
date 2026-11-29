@@ -27,7 +27,9 @@ describe('alert texts', () => {
       // Titles go in an HTTP header: no label (a non-Latin label would make the push fail).
       expect(m.title).not.toContain('Mom');
     }
-    expect(buildAlert('held', r)!.body).toContain('Mom took a call GuardLine wasn\'t sure about, and heard a spoken caution first');
+    expect(buildAlert('held', r)!.body).toContain('GuardLine put a call through to Mom that it wasn\'t sure about. If Mom answered, a caution played first.');
+    // Sent before her phone rings: never claims she took the call (CODE-REVIEW-4 M1).
+    expect(buildAlert('held', r)!.body).not.toMatch(/took a call|heard a/);
   });
 });
 

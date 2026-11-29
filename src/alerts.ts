@@ -41,11 +41,11 @@ export function buildAlert(kind: AlertKind, r: Pick<RecipientRow, 'label' | 'ale
   const who = (r.label || 'them').trim();
   switch (kind) {
     case 'held':
-      return { title: "GuardLine: a call it wasn't sure about", body: `${who} took a call GuardLine wasn't sure about, and heard a spoken caution first. If ${who} may still be on that call, phoning now is a good idea. Details are in the app.`, priority: 'high', tags: 'warning' };
+      return { title: "GuardLine: a call it wasn't sure about", body: `GuardLine put a call through to ${who} that it wasn't sure about. If ${who} answered, a caution played first. If ${who} may be on that call now, phoning is a good idea. Details are in the app.`, priority: 'high', tags: 'warning' };
     case 'voicemail':
       return { title: 'GuardLine: message left', body: `A caller GuardLine stopped left a message for ${who}. Listen in case it's real.`, priority: 'high', tags: 'speech_balloon' };
     case 'direct':
-      return { title: "GuardLine: a call wasn't checked", body: `GuardLine had a problem, so a call went straight to ${who} unchecked. Open to see who called.`, priority: 'high', tags: 'warning' };
+      return { title: "GuardLine: a call wasn't checked", body: `GuardLine had a problem, so a call went straight to ${who} unchecked. Open to see.`, priority: 'high', tags: 'warning' };
     case 'voicemail_missed':
       return { title: 'GuardLine: message left', body: `A caller left ${who} a message after ${who} did not pick up. Open to listen.`, priority: 'default', tags: 'speech_balloon' };
     case 'blocked':

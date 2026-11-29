@@ -226,12 +226,15 @@ export class CallFlow {
       // what really happened: it rang her directly, with no caution (QA pass 2, issue 1).
       this.deps.dropStream();
       const planned = { forwarded: 'put through', held: 'put through with a caution', blocked: 'stopped' }[outcome as 'forwarded' | 'held' | 'blocked'] ?? outcome;
-      // Built as a held call, so its details are kept even under her default (CODE-REVIEW-2 m2).
+      // Saved as held so the family sees it was not checked. Its details are kept only when GuardLine
+      // had judged it a concern; one it judged clean keeps nothing under her default, as she was told
+      // (CODE-REVIEW-2 m2, CODE-REVIEW-4 m1).
+      const kept = this.record({ ...gated, outcome: 'held', source: outcome === 'forwarded' ? 'direct' : gated.source }, true);
       this.save({
-        ...this.record({ ...gated, outcome: 'held' }, true),
+        ...kept,
         outcome: 'held',
         decision_source: 'direct',
-        risk_reasoning: `GuardLine meant to ${planned === 'stopped' ? 'stop' : 'put through'} this call${planned === 'put through with a caution' ? ' with a caution' : ''} but could not reach Twilio, so it rang her directly without the caution. ${record.risk_reasoning ?? ''}`.trim(),
+        risk_reasoning: `GuardLine meant to ${planned === 'stopped' ? 'stop' : 'put through'} this call${planned === 'put through with a caution' ? ' with a caution' : ''} but could not reach Twilio, so it rang her directly${planned === 'put through' ? '' : ', with no caution'}. ${kept.caller_number === '' ? '' : record.risk_reasoning ?? ''}`.trim(),
       });
       this.deps.alert('direct', r);
     }
@@ -249,8 +252,9 @@ export class CallFlow {
   private record(gated: GatedDecision, callerSpoke: boolean): CallRecord {
     const r = this.deps.recipient;
     const outcome = gated.outcome!;
-    // Visibility: with "concerns only", calls put through cleanly keep no transcript or details.
-    const minimal = r.visibility === 'concerns' && outcome === 'forwarded';
+    // Visibility: with "concerns only", calls put through cleanly keep no transcript or details, and
+    // so do calls that rang through before GuardLine judged them (source 'direct').
+    const minimal = r.visibility === 'concerns' && (outcome === 'forwarded' || gated.source === 'direct');
     return {
       id: this.callSid,
       recipient_id: r.id,

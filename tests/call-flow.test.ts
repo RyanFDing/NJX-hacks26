@@ -194,6 +194,22 @@ describe('CallFlow fails open (slice 4)', () => {
     expect(deps.alert).not.toHaveBeenCalledWith('blocked', expect.anything());
   });
 
+  it('an unchecked call GuardLine had judged clean keeps no details under her default; a stopped one keeps them (CODE-REVIEW-4 m1)', async () => {
+    const clean = setup(async () => approve);
+    clean.deps.control.updateCall.mockRejectedValue(new Error('Twilio 503'));
+    opening(clean.flow);
+    await vi.runAllTimersAsync();
+    const c = getCallById(clean.deps.db, clean.r.id, 'CA1')!;
+    expect(c).toMatchObject({ outcome: 'held', decision_source: 'direct', caller_number: '', transcript: null });
+    const stopped = setup(async () => reject);
+    stopped.deps.control.updateCall.mockRejectedValue(new Error('Twilio 503'));
+    opening(stopped.flow, 'Buy gift cards now.');
+    await vi.runAllTimersAsync();
+    const s2 = getCallById(stopped.deps.db, stopped.r.id, 'CA1')!;
+    expect(s2.caller_number).not.toBe('');
+    expect(s2.risk_reasoning).toMatch(/with no caution/);
+  });
+
   it('after 3 screening failures in a row the family gets one "screening is not working" push', async () => {
     const runs = [];
     for (let i = 0; i < 4; i++) {
@@ -234,6 +250,8 @@ describe('CallFlow fails open (slice 4)', () => {
     expect(twiml).toContain('callerId="+15550002222"');
     expect(twiml).not.toContain('/voice/');
     expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ outcome: 'held', decision_source: 'direct' });
+    // Not judged yet: under her default nothing about the caller is kept (CODE-REVIEW-4 m1).
+    expect(getCallById(deps.db, r.id, 'CA1')).toMatchObject({ caller_number: '', transcript: null });
   });
 
   it('decides only once', async () => {

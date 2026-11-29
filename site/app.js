@@ -155,7 +155,7 @@ function renderLanding() {
   // Same words as the real push for a call with a caution (src/alerts.ts, buildAlert('held')), with "Mom" as her label.
   $('#panel-push').innerHTML = `<span class="push-app">${icon('shield', 18)}</span>
     <span class="push-top"><strong>GuardLine: a call it wasn't sure about</strong><span>now</span></span>
-    <span class="push-body">Mom took a call GuardLine wasn't sure about, and heard a spoken caution first. If Mom may still be on that call, phoning now is a good idea. Details are in the app.</span>`;
+    <span class="push-body">GuardLine put a call through to Mom that it wasn't sure about. If Mom answered, a caution played first. If Mom may be on that call now, phoning is a good idea. Details are in the app.</span>`;
   const held = sampleCalls.find(c => c.scenario?.id === 'medicare-advisor');
   if (held) $('#panel-row').innerHTML = rowHtml(held, { link: false });
 }

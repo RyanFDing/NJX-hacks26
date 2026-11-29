@@ -107,8 +107,8 @@ Pushes go to an ntfy topic made of random characters, one per protected person; 
 
 | event | priority | text |
 |---|---|---|
-| `held` (any source) | high | "{Mom} took a call GuardLine wasn't sure about, and heard a spoken caution first. If {Mom} may still be on that call, phoning now is a good idea. Details are in the app." |
-| rang through unchecked (`direct`: restart or Twilio error) | high | "GuardLine had a problem, so a call went straight to {Mom} unchecked. Open to see who called." |
+| `held` (any source) | high | "GuardLine put a call through to {Mom} that it wasn't sure about. If {Mom} answered, a caution played first. If {Mom} may be on that call now, phoning is a good idea. Details are in the app." (sent before her phone rings, so it never says she took the call) |
+| rang through unchecked (`direct`: restart or Twilio error) | high | "GuardLine had a problem, so a call went straight to {Mom} unchecked. Open to see." |
 | voice message left | high | "A caller GuardLine stopped left a message for {Mom}. Listen in case it's real." |
 | message after she did not pick up | default | "A caller left {Mom} a message after {Mom} did not pick up. Open to listen." |
 | `blocked`, `hung_up` | low, at most once per caller number per day | "GuardLine stopped a call to {Mom}. Open to see." / "A caller to {Mom} hung up on GuardLine before it could decide. Open to see." |
@@ -122,7 +122,7 @@ Pushes go to an ntfy topic made of random characters, one per protected person; 
 
 ## Family visibility (M3)
 
-The parent chooses, and the dashboard shows the choice: "Only calls that were stopped or came with a caution" (default) or "Every screened call". With the default, calls put through cleanly keep no number, name, reason or transcript, and the family also sees calls where the caller hung up on the assistant. Calls from saved numbers are never transcribed. Until she answers on her phone, the dashboard shows "She has not answered yet"; if she pressed 2 it shows that she said no and that GuardLine has stopped. With the default, calls put through cleanly and calls from saved numbers are listed without details ("No details kept (her choice)") (PRO-BAR M3).
+The parent chooses, and the dashboard shows the choice: "Only calls that were stopped or came with a caution" (default) or "Every screened call". With the default, calls put through cleanly keep no number, name, reason or transcript (and so does a call that rang through unchecked before GuardLine judged it a concern; it is listed as "Put through, not checked"), and the family also sees calls where the caller hung up on the assistant. Calls from saved numbers are never transcribed. Until she answers on her phone, the dashboard shows "She has not answered yet"; if she pressed 2 it shows that she said no and that GuardLine has stopped. With the default, calls put through cleanly and calls from saved numbers are listed without details ("No details kept (her choice)") (PRO-BAR M3).
 
 ## First-run walkthroughs
 
