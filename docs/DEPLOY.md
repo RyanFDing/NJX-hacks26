@@ -19,7 +19,7 @@ It asks for an app name (it becomes part of the web address, so do not use your 
 It then creates the app and the volume `guardline_data` if they are missing, makes an admin password (first run only), sets `PUBLIC_BASE_URL`, saves the secrets, deploys, waits for `/health`, and prints:
 
 - the dashboard address,
-- the admin password (first run only: save it in a password manager or write it on paper; it is not shown again),
+- the admin password (first run only, and also once before the build starts, so a failed build cannot lose it: save it in a password manager or write it on paper; it is not shown again after that run),
 - a reminder that the server is running but not protecting anyone yet,
 - "Next: open the dashboard and follow the 9 setup steps."
 
