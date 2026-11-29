@@ -22,7 +22,7 @@ Record on a phone-sized browser (390 × 844). Turn on "Read it aloud" in the cal
 
 ## 3-minute stage demo
 
-Before going on stage: open the demo on the presenting phone, choose "Be the caller" → "Advanced: use the real screener with your own OpenAI key", paste the presenter's key, and rehearse the live part five times so you know what comes back. Two people: the presenter speaks GuardLine's lines, a teammate speaks the caller's. Say "sample" every time sample data is on screen.
+Before going on stage: open the demo on the presenting phone, choose "Be the caller" → "Advanced: use the real AI check with your own OpenAI key", paste the presenter's key, and rehearse the live part five times so you know what comes back. Two people: the presenter speaks GuardLine's lines, a teammate speaks the caller's. Say "sample" every time sample data is on screen.
 
 | Time | Spoken line | On screen |
 |---|---|---|
@@ -33,11 +33,11 @@ Before going on stage: open the demo on the presenting phone, choose "Be the cal
 | 1:10 | "That's the real screening model, live, on a line one of you just gave me. The model proposes; GuardLine's own rules decide." | The live result: whatever came back, "Stopped" or "Put through with a caution", with its warning signs. |
 | 1:30 | "If it isn't sure, it doesn't block. Before the call connects, only she hears: 'Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call Dana.' And a caller who says it's an emergency is always put through, with a warning to her. A real nurse and a scammer sound the same, so we choose the nurse." | Deck slide 6. |
 | 1:50 | "Her daughter sees this. These are sample calls." | Laptop: dashboard on the sample database. Weekly line, a stopped call's transcript, "Always let this number through". |
-| 2:05 | "iPhones and Pixels screen calls for the phone's owner. GuardLine protects her: on a flip phone or a landline, with the warning in her ear and the family in the loop." | Deck slide 4, the comparison table. |
+| 2:05 | "iPhones and Pixels screen calls for the phone's owner. GuardLine works for her: on a flip phone or a landline, with the warning in her ear and the family in the loop." | Deck slide 4, the comparison table. |
 | 2:20 | "If the model fails or our server crashes mid-call, her phone still rings, and each of those paths has an automated test. If the server is down, calls ring straight to her once the backup is on. None of this has been tried on a real phone line yet; that is next." | Deck slide 8. |
 | 2:35 | "Cents a call, paid by the family, about fifteen to twenty-one dollars a month at our estimate. We're looking for ten pilot families: if your parent has a flip phone or a landline and gets scam calls, try it at this address." | Deck slide 12, the URL and the ask. |
 
-Slides 7, 9, 10 and 11 are for questions.
+Slides 5, 7, 9, 10 and 11 are for questions (slide 5 is the sample run, if the live part fails).
 
 ### Optional live-call beat (only with a real, tested Twilio setup)
 
@@ -45,7 +45,7 @@ Only if a real test call has worked beforehand: replace 0:45 to 1:10 with a call
 
 ### Before you go on stage
 
-- Sign in to the real dashboard once beforehand. Ten wrong passwords within 15 minutes lock sign-in from that address for the rest of those 15 minutes, even with the right one (`src/auth.ts`).
+- Sign in to the real dashboard once beforehand. Ten wrong passwords within 15 minutes lock sign-in from that address for the rest of those 15 minutes, even with the right one; 100 wrong tries from anywhere lock everyone out the same way (`src/auth.ts`).
 - Open `https://www.rding.dev/NJX-hacks26/` on your phone and the deck on the projector (`launch/deck/`, arrow keys or space; one slide fills the screen).
 
 ## Claims checklist
@@ -57,10 +57,10 @@ Only if a real test call has worked beforehand: replace 0:45 to 1:10 with a call
 | She is asked first: GuardLine calls her before the number goes live (1 on, 2 off); the family can skip it, and then she is asked on the first clean call | `/voice/setup-call` + `/voice/consent?via=setup`, `POST setup/call-her`, `POST go-live` (`src/twilio.ts`, `src/api.ts`), `tests/twilio.test.ts`, `tests/api.test.ts` |
 | Stopping needs a near-certain score and a named reason | `src/core/decision.ts` gates; `tests/core.test.ts` |
 | The live demo runs the real screener prompt | `site/app.js` `liveJudge` uses `buildScreeningPrompt` from `src/core/prompt.ts` |
-| She hears a caution when unsure | `WHISPER.held` via `<Number url>` (`src/call-flow.ts`, `/voice/whisper`) |
-| Emergency mentions are never stopped | `detectEmergencyClaim` + gate in `applyGates`; `tests/call-flow.test.ts`, `tests/redteam.test.ts` |
+| She hears a caution when unsure | `WHISPER.held` (`src/core/lines.ts`), spoken via `<Number url>` (`src/twiml.ts`; `/voice/whisper` in `src/twilio.ts`; `src/call-flow.ts` picks it) |
+| Emergency mentions are never stopped | `detectEmergencyClaim` (`src/core/rules.ts`) + gate in `applyGates` (`src/core/decision.ts`); `tests/call-flow.test.ts`, `tests/redteam.test.ts` |
 | The caller never hears "scam" | `NEVER_SAY` checks in `tests/core.test.ts` and `tests/call-flow.test.ts` |
 | If anything breaks, her phone rings | `tests/call-flow.test.ts` "fails open", `tests/bridge.test.ts`; real-phone tests pending |
-| Message for the family | `blockWithVoicemail`, `/voice/recording`, dashboard voice messages |
+| Message for the family | `blockWithVoicemail` (`src/twiml.ts`), `/voice/recording` (`src/twilio.ts`), dashboard voice messages |
 | About $15 to $21 a month | `docs/COSTS.md` (estimate, list prices from search summaries, unverified) |
 | Median loss $3,000 for phone-initiated scams, 60+ | FTC Dec 2025 report as reported in press coverage (open the PDF before quoting as fact) |

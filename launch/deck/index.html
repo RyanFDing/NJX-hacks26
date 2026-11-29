@@ -132,12 +132,12 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 
 <section class="slide" aria-label="Slide 4">
   <p class="kicker">Why not just use her iPhone?</p>
-  <h2>Built-in screening protects the phone. GuardLine protects her.</h2>
+  <h2>Built-in screening is for the phone's owner. GuardLine is for her and her family.</h2>
   <table>
     <tr><th></th><th>iPhone / Pixel</th><th>AI-for-seniors startups</th><th>GuardLine</th></tr>
     <tr><td>Flip phone or landline</td><td>No</td><td>Some</td><td>Yes, with a new number (or forwarding)</td></tr>
     <tr><td>Family sees stopped calls</td><td>No</td><td>Yes</td><td>Yes, plus voice messages</td></tr>
-    <tr><td>She hears a warning before a doubtful call</td><td>No</td><td>Not found</td><td>Yes</td></tr>
+    <tr><td>She hears a warning before a doubtful call</td><td>No (Pixel warns during some calls)</td><td>Not found</td><td>Yes</td></tr>
     <tr><td>She confirms it herself</td><td>n/a</td><td>Not found</td><td>Yes, presses 1 (setup call, or her first put-through call)</td></tr>
     <tr><td>Rules you can read</td><td>No</td><td>No</td><td>Open source</td></tr>
   </table>
@@ -159,7 +159,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     <div>
       <p><span class="badge stop">Stopped</span></p>
       <p><strong>Warning signs:</strong> bail money for a relative, a request for secrecy, no name.</p>
-      <p>The caller hears: "I'm not able to put this call through right now. Please leave your name, your number and what it's about after the tone."</p>
+      <p>The caller hears: "I'm not able to put this call through right now. Please leave your name, your number and what it's about after the tone, and it will be passed on."</p>
       <p>Her phone doesn't ring. Her daughter gets a quiet alert.</p>
       <p class="small muted">Sample: the model's answer is pre-written; the rules that turn it into a decision are the real ones. Live on stage with a real model.</p>
     </div>
@@ -204,7 +204,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
   <h2>When screening fails, her phone still rings</h2>
   <table>
     <tr><th>What fails</th><th>What happens</th></tr>
-    <tr><td>Screening model slow or down</td><td>Put through with a caution after 8 s</td></tr>
+    <tr><td>Screening model slow or down</td><td>Put through with a caution within 8 s</td></tr>
     <tr><td>Voice model drops</td><td>Put through with a caution</td></tr>
     <tr><td>Our server crashes mid-call</td><td>Twilio rings her phone directly</td></tr>
     <tr><td>Our server is down</td><td>Calls ring straight to her once the backup is on; the dashboard shows whether it is</td></tr>
@@ -219,7 +219,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
   <div class="grid3">
     <div class="card"><p class="big">0 of 20</p><p>scripted real callers stopped, emergency calls included</p></div>
     <div class="card"><p class="big">37 of 40</p><p>scripted scams got a caution from keyword rules alone (no model; rules tuned on these same scripts)</p></div>
-    <div class="card"><p class="big">~40 s</p><p>for a scripted real caller to be put through (estimate)</p></div>
+    <div class="card"><p class="big">~40 s</p><p>median for a scripted real caller to be put through (estimate; about 55 s with a follow-up)</p></div>
   </div>
   <p class="small muted">Invented calls, written and tuned by us; no live catch rate yet. Method and scripts on GitHub.</p>
   <span class="n">9</span>
@@ -235,7 +235,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
     <tr><td>Comparable family service (Protect &amp; Assist)</td><td>$49.99 a month, list price</td></tr>
   </table>
   <p>Business model to test in the pilot: a hosted plan for families whose parent has a flip phone or landline. The bar: 10 families pre-pay above our ~$21 cost.</p>
-  <p class="small muted">Built-in screening is free; carrier filters about $3 to $7 a line. Estimates from published list prices, to be re-checked; arithmetic on GitHub.</p>
+  <p class="small muted">Built-in screening is free; carrier filters about $3 to $7 a line. Estimates from list prices seen in search summaries, not yet checked on the providers' pages; arithmetic on GitHub.</p>
   <span class="n">10</span>
 </section>
 
@@ -244,7 +244,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
   <ul class="tight">
     <li>Real-time voice models now cost a few cents a call (our estimate from list prices, not yet checked), and talk naturally enough to ask three questions.</li>
     <li>Phones screen for their owners now, for free, with no family view; flip phones and landlines get nothing.</li>
-    <li>Scams that start with a phone call cost older people the most per victim.</li>
+    <li>Scams that start with a phone call cost older people more per victim than ones that start on social media (press coverage of the FTC's 2025 figures).</li>
   </ul>
   <span class="n">11</span>
 </section>
@@ -259,7 +259,7 @@ td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
         <li>Real-phone tests on the big three carriers, iPhone and Android.</li>
         <li>A 10-family pilot: real-caller hang-ups, cautions, time to connect.</li>
       </ul>
-      <p class="small muted">Status: the demo is live; the finished phone line has not yet taken a real call. To protect someone: open source, on your own Twilio, OpenAI and Fly.io accounts, about an hour including a 9-step guided setup with her beside you.</p>
+      <p class="small muted">Status: the demo is live; the finished phone line has not yet taken a real call. To set it up for a parent: open source, on your own Twilio, OpenAI and Fly.io accounts, about an hour including a 9-step guided setup with her beside you.</p>
     </div>
     <div class="card">
       <p><strong>The ask</strong></p>
