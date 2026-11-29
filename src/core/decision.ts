@@ -98,8 +98,9 @@ export function safeQuestion(question: string | undefined, opts: { facts?: strin
 export const FOLLOWUP_TEMPLATES = {
   neutral: LINES.fallbackQuestion,
   organisation: 'Which company or office are you calling from?',
-  relationship: 'And how do you know the person you are calling for?',
-  fact: (topic: string) => `Just so I can pass it on, what's the name of the ${topic}?`,
+  relationship: 'How do you know the person you are calling for?',
+  // No name and no pronoun: the caller must say her name, and the parent may be a father (psych review).
+  fact: (topic: string) => `One more question from the family: do you know the name of the family's ${topic}?`,
 };
 /** Things a saved fact can name that a question may mention without giving the answer away. */
 const FACT_TOPICS = ['dog', 'cat', 'pet', 'bird', 'horse', 'church', 'street', 'road', 'town', 'city', 'school'];

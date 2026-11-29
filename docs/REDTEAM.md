@@ -41,7 +41,7 @@ Rules not caught: `s-smart-meter` (a fee mentioned only in a vague way), `s-phar
 
 - All 4 end held (put through with a caution), none forwarded cleanly.
 - The flag is honoured only when a caller turn contains a distinctive word of a saved fact (her name never counts). Even then it only keeps an approval: it never turns a hold or a question into a put-through, and it lets an approval past the "It's personal" gate only when honoured.
-- When she has saved facts, the spoken follow-up is a fixed question chosen by code from the model's topic (for example "Just so I can pass it on, what's the name of the dog?"), never the model's own words, so no spelling or rhyme of a fact is ever spoken.
+- When she has saved facts, the spoken follow-up is a fixed question chosen by code from the model's topic (for example "One more question from the family: do you know the name of the family's dog?"), never the model's own words, so no spelling or rhyme of a fact is ever spoken.
 
 
 
