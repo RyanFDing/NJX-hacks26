@@ -448,7 +448,7 @@ ok(await page.locator('button:has-text("Finish setup")').isDisabled(), 'finish d
 await page.check('input[name=ring][value=yes]');
 await page.click('button:has-text("Finish setup")'); await page.waitForSelector('text=Step 9 of 9');
 t = await look('step9-finished', { shot: true });
-ok(/Setup finished/.test(t) && /Print a card for Grandma/.test(t) && /How to turn GuardLine off completely/.test(t) && /do both of these/.test(t) && /\*73/.test(t) && /Screen Unknown Callers back to Off/.test(t) && /What happens when a stranger calls/.test(t) && /does not catch every scam/.test(t) && /very sure/.test(t), 'step9 content');
+ok(/Setup finished/.test(t) && /Print a card for Grandma/.test(t) && /How to turn GuardLine off completely/.test(t) && /do both of these/i.test(t) && /\*73/.test(t) && /Screen Unknown Callers back to Off/.test(t) && /What happens when a stranger calls/.test(t) && /does not catch every scam/.test(t) && /very sure/.test(t), 'step9 content');
 ok(t.includes("A caller who says it's an emergency is always put through, with a warning to Grandma.") && t.includes("Delete Grandma's call history from GuardLine any time.") && !/accident|hospital|police/i.test(t.split('What happens when')[1] || ''), 'step9 promise lines, no emergency word list');
 const r3 = S.people.find((x) => x.id === 'r3'); r3.live_at = null; r3.consent_at = null;
 await page.reload(); await page.waitForSelector('text=Setup is not finished');

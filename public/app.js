@@ -624,7 +624,9 @@ async function viewHome(rid) {
     // Route A: calls reach GuardLine only once her phone is set up; the first call logged after it
     // went live shows that it is (PSYCH review of 577c7e3).
     const reaching = rec.route !== 'A' || !!rec.reached_at || calls.length > 0;
-    const allQuiet = svcOk && rec.live_at && !rec.declined_at && reaching && !issues.length && !recent.length;
+    // Just after setup the summary already says it is on (test call line): no second notice (QA-PASS-10 #2).
+    const testOnly = !(summary.week && (summary.week.checked || summary.week.not_checked)) && calls.some((c) => c.is_test);
+    const allQuiet = svcOk && rec.live_at && !rec.declined_at && reaching && !issues.length && !recent.length && !testOnly;
     body.replaceChildren(...[
       summaryBlock(summary, rec, calls),
       // Unfinished setup comes first and open, with its button (DASHBOARD-AUDIT M4).
@@ -1462,7 +1464,9 @@ async function step8() {
   }));
   // 3. live status
   const statusEl = h('div', { 'aria-live': 'polite', id: 'step8-status' });
+  const answerH = h('h2', {}, `3. ${L}'s answer`);
   const beforeYes = h('div', {},
+    h('p', { class: 'lead' }, `The best way: sit beside ${L} while GuardLine rings ${L}'s phone. ${L} presses 1 to try it. It takes a minute.`),
     h('h2', {}, `1. Tell ${L} the phone will ring`), ask, h('p', { class: 'muted' }, `If ${L} does not want this, stop here. Nothing is wrong.`),
     h('h2', {}, `2. Call ${L} with you beside them`), hears, h('div', { class: 'cta-row' }, callBtn), callMsg);
   // 4. turn on
@@ -1521,9 +1525,8 @@ async function step8() {
   const phoneSec = h('section', { hidden: true, 'aria-labelledby': 'phone-h' },
     h('h2', { id: 'phone-h', tabindex: '-1' }, `Now set up ${L}'s phone (about 3 minutes)`), ...phoneSteps(L, code, rec.guardline_number));
   wizFrame(8, h('div', {},
-    h('p', { class: 'lead' }, `The best way: sit beside ${L} while GuardLine rings ${L}'s phone. ${L} presses 1 to try it. It takes a minute.`),
     beforeYes,
-    h('h2', {}, `3. ${L}'s answer`), statusEl, h('p', {}, fallback),
+    answerH, statusEl, h('p', {}, fallback),
     turnOnSec, phoneSec,
     testSec), { next: nextB, skip, title: `Ask ${L} and turn it on` });
   let shown = false; let lastKey = ''; let testCallId = null; let lastDirectId = null; let hadYes = !!rec.consent_at;
@@ -1546,6 +1549,7 @@ async function step8() {
         phoneSec.hidden = !(rec.live_at && rec.route === 'A');
         // After the yes, the call parts go away and the next job comes into view (DASHBOARD-AUDIT M5).
         beforeYes.hidden = !!rec.consent_at;
+        answerH.textContent = rec.consent_at ? `${L}'s answer` : `3. ${L}'s answer`;
         if (rec.consent_at && !hadYes && !phoneSec.hidden) { const ph = document.getElementById('phone-h'); if (ph) { ph.focus(); ph.scrollIntoView({ block: 'start' }); } }
         hadYes = !!rec.consent_at;
         testSec.hidden = !rec.live_at;
@@ -1596,7 +1600,7 @@ async function step9() {
   const title = rec.declined_at ? 'GuardLine is off' : finished ? 'Setup finished' : 'Setup is not finished';
   const pause = rec.route === 'B'
     ? h('p', {}, `Calls to the old number never reach GuardLine, so ${L} can use it whenever they like.`)
-    : h('div', {}, h('p', {}, `To turn GuardLine off completely, do both of these on ${L}'s phone:`),
+    : h('div', {}, h('p', {}, `Do both of these on ${L}'s phone:`),
       h('ol', { class: 'steps' },
         h('li', {}, off && off.off ? h('span', {}, 'Turn call forwarding off: dial ', codeView(off.off, rec.guardline_number), '.') : 'Turn call forwarding off with the carrier\'s off code (shown in step 5).'),
         h('li', {}, 'Turn Screen Unknown Callers back to Off (iPhone: Settings, Apps, Phone, Screen Unknown Callers, Off) or turn off blocking of numbers not in contacts (Android).')),
