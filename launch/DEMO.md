@@ -9,7 +9,7 @@ Record on a phone-sized browser (390 × 844). Turn on "Read it aloud" in the cal
 | # | Spoken line | On screen |
 |---|---|---|
 | 1 | "Meet Margaret, seventy-eight. She's fictional. She answers every call, because it might be the pharmacy." | Demo home page. Banner: "Demo with sample data." |
-| 2 | "When a scam starts with a phone call, people over sixty lose a median of three thousand dollars, according to press coverage of the FTC's December report." | Deck slide 2, the $3,000 card with its source caption. |
+| 2 | "When a scam starts with a phone call, people sixty and over who lost money lost a median of three thousand dollars, according to press coverage of the FTC's December report." | Deck slide 2, the $3,000 card with its source caption. |
 | 3 | "GuardLine answers calls from numbers she hasn't saved. Here's the grandson-in-jail scam." | Tap "Hear a scam call get stopped". |
 | 4 | "It says it's an automated assistant, and asks three questions: who are you calling for, your name, what's it about." | The bubbles appear and are read aloud: disclosure, the three questions, the caller's answers. |
 | 5 | "In this sample the model's answer is pre-written, but the rules that turn it into a decision are the real ones: stopping a call needs a near-certain score and a named reason." | The decision card ("GuardLine decided: Stopped (sure)"), then the red "Stopped" result with its warning signs. |
@@ -18,7 +18,7 @@ Record on a phone-sized browser (390 × 844). Turn on "Read it aloud" in the cal
 | 8 | "When GuardLine isn't sure, it still rings her, but she hears a caution first. Only she hears it." | Tap "The Medicare benefits call". Amber result with "Careful. GuardLine is not sure about this caller…". |
 | 9 | "And a caller who says it's an emergency is always put through, with a warning to her." | Tap "The hospital". Amber "Put through with a caution". |
 | 10 | "It's built so that if the screening fails, the call rings through. If the server is down, calls ring straight to her once the backup is on." | "How it works" page, "What happens when something breaks". |
-| 11 | "My estimate is about fifteen to twenty-one dollars a month for five unknown calls a day. The prices behind it come from search summaries, and I haven't checked them on the providers' pages yet. It's open source; try being the caller yourself." | Deck slide 10 (the cost table), then the URL. |
+| 11 | "Our estimate is about fifteen to twenty-one dollars a month for five unknown calls a day. The prices behind it come from search summaries, and we haven't checked them on the providers' pages yet. It's open source; try being the caller yourself." | Deck slide 10 (the cost table), then the URL. |
 
 ## 3-minute stage demo
 
@@ -33,7 +33,7 @@ Before going on stage: open the demo on the presenting phone, choose "Be the cal
 | 1:10 | "That's the real screening model, live, on a line one of you just gave me. The model proposes; GuardLine's own rules decide." | The live result: whatever came back, "Stopped" or "Put through with a caution", with its warning signs. |
 | 1:30 | "If it isn't sure, it doesn't block. Before the call connects, only she hears: 'Careful. GuardLine is not sure about this caller. If they ask for money, gift cards or bank details, hang up and call Dana.' And a caller who says it's an emergency is always put through, with a warning to her. A real nurse and a scammer sound the same, so we choose the nurse." | Deck slide 6. |
 | 1:50 | "Her daughter sees this. These are sample calls." | Laptop: dashboard on the sample database. Weekly line, a stopped call's transcript, "Always let this number through". |
-| 2:05 | "iPhones and Pixels screen calls for the phone's owner. GuardLine works for her: on a flip phone or a landline, with the warning in her ear and the family in the loop." | Deck slide 4, the comparison table. |
+| 2:05 | "iPhones and Pixels screen calls only on a smartphone, and tell no one else. GuardLine works on a flip phone or a landline too, with the warning in her ear and the family told about the doubtful calls." | Deck slide 4, the comparison table. |
 | 2:20 | "If the model fails or our server crashes mid-call, her phone still rings, and each of those paths has an automated test. If the server is down, calls ring straight to her once the backup is on. None of this has been tried on a real phone line yet; that is next." | Deck slide 8. |
 | 2:35 | "Cents a call, paid by the family, about fifteen to twenty-one dollars a month at our estimate. We're looking for ten pilot families: if your parent has a flip phone or a landline and gets scam calls, try it at this address." | Deck slide 12, the URL and the ask. |
 

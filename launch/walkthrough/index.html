@@ -109,7 +109,7 @@ footer { max-width:1120px; margin:0 auto; padding:0 16px 40px; color:var(--muted
 <body>
 <a class="skip" href="#controls">Skip to the player controls</a>
 <header>
-  <h1>The demo video, playing by itself</h1>
+  <h1>GuardLine: the demo video, playing by itself</h1>
   <p><a href="../">Launch kit</a> · <a href="../../">Try the demo yourself</a></p>
 </header>
 <div class="notice"><p><strong>Sample walkthrough. No real call was made.</strong> Margaret, Dana and every caller are fictional. The AI's answers are pre-written; the rules that turn them into a decision are GuardLine's own.</p></div>
@@ -235,7 +235,7 @@ footer { max-width:1120px; margin:0 auto; padding:0 16px 40px; color:var(--muted
   },
   "beats": [
     { "scene": "home", "say": "Meet Margaret, seventy-eight. She's fictional. She answers every call, because it might be the pharmacy." },
-    { "scene": "stat", "say": "When a scam starts with a phone call, people over sixty lose a median of three thousand dollars, according to press coverage of the FTC's December report." },
+    { "scene": "stat", "say": "When a scam starts with a phone call, people sixty and over who lost money lost a median of three thousand dollars, according to press coverage of the FTC's December report." },
     { "scene": "call:grandchild-bail", "part": "intro", "say": "GuardLine answers calls from numbers she hasn't saved. Here's the grandson-in-jail scam." },
     { "scene": "call:grandchild-bail", "part": "talk", "say": "It says it's an automated assistant, and asks three questions: who are you calling for, your name, what's it about." },
     { "scene": "call:grandchild-bail", "part": "decide", "say": "In this sample the model's answer is pre-written, but the rules that turn it into a decision are the real ones: stopping a call needs a near-certain score and a named reason." },
@@ -244,7 +244,7 @@ footer { max-width:1120px; margin:0 auto; padding:0 16px 40px; color:var(--muted
     { "scene": "call:medicare-advisor", "part": "all", "say": "When GuardLine isn't sure, it still rings her, but she hears a caution first. Only she hears it." },
     { "scene": "call:hospital", "part": "all", "say": "And a caller who says it's an emergency is always put through, with a warning to her." },
     { "scene": "breaks", "say": "It's built so that if the screening fails, the call rings through. If the server is down, calls ring straight to her once the backup is on." },
-    { "scene": "cost", "say": "My estimate is about fifteen to twenty-one dollars a month for five unknown calls a day. The prices behind it come from search summaries, and I haven't checked them on the providers' pages yet. It's open source; try being the caller yourself." }
+    { "scene": "cost", "say": "Our estimate is about fifteen to twenty-one dollars a month for five unknown calls a day. The prices behind it come from search summaries, and we haven't checked them on the providers' pages yet. It's open source; try being the caller yourself." }
   ]
 }
 </script>
@@ -270,7 +270,7 @@ footer { max-width:1120px; margin:0 auto; padding:0 16px 40px; color:var(--muted
   // Elements of a scene, each with the time (ms on the whole timeline) it appears.
   const OUTCOME = { blocked: 'Stopped', held: 'Put through with a caution', forwarded: 'Put through' };
   const RESULT = {
-    blocked: 'The call did not ring. The caller was asked to leave a message for her family.',
+    blocked: 'Her phone did not ring. The caller was asked to leave a message, which goes to her family.',
     held: 'Margaret heard a caution first, and her family got an alert.',
     forwarded: 'The call rang through to Margaret.',
   };
@@ -315,16 +315,16 @@ footer { max-width:1120px; margin:0 auto; padding:0 16px 40px; color:var(--muted
     if (key === 'home') return [
       { at: b.start, html: `<h2>GuardLine</h2><p>A receptionist for calls from numbers she hasn't saved.</p>` },
       { at: b.start + 900, html: `<div class="card"><p><b>Margaret, 78</b> <span class="muted">(fictional)</span></p><p class="small muted">Answers every call. Her daughter Dana set GuardLine up with her.</p></div>` },
-      { at: b.start + 1800, html: `<a class="pill" href="../../">Hear a scam call get stopped</a><p class="small muted">This opens the real demo. The walkthrough taps it for you next.</p>` },
+      { at: b.start + 1800, html: `<a class="pill" href="../../" target="_blank" rel="noopener">Hear a scam call get stopped</a><p class="small muted">This button opens the demo site, with the same sample calls. Here, the walkthrough taps it for you.</p>` },
     ];
     if (key === 'stat') return [
       { at: b.start, html: `<p class="small muted">People 60 and over, when a scam started with a phone call</p>` },
-      { at: b.start + 500, html: `<p class="big">$3,000</p><p>median loss</p>` },
+      { at: b.start + 500, html: `<p class="big">$3,000</p><p>median loss, among those who lost money</p>` },
       { at: b.start + 1500, html: `<p class="small muted">Source: press coverage of the FTC's December 2025 report. Not yet checked against the report itself.</p>` },
     ];
     if (key === 'breaks') return [
       { at: b.start, html: `<h2>What happens when something breaks</h2>` },
-      { at: b.start + 700, html: `<ul class="list"><li>The AI does not answer in time: the call rings her.</li><li>The screening fails during the call: the call rings her.</li><li>If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.</li></ul>` },
+      { at: b.start + 700, html: `<ul class="list"><li>The AI does not answer within 8 seconds: the call rings her, with a caution first.</li><li>The voice assistant drops or the server crashes mid-call: the call still rings her.</li><li>If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.</li></ul>` },
       { at: b.start + 2600, html: `<p class="small muted">The first two have automated tests. None of this has been tried on a real phone line yet.</p>` },
     ];
     if (key === 'cost') return [
@@ -333,8 +333,8 @@ footer { max-width:1120px; margin:0 auto; padding:0 16px 40px; color:var(--muted
         <tr><td>A stopped call</td><td>about 3 to 4 cents</td></tr>
         <tr><td>A call put through, 3 minutes with her</td><td>about 9 to 11 cents</td></tr>
         <tr><td>A month, 5 unknown calls a day</td><td>about $15 to $21</td></tr></tbody></table>` },
-      { at: b.start + 1600, html: `<p class="small muted">From list prices read in search summaries, not yet checked on the providers' pages. Paid by the family, on their own accounts. <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/docs/COSTS.md">The arithmetic</a></p>` },
-      { at: b.start + Math.round(b.dur * 0.7), html: `<div class="card"><p><b>Be the caller yourself</b></p><p><a href="../../">www.rding.dev/NJX-hacks26</a></p><p class="small muted">Open source, MIT licence.</p></div>` },
+      { at: b.start + 1600, html: `<p class="small muted">From list prices read in search summaries, not yet checked on the providers' pages. Paid by the family, on their own accounts. There is no spending cap; each extra stopped call adds about 3 to 4 cents. <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/docs/COSTS.md">The arithmetic</a></p>` },
+      { at: b.start + Math.round(b.dur * 0.7), html: `<div class="card"><p><b>Be the caller yourself</b></p><p><a href="../../">www.rding.dev/NJX-hacks26</a></p><p class="small muted">Open source, MIT license.</p></div>` },
     ];
     return [];
   }
