@@ -89,24 +89,28 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   }
   if (!people.length) checks.push(warn('Protected people', 'No one is set up yet.', 'Open the dashboard and add the person you want to protect.'));
 
-  // OpenAI (or another compatible provider)
+  // OpenAI (or another compatible provider, such as Azure OpenAI: then name the provider's host, not OpenAI)
+  let host = '';
+  try { host = new URL(config.openaiBaseUrl).hostname; } catch { /* reported below */ }
+  const isOpenAI = /(^|\.)openai\.com$/.test(host);
+  const where = isOpenAI ? 'platform.openai.com' : `your model provider (${host || config.openaiBaseUrl})`;
+  const OAI = isOpenAI ? 'OpenAI account' : 'Model provider';
   try {
     const res = await f(`${config.openaiBaseUrl}/models`, { headers: { Authorization: `Bearer ${config.openaiApiKey}` }, signal: AbortSignal.timeout(8000) });
-    const OAI = 'OpenAI account';
     if (res.status === 401) {
-      checks.push(fail(OAI, 'OpenAI did not accept the key.', `Make a new key at platform.openai.com, then run:  fly secrets set OPENAI_API_KEY=sk-... --app ${app}`));
+      checks.push(fail(OAI, `${isOpenAI ? 'OpenAI' : 'The model provider'} did not accept the key.`, `Make a new key at ${where}, then run:  fly secrets set OPENAI_API_KEY=sk-... --app ${app}`));
     } else if (!res.ok) {
-      checks.push(warn(OAI, `OpenAI answered with an error (${res.status}).`, 'Check the account has credit at platform.openai.com and the key is active.'));
+      checks.push(warn(OAI, `${isOpenAI ? 'OpenAI' : 'The model provider'} answered with an error (${res.status}).`, `Check the account has credit at ${where} and the key is active.`));
     } else {
       const body = await res.json() as { data?: { id: string }[] };
       const ids = new Set((body.data ?? []).map(m => m.id));
       const missing = [config.screenerModel, config.realtimeModel, config.transcribeModel].filter(m => ids.size && !ids.has(m));
-      if (missing.length) checks.push(fail(OAI, `The key works, but your OpenAI account cannot use: ${missing.join(', ')}.`, 'Ask whoever set up the server to choose models your account has (see .env.example).'));
-      else checks.push(ok(OAI, 'The key is accepted and the models exist. This check cannot see how much credit is left. Look at your balance at platform.openai.com.'));
+      if (missing.length) checks.push(fail(OAI, `The key works, but your ${isOpenAI ? 'OpenAI account' : 'model provider'} cannot use: ${missing.join(', ')}.`, 'Ask whoever set up the server to choose models your account has (see .env.example).'));
+      else checks.push(ok(OAI, `The key is accepted and the models exist. This check cannot see how much credit is left. Look at your balance at ${where}.`));
     }
   } catch (err) {
     console.error('Doctor: OpenAI check failed:', err instanceof Error ? err.message : err);
-    checks.push(fail('OpenAI account', 'GuardLine could not reach OpenAI.', 'Try again in a minute. If it keeps failing, send the last 20 lines of  fly logs  to whoever is helping you.'));
+    checks.push(fail(OAI, `GuardLine could not reach ${isOpenAI ? 'OpenAI' : 'the model provider'}.`, 'Try again in a minute. If it keeps failing, send the last 20 lines of  fly logs  to whoever is helping you.'));
   }
 
   // ntfy

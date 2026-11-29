@@ -37,4 +37,14 @@ describe('doctor', () => {
     const checks = await runDoctor({ ...deps, fetchImpl: modelsOk(['some-other-model']), env: {} });
     expect(checks.find(x => x.name === 'OpenAI account')!.detail).toMatch(/cannot use/);
   });
+
+  it('names another provider, not platform.openai.com, when OPENAI_BASE_URL points elsewhere (Azure test deploy)', async () => {
+    const deps = makeDeps(undefined, makeConfig({ OPENAI_BASE_URL: 'https://example-resource.openai.azure.com/openai/v1' }));
+    const c = deps.config;
+    const checks = await runDoctor({ ...deps, fetchImpl: modelsOk([c.screenerModel, c.realtimeModel, c.transcribeModel]), env: {} });
+    const p = checks.find(x => x.name === 'Model provider')!;
+    expect(p.level).toBe('ok');
+    expect(`${p.detail} ${p.fix ?? ''}`).not.toMatch(/platform\.openai\.com/);
+    expect(p.detail).toMatch(/example-resource\.openai\.azure\.com/);
+  });
 });
