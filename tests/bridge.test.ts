@@ -120,6 +120,30 @@ describe('media-stream bridge', () => {
     expect(getCallById(deps.db, r.id, 'CA21')).toMatchObject({ outcome: 'held' });
   });
 
+  // After the session is ready (FAIL-OPEN-REVIEW-2 M1): a failed reply or a real error fails open; a cancel race does not.
+  for (const [name, ev, failsOpen] of [
+    ['a failed reply', { type: 'response.done', response: { status: 'failed', status_details: { error: { message: 'insufficient_quota' } } } }, true],
+    ['an error after the session is ready', { type: 'error', error: { code: 'server_error', message: 'The server had an error' } }, true],
+    ['a harmless cancel race', { type: 'error', error: { code: 'response_cancel_not_active', message: 'Cancellation failed: no active response found' } }, false],
+  ] as const) {
+    it(`${name} ${failsOpen ? 'puts the call through with a caution' : 'changes nothing'} (fail-open review 2 M1)`, async () => {
+      const rt = fakeRealtime((ws) => { ws.on('message', (d) => { if (JSON.parse(d.toString()).type === 'response.create') ws.send(JSON.stringify(ev)); }); });
+      const { deps, r, wsUrl } = await start(rt.url);
+      const sid = `CAm1${name.length}`;
+      const token = registerPendingStream({ callSid: sid, recipientId: r.id, callerNumber: '+15559990000' });
+      const c = twilioClient(wsUrl);
+      await c.opened;
+      c.ws.send(JSON.stringify({ event: 'start', start: { streamSid: `MZ${sid}`, callSid: sid, customParameters: { token } } }));
+      if (failsOpen) {
+        await expect.poll(() => deps.control.updateCall.mock.calls.length, { timeout: 3000 }).toBe(1);
+        expect(getCallById(deps.db, r.id, sid)).toMatchObject({ outcome: 'held' });
+      } else {
+        await new Promise(res => setTimeout(res, 400));
+        expect(deps.control.updateCall).not.toHaveBeenCalled();
+      }
+    });
+  }
+
   it('the media stream dropping without a stop is not recorded as the caller hanging up (M3)', async () => {
     const rt = fakeRealtime(() => {});
     const { deps, r, wsUrl } = await start(rt.url);

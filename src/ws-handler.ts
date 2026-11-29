@@ -32,6 +32,8 @@ const POLL_MS = 50;
 const MAX_WAIT_MS = 6000;
 /** The voice session must be configured this soon after the stream starts, or the call fails open. */
 const SESSION_READY_MS = 5000;
+/** Realtime errors that happen on a working call and change nothing for the caller. */
+const HARMLESS_REALTIME_ERRORS = /response_cancel_not_active|conversation_already_has_active_response|no active response|already has an active response|cancel/i;
 
 const active = new Set<CallFlow>();
 export function activeCallCount(): number {
@@ -227,11 +229,18 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
               lastBotSpeechEnd = Date.now();
               current.onReceptionistTurn(e.text);
               break;
+            case 'response_done':
+              // A reply the voice model could not give (out of credit, server error) leaves the caller in
+              // silence: fail open (FAIL-OPEN-REVIEW-2 M1).
+              if (e.status === 'failed') current.onVoiceFailure(`the voice model could not answer (${e.message || 'failed'})`);
+              break;
             case 'error':
               console.error(`[${current.callSid}] realtime error: ${e.message}`);
-              // Before the session is set up, an error means there will be no voice: fail open.
-              // Later errors are often harmless (e.g. cancelling a response that already ended).
+              // Before the session is set up, an error means there will be no voice: fail open. Later,
+              // only the known harmless races are ignored (cancelling a reply that already ended, or
+              // asking for a reply while one is running); any other error fails open (FAIL-OPEN-REVIEW-2 M1).
               if (!sessionReady) current.onVoiceFailure(`realtime error before the session started: ${e.message}`);
+              else if (!HARMLESS_REALTIME_ERRORS.test(`${e.code} ${e.message}`)) current.onVoiceFailure(`realtime error: ${e.message}`);
               break;
           }
         });

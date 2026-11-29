@@ -69,10 +69,10 @@ export type RealtimeEvent =
   | { kind: 'caller_said'; text: string }
   | { kind: 'speech_started' }
   | { kind: 'speech_stopped' }
-  | { kind: 'response_done' }
+  | { kind: 'response_done'; status: string; message: string }
   | { kind: 'session_ready' }
   | { kind: 'transcription_failed'; message: string }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: string; code: string }
   | { kind: 'ignore' };
 
 const IGNORED = new Set([
@@ -100,13 +100,13 @@ export function normalizeEvent(e: { type?: string; [k: string]: any }): Realtime
     case 'input_audio_buffer.speech_stopped':
       return { kind: 'speech_stopped' };
     case 'response.done':
-      return { kind: 'response_done' };
+      return { kind: 'response_done', status: String(e.response?.status ?? ''), message: String(e.response?.status_details?.error?.message ?? e.response?.status_details?.reason ?? '') };
     case 'session.updated':
       return { kind: 'session_ready' };
     case 'conversation.item.input_audio_transcription.failed':
       return { kind: 'transcription_failed', message: String(e.error?.message ?? 'transcription failed') };
     case 'error':
-      return { kind: 'error', message: String(e.error?.message ?? 'unknown realtime error') };
+      return { kind: 'error', message: String(e.error?.message ?? 'unknown realtime error'), code: String(e.error?.code ?? '') };
     default:
       if (e.type && !IGNORED.has(e.type) && !warned.has(e.type)) {
         warned.add(e.type);
