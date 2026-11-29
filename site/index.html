@@ -81,7 +81,7 @@
       <section class="band" aria-labelledby="panels-title">
         <div class="wrap">
           <h2 id="panels-title" class="title center">One call, three people</h2>
-          <p class="sub center">The exact words each person hears, and what you see afterwards.</p>
+          <p class="sub center">A fictional caller offers "new Medicare benefits". The exact words each person hears, and what you see afterwards.</p>
           <div class="panels">
             <article class="panel" aria-labelledby="p-caller">
               <h3 class="panel-kicker"><span class="kicker-icon" data-icon="phone"></span><span id="p-caller">The caller hears</span></h3>
@@ -90,10 +90,10 @@
             </article>
             <article class="panel" aria-labelledby="p-mom">
               <h3 class="panel-kicker"><span class="kicker-icon" data-icon="ear"></span><span id="p-mom">Mom hears</span></h3>
-              <p class="label">When a call is put through:</p>
-              <blockquote class="whisper calm" id="panel-whisper-ok"></blockquote>
-              <p class="label">When GuardLine is unsure, before the call joins:</p>
+              <p class="label">On this call, before it joins:</p>
               <blockquote class="whisper" id="panel-whisper"></blockquote>
+              <p class="label">On a call that sounds fine:</p>
+              <blockquote class="whisper calm" id="panel-whisper-ok"></blockquote>
             </article>
             <article class="panel" aria-labelledby="p-you">
               <h3 class="panel-kicker"><span class="kicker-icon" data-icon="bell"></span><span id="p-you">You see</span></h3>
@@ -109,7 +109,7 @@
         <div class="wrap">
           <h2 id="promise-title" class="title center">What GuardLine is built to do</h2>
           <ul class="promises">
-            <li><span class="p-icon" data-icon="user-check"></span><div><strong>Your parent is asked first.</strong><span>GuardLine calls her during setup, with you beside her, and her number goes live after she presses 1. If you turn it on without that call, it asks her on the first call it puts through.</span></div></li>
+            <li><span class="p-icon" data-icon="user-check"></span><div><strong>Your parent is asked first.</strong><span>GuardLine calls her during setup, with you beside her, and her number goes live after she presses 1. If you turn it on without that call, it asks her on the first call it puts through without a caution.</span></div></li>
             <li><span class="p-icon" data-icon="siren"></span><div><strong>A caller who says it's an emergency is always put through, with a warning to her.</strong></div></li>
             <li><span class="p-icon" data-icon="server"></span><div><strong>If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.</strong><span>Not yet tested on a live phone line.</span></div></li>
             <li><span class="p-icon" data-icon="bookmark"></span><div><strong>A card she can keep by the phone.</strong><span>At the end of setup you can print it. It says what GuardLine is, what to do if she hears "Careful" (hang up and call you), what you can see of her calls, and how to turn it off, or who to ask. <a href="dashboard/#/p/r1/card">See a sample card</a> (fictional details).</span></div></li>
@@ -211,7 +211,7 @@
       <ol class="timeline">
         <li><h2 class="heading">A stranger calls</h2><p>She gives out the GuardLine number, or her phone forwards calls she doesn't answer to it. Nothing is installed on her phone.</p></li>
         <li><h2 class="heading">Saved numbers ring straight through</h2><p>Numbers she has saved, such as family and her doctor, ring straight through. Everyone else is asked who they are, so save the numbers that matter.</p></li>
-        <li><h2 class="heading">Everyone else hears a short greeting</h2><p><q id="disclosure-line"></q> Then three short questions: who they are calling for, their name, and what it is about.</p></li>
+        <li><h2 class="heading">Everyone else hears a short greeting</h2><p><q id="disclosure-line"></q> Then three short questions: who they are calling for, their name, and what it is about. If an answer is unclear, it may ask up to three more.</p></li>
         <li><h2 class="heading">An AI reads what the caller said</h2><p>It looks for the signs of a scam, such as requests for money, codes or secrecy.</p></li>
         <li><h2 class="heading">Fixed rules make the final call</h2><p>A call is only stopped when the AI is near-certain and names a reason. A caller who says it's an emergency is always put through, with a warning to her, because a real emergency must never be blocked.</p></li>
         <li><h2 class="heading">When GuardLine is unsure, the call still rings</h2><p>Before it connects, she hears: <q id="whisper-line"></q></p></li>
@@ -283,8 +283,9 @@
       <p class="caption">Prices were read from summaries of the providers' pages on 2026-11-28, not from the pages themselves. Open each link and check. <a href="https://github.com/RyanFDing/NJX-hacks26/blob/finish/docs/COSTS.md">How we worked it out</a>.</p>
 
       <h2 class="heading">Can a flood of scam calls run up my bill?</h2>
-      <p>Yes, in principle. <strong>There is no cap on screened calls today.</strong> Every call that reaches the number is answered and billed by Twilio and OpenAI.</p>
-      <p>Twilio stops when your prepaid balance runs out, and calls then fail and may not reach her at all. That is why the guide asks you to turn on auto-recharge in Twilio's billing settings, which keeps calls working but also means there is no ceiling.</p>
+      <p>Yes, in principle. <strong>There is no limit on how many calls a day can reach her number, and Twilio bills each one.</strong></p>
+      <p>GuardLine screens at most 3 of her calls at the same moment (20 across the whole server). A call over that limit is not screened: it rings through to her with the spoken caution, and you get an alert. That limits the AI cost of a flood, not the phone cost.</p>
+      <p>Twilio stops when your prepaid balance runs out, and calls then fail and may not reach her at all. That is why the guide asks you to turn on auto-recharge in Twilio's billing settings, which keeps calls working but means Twilio's charges have no ceiling.</p>
       <p>If the OpenAI credit runs out instead, calls still ring through to her without being screened, and she hears a spoken caution first. You get an alert.</p>
 
       <h2 class="heading">Ready?</h2>
@@ -295,7 +296,7 @@
     <section id="view-stopped" class="view app" aria-labelledby="stopped-title" hidden>
       <h1 id="stopped-title" class="h-title">If GuardLine stopped your call</h1>
       <p class="lead-sm"><strong>Your message was passed to her family. If you know her, reach her another way.</strong></p>
-      <p>If you hung up before the tone, no message was left. Her family can still see that you called and what you told the assistant, and can delete it.</p>
+      <p>If you hung up before the tone, no message was left. Her family can still see that you called and what you told the assistant, and can delete her call history.</p>
       <div class="card">
         <h2 class="heading">What happened</h2>
         <p>The number you called is answered by GuardLine, an automated assistant a family set up for someone they look after. It asks who is calling and why, and puts most calls through.</p>
@@ -323,7 +324,7 @@
       </div>
       <div class="card">
         <h2 class="heading">What your family sees</h2>
-        <p>Your family sees full details of calls GuardLine stopped or warned you about, and of callers who hung up on it. For all your other calls, they see only that a call happened and when. They don't see who called or what was said. If you press 1 when GuardLine asks, they see full details of every call.</p>
+        <p>Your family sees full details of calls GuardLine stopped or warned you about, and of callers who hung up on it. For all your other calls, they see only that a call happened and when. They don't see who called or what was said. If you press 1 when GuardLine asks, they also see who called and what was said on calls from numbers you haven't saved. For your saved numbers, they see only which one called.</p>
       </div>
       <div class="card">
         <h2 class="heading">You decide</h2>

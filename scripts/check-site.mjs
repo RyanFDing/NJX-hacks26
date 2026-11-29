@@ -178,7 +178,7 @@ await page.goto(base + '#setup');
   const s = await page.evaluate(() => ({ text: document.querySelector('#view-setup').innerText, mail: document.querySelector('#mail-guide').getAttribute('href'), links: [...document.querySelectorAll('#view-setup a')].map(a => a.href) }));
   if (!/^mailto:\?subject=[^&]+&body=/.test(s.mail) || !decodeURIComponent(s.mail).includes('https://github.com/RyanFDing/NJX-hacks26/blob/finish/README.md#protect-someone')) fail('setup: "Send the guide to someone technical" mailto is wrong');
   for (const u of ['https://www.twilio.com/en-us/voice/pricing/us', 'https://openai.com/api/pricing/', 'https://fly.io/docs/about/pricing/']) if (!s.links.includes(u)) fail(`setup: missing pricing link ${u}`);
-  for (const t of ['about an hour the first time', 'There is no cap on screened calls today.', 'auto-recharge', 'Estimate, not yet checked', 'Today this works for technical helpers.', "Mom, there's a receptionist for numbers you don't know."]) if (!s.text.toLowerCase().includes(t.toLowerCase())) fail(`setup: missing "${t}"`);
+  for (const t of ['about an hour the first time', 'There is no limit on how many calls a day can reach her number', 'auto-recharge', 'Estimate, not yet checked', 'Today this works for technical helpers.', "Mom, there's a receptionist for numbers you don't know."]) if (!s.text.toLowerCase().includes(t.toLowerCase())) fail(`setup: missing "${t}"`);
 }
 await page.goto(base + '#stopped');
 if (!(await page.innerText('#view-stopped')).includes('Your message was passed to her family. If you know her, reach her another way.')) fail('stopped-caller page: missing the exact line');

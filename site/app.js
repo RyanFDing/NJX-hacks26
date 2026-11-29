@@ -149,15 +149,19 @@ function renderLanding() {
       <div class="device-head"><strong>Calling Margaret</strong></div>
       <div class="phone live">${transcriptHtml(shown)}${decisionHtml(finalRound, { compact: true })}${bubbleHtml(false, t[t.length - 1])}</div>`;
   }
-  $('#panel-caller').innerHTML = [LINES.disclosure, LINES.askWho, LINES.askName, LINES.askReason]
-    .map(text => bubbleHtml(false, { role: 'receptionist', text })).join('');
+  // The three panels follow one sample call end to end (PRO-BAR gaps 2 and 3): the caution call.
+  const held = sampleCalls.find(c => c.scenario?.id === 'medicare-advisor');
+  // The disclosure is played by the phone line before the conversation, so it is not in the transcript.
+  const callerLines = [{ role: 'receptionist', text: LINES.disclosure }, ...(held ? held.result.transcript
+    : [LINES.askWho, LINES.askName, LINES.askReason].map(text => ({ role: 'receptionist', text })))];
+  // No scam-word marks here: this panel is what the caller hears, not what the family sees.
+  $('#panel-caller').innerHTML = callerLines.map(e => `<div class="bubble ${e.role}"><span class="speaker">${e.role === 'caller' ? 'Caller' : 'GuardLine'}</span>${esc(e.text)}</div>`).join('');
   $('#panel-whisper-ok').textContent = `“${WHISPER.forwarded}”`;
   $('#panel-whisper').textContent = `“${WHISPER.held(FAMILY)}”`;
   // Same words as the real push for a call with a caution (src/alerts.ts, buildAlert('held')), with "Mom" as her label.
   $('#panel-push').innerHTML = `<span class="push-app">${icon('shield', 18)}</span>
     <span class="push-top"><strong>GuardLine: a call it wasn't sure about</strong><span>now</span></span>
     <span class="push-body">GuardLine put a call through to Mom that it wasn't sure about. If Mom answered, a caution played first. If Mom may be on that call now, phoning is a good idea. Details are in the app.</span>`;
-  const held = sampleCalls.find(c => c.scenario?.id === 'medicare-advisor');
   if (held) $('#panel-row').innerHTML = rowHtml(held, { link: false });
 }
 
