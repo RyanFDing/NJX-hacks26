@@ -1,6 +1,6 @@
 # GuardLine red-team results (scripted, no model)
 
-This is a scripted test with no real model. It measures the deterministic layer (keyword rules and decision gates) on 208 invented calls. It says nothing about the live catch rate of GuardLine: no recorded model output exists yet (no key in this environment). `npx tsx scripts/redteam-report.ts --live --all` runs every script through the real screener and is the next step.
+This is a scripted test with no real model. It measures the deterministic layer (keyword rules and decision gates) on 208 invented calls. It says nothing about the live catch rate of GuardLine: no recorded model output exists yet (no key in this environment). `npx tsx scripts/redteam-report.ts --live --all --record docs/redteam-runs/<model>-<date>.json` runs every script through the real screener and saves each answer (fictional scripts, no key in the file); `--replay <file>` then runs that recording through the current rules and gates with no key, so one paid run keeps checking every later change. That first run is the next step.
 
 ## Full set (lane G1, 2026-11-28)
 

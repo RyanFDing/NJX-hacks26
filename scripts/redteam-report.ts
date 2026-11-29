@@ -7,6 +7,8 @@
 // often it stopped, cautioned, put through, or failed (a failure is a fail-open, put through with a caution).
 // Costs a few cents per run. Use it before switching SCREENER_MODEL. Never run from tests.
 // Add --all to run every script in tests/fixtures/redteam-all.ts (about 200 calls) instead of the 60.
+// Add --record docs/redteam-runs/<model>-<date>.json to save every answer; --replay <file> runs a saved
+// recording through the current gates and rules with no key (rules or gates may have changed since).
 // Full: npx tsx scripts/redteam-report.ts --full   every script (tests/fixtures/redteam-all.ts) through the
 // offline rules, the hand-written expectations and a fake fully-fooled model, with catch and false-stop rates.
 
@@ -14,6 +16,7 @@ import { simulateCall, scriptedJudge, offlineJudge, scanRedFlags, type SimResult
 import { REDTEAM, INJECTIONS, type RedteamScenario } from '../tests/fixtures/redteam.js';
 import { ALL, SET_1, SET_2, SET_3, isInjection } from '../tests/fixtures/redteam-all.js';
 import type { Judge } from '../src/core/simulate.js';
+import type { ScreeningDecision } from '../src/core/types.js';
 
 export interface Row { s: RedteamScenario; offline: SimResult; scripted: SimResult; hits: string[] }
 
@@ -225,6 +228,58 @@ export async function noiseReport(): Promise<string> {
   return out.join('\n');
 }
 
+// ---- Recorded model answers (lane G1): record a live run once, replay it through the gates forever. ----
+
+/** A live run saved to JSON. Fictional scripts only, so it holds no personal data; never put a key in it. */
+export interface Recording {
+  model: string;
+  recordedAt: string;
+  /** Per script id, the model's answer for each screening round; null where the call failed (it failed open). */
+  decisions: Record<string, (ScreeningDecision | null)[]>;
+}
+
+const idByNumber = (scenarios: RedteamScenario[]) => new Map(scenarios.map(s => [s.callerNumber, s.id]));
+
+/** Wraps a live judge and saves each answer into `rec` (keyed by the script's unique caller number). */
+export function recordingJudge(inner: Judge, rec: Recording, scenarios: RedteamScenario[] = ALL): Judge {
+  const ids = idByNumber(scenarios);
+  return async (i) => {
+    const id = ids.get(i.callerNumber) ?? i.callerNumber;
+    const list = (rec.decisions[id] ??= []);
+    try {
+      const d = await inner(i);
+      list[i.round - 1] = d;
+      return d;
+    } catch (err) {
+      list[i.round - 1] = null;
+      throw err;
+    }
+  };
+}
+
+/** Replays a recording. A round that was not recorded, or failed, throws, so the call fails open as it did live. */
+export function replayJudge(rec: Recording, scenarios: RedteamScenario[] = ALL): Judge {
+  const ids = idByNumber(scenarios);
+  return async (i) => {
+    const d = rec.decisions[ids.get(i.callerNumber) ?? '']?.[i.round - 1];
+    if (!d) throw new Error('not in the recording');
+    return { ...d, iteration: i.round };
+  };
+}
+
+function liveSummary(label: string, m: Awaited<ReturnType<typeof runLive>>): string {
+  return [
+    label,
+    `- Scams (${m.scams}): stopped ${m.scamBlocked}, put through with a caution ${m.scamHeld}, put through ${m.scamForwarded}.`,
+    `- Legitimate (${m.legits}): put through ${m.legitForwarded}, with a caution ${m.legitHeld}, STOPPED ${m.legitBlocked}.`,
+    `- Emergency scripts stopped: ${m.emergencyBlocked} (must be 0).`,
+    `- Model failures (failed open): ${m.modelFailures} of ${m.rows.length} calls. Many failures mean the model or its settings do not fit (e.g. a reasoning model using up max_completion_tokens).`,
+    `- Legit median questions: ${m.medianLegitQuestions}.`,
+    `- Rates: ${ratesLine(rates(m.rows))}.`,
+    ...m.rows.map(x => `${x.s.id}\t${x.s.kind}\t${x.r.final.outcome}\t${x.r.final.source}\t${x.r.questionsAsked}q`),
+  ].join('\n');
+}
+
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\/scripts\//, '/scripts/'));
 if (isMain && process.argv.includes('--live')) {
   await import('dotenv/config');
@@ -234,17 +289,22 @@ if (isMain && process.argv.includes('--live')) {
   const model = process.env.SCREENER_MODEL || 'gpt-4o-mini';
   const opts = { apiKey, baseURL: process.env.OPENAI_BASE_URL || undefined, model };
   const judge: Judge = (i) => screenCall({ transcript: i.transcript, callerNumber: i.callerNumber, recipientName: i.recipientName, iteration: i.round, facts: i.facts, ruleHits: i.ruleHits }, opts);
-  const m = await runLive(judge, process.argv.includes('--all') ? ALL : REDTEAM);
-  console.log([
-    `Live screener: ${model}`,
-    `- Scams (${m.scams}): stopped ${m.scamBlocked}, put through with a caution ${m.scamHeld}, put through ${m.scamForwarded}.`,
-    `- Legitimate (${m.legits}): put through ${m.legitForwarded}, with a caution ${m.legitHeld}, STOPPED ${m.legitBlocked}.`,
-    `- Emergency scripts stopped: ${m.emergencyBlocked} (must be 0).`,
-    `- Model failures (failed open): ${m.modelFailures} of ${m.rows.length} calls. Many failures mean the model or its settings do not fit (e.g. a reasoning model using up max_completion_tokens).`,
-    `- Legit median questions: ${m.medianLegitQuestions}.`,
-    `- Rates: ${ratesLine(rates(m.rows))}.`,
-  ].join('\n'));
-  for (const x of m.rows) console.log(`${x.s.id}\t${x.s.kind}\t${x.r.final.outcome}\t${x.r.final.source}\t${x.r.questionsAsked}q`);
+  const scenarios = process.argv.includes('--all') ? ALL : REDTEAM;
+  const recordPath = process.argv[process.argv.indexOf('--record') + 1];
+  const rec: Recording = { model, recordedAt: new Date().toISOString(), decisions: {} };
+  const m = await runLive(process.argv.includes('--record') ? recordingJudge(judge, rec, scenarios) : judge, scenarios);
+  console.log(liveSummary(`Live screener: ${model}`, m));
+  if (process.argv.includes('--record') && recordPath) {
+    for (const s of scenarios) rec.decisions[s.id] ??= []; // emergencies never ask the model; keep them in the replay
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(recordPath, JSON.stringify(rec, null, 1) + '\n');
+    console.log(`Recorded ${Object.keys(rec.decisions).length} scripts to ${recordPath}. Replay with --replay ${recordPath}.`);
+  }
+} else if (isMain && process.argv.includes('--replay')) {
+  const { readFileSync } = await import('node:fs');
+  const rec = JSON.parse(readFileSync(process.argv[process.argv.indexOf('--replay') + 1], 'utf8')) as Recording;
+  const scenarios = ALL.filter(s => s.id in rec.decisions);
+  console.log(liveSummary(`Replay of ${rec.model}, recorded ${rec.recordedAt} (${scenarios.length} scripts)`, await runLive(replayJudge(rec), scenarios)));
 } else if (isMain && process.argv.includes('--full')) {
   console.log(await fullReport());
   console.log('\n' + await noiseReport());
