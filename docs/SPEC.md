@@ -103,7 +103,7 @@ Played by Twilio `<Number url>` only to her, before the legs join. Fixed text, n
 
 ## Alerts (M5)
 
-Pushes go to an ntfy topic made of random characters, one per protected person; an ntfy access token is supported. No name, number, transcript or reason in any push.
+Pushes go to an ntfy topic made of random characters, one per protected person; an ntfy access token is supported. Tapping a push opens that person's calls on the dashboard (after signing in, if needed); the link carries only the person's random id. No name, number, transcript or reason in any push.
 
 | event | priority | text |
 |---|---|---|
