@@ -9,7 +9,7 @@ A family member can set up their older parent's phone so callers the parent has 
 ## Principles
 
 1. **Fail open.** If GuardLine is down, slow, confused or unsure, the call rings through to the person. Blocking needs a confident, specific reason. Saved and emergency numbers always pass. An emergency claim is never blocked. (Rule 9, B2.)
-2. **The person stays in charge.** GuardLine filters; it does not decide who the person may talk to. She confirms it herself on her own phone (M3). A blocked caller can leave a message, which goes to the family, who can play it, let that number through with one tap, or tell her (M4). She is told how to turn it off (the fridge card).
+2. **The person stays in charge.** GuardLine filters; it does not decide who the person may talk to. She confirms it herself on her own phone (M3). A blocked caller can leave a message, which goes to the family, who can play it, let that number through (after a confirm; not offered when GuardLine was sure, where the number can still be typed in under Saved numbers), or tell her (M4). She is told how to turn it off (the fridge card).
 3. **Be polite to the innocent caller.** Three short questions, at most three short follow-ups, put through in under a minute (under 45 seconds when no follow-up is needed, estimated). No accusations spoken aloud. Never asks for medical details (m4).
 4. **The person on the line gets the warning.** When GuardLine is unsure, she hears a short caution before the call connects, not only the family (B3).
 5. **Say what happened, never more.** Every screen labels sample data as sample. No screen claims a call was screened, blocked or forwarded unless it was.
@@ -164,7 +164,7 @@ A phone app, App Store work, payments, our own telephony, voice-clone detection,
 
 Estimated per screened call: about $0.03 to $0.04 when stopped; about $0.09 to $0.11 when put through for 3 minutes. About $19 to $21 a month for one person at 5 unknown calls a day, all put through, including the number and hosting (about $15 with a realistic mix). All unit prices are from search summaries of the providers' pricing pages, which this session could not open; see `docs/COSTS.md`.
 
-**Biggest risk:** a real, urgent call from an unknown number is delayed or lost. Mitigations: fail open everywhere, emergency claims never blocked, blocking only on a near-certain score with a named red flag, voice messages for stopped callers with a high-priority push, the hung-up list with one-tap "always let through", and the caution she hears herself.
+**Biggest risk:** a real, urgent call from an unknown number is delayed or lost. Mitigations: fail open everywhere, emergency claims never blocked, blocking only on a near-certain score with a named red flag, voice messages for stopped callers with a high-priority push, the hung-up list with "always let through" (after a confirm), and the caution she hears herself.
 
 **The tension, said plainly:** with these rules, skilled scams will mostly be put through with a caution rather than stopped. The pitch must not lean on "blocked"; the promise is that she hears a caution and the family knows at once.
 
