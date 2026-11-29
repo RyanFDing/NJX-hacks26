@@ -12,6 +12,10 @@ if [ -z "$URL" ]; then
   exit 1
 fi
 URL="${URL%/}"
+case "$URL" in
+  https://*|http://127.0.0.1*|http://localhost*) ;;
+  *) echo "The address must start with https:// (the admin password would otherwise travel unencrypted)." >&2; exit 1 ;;
+esac
 
 if [ -z "${ADMIN_SECRET:-}" ]; then
   if [ -t 0 ]; then

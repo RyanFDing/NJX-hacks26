@@ -107,7 +107,9 @@ describe('graceful shutdown with a call in flight', () => {
     expect(exit).toHaveBeenCalledWith(0);
   }, 12_000);
 
-  it('refuses a new media stream once shutdown has begun, so no call starts screening on a dying server', async () => {
+  // Note: the listening socket closes at once, so this passes on TCP refusal alone; the bridge's own
+  // stopAcceptingStreams guard covers an upgrade already in flight and is not separately proven here.
+  it('a new media stream once shutdown has begun never starts a check', async () => {
     const rt = fakeRealtime(() => {});
     const { deps, r, server, wsUrl } = await start(rt);
     const exit = vi.fn();
@@ -148,6 +150,12 @@ describe('log hygiene', () => {
     }
     expect(redactLogText('reply to grandson.fake@example.com now')).toBe('reply to [email] now');
     expect(redactLogText('/voice/incoming?From=%2B15558675309&To=%2b15550001111')).toBe('/voice/incoming?From=[number …09]&To=[number …11]');
+    for (const n of ['tel%3A%2B15558675309', 'to_15558675309', '555/867/5309', '555\u00A0867\u00A05309']) expect(redactLogText(n)).not.toMatch(/867.?5309/);
+    expect(redactLogText('at 2026-11-28 17:21:40 UTC')).toBe('at 2026-11-28 17:21:40 UTC');
+    const big = 'x'.repeat(400_000) + ' +15558675309';
+    const t = Date.now();
+    expect(redactLogText(big)).toMatch(/characters cut/);
+    expect(Date.now() - t).toBeLessThan(200);
   });
 
   it('leaves ids, dates, ports, counts and masked numbers alone', () => {

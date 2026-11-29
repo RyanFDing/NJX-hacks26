@@ -48,6 +48,28 @@ describe('restore at start', () => {
     expect(applyPendingRestore(live)).toBe('none');
   });
 
+  it('keeps calls that were only in the old database\'s -wal file (server stopped without a checkpoint)', () => {
+    const d = tmp();
+    const live = path.join(d, 'guardline.db');
+    makeDbFile(live, 'Current');
+    // Like a crash: a write sits in the -wal and the connection is never closed cleanly.
+    const crashed = new Database(live);
+    crashed.pragma('wal_autocheckpoint = 0');
+    addMargaret(crashed, { name: 'OnlyInWal', real_number: '+15550003333', guardline_number: '+15550004444' });
+    expect(fs.existsSync(`${live}-wal`)).toBe(true);
+    makeDbFile(path.join(d, 'backup.db'), 'FromBackup');
+    fs.renameSync(path.join(d, 'backup.db'), `${live}.restore`);
+    expect(applyPendingRestore(live, new Date('2026-11-28T12:00:00Z'))).toBe('restored');
+    expect(names(live)).toEqual(['FromBackup']);
+    const kept = path.join(d, 'guardline.db.before-restore-20261128T120000Z');
+    expect(fs.existsSync(`${kept}-wal`)).toBe(true);
+    // The -wal is a copy taken while the connection was open; read it from a fresh copy of both files.
+    const copy = path.join(d, 'check.db');
+    fs.copyFileSync(kept, copy); fs.copyFileSync(`${kept}-wal`, `${copy}-wal`);
+    expect(names(copy).sort()).toEqual(['Current', 'OnlyInWal']);
+    crashed.close();
+  });
+
   it('sets a damaged upload aside and keeps the current data, so GuardLine still starts', () => {
     const d = tmp();
     const live = path.join(d, 'guardline.db');
