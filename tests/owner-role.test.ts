@@ -323,3 +323,19 @@ describe('owner role: an install with no families works as before', () => {
     expect(r.family_id).toBeNull();
   });
 });
+
+describe('owner role: the admin\'s server check', () => {
+  it('names the family, not the person, for a family\'s number', async () => {
+    const { runDoctor } = await import('../src/doctor.js');
+    const deps = makeDeps();
+    const { family } = createFamily(deps.db, 'The Parks');
+    const r = addMargaret(deps.db, { name: 'Margaret', label: 'Grandma Jo' });
+    setRecipientFamily(deps.db, r.id, family.id);
+    const checks = await runDoctor({ ...deps, fetchImpl: (async () => new Response('', { status: 401 })) as any, env: {} });
+    const mine = checks.filter(c => c.name.startsWith('GuardLine number'));
+    expect(mine).toHaveLength(1);
+    expect(mine[0].name).toBe('GuardLine number for someone in The Parks');
+    expect(JSON.stringify(checks)).not.toMatch(/Grandma Jo|Margaret|\+15550001111/);
+    expect(mine[0].fix).toMatch(/owner of The Parks/);
+  });
+});

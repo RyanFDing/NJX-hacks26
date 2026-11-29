@@ -6,6 +6,7 @@ import type Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import type { CallControl } from './call-control.js';
 import { listRecipients, getOrCreateMeta } from './db.js';
+import { getFamily } from './families.js';
 
 export type CheckLevel = 'ok' | 'warn' | 'fail';
 
@@ -76,11 +77,15 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
     else checks.push(fail('Twilio account', 'Twilio did not answer.', 'The Twilio Account SID or Auth Token may be wrong, or the account is closed. Check them in the Twilio Console.'));
     const voiceUrl = `${config.publicBaseUrl}/voice/incoming`;
     for (const r of people) {
-      const label = `GuardLine number for ${r.label}`;
+      // A family's person is the family owner's to fix; the admin sees the family name, not hers.
+      const fam = r.family_id ? getFamily(db, r.family_id)?.name ?? 'a family' : null;
+      const who = fam ? `someone in ${fam}` : r.label;
+      const label = `GuardLine number for ${who}`;
+      const step4 = fam ? `Ask the owner of ${fam} to open setup step 4 and press` : 'Open setup step 4 and press';
       const n = await control.findNumber(r.guardline_number);
-      if (!n) { checks.push(fail(label, `${r.guardline_number} is not in this Twilio account.`, 'Check the number in Settings, or buy it in the Twilio Console.')); continue; }
-      if (n.voiceUrl !== voiceUrl) checks.push(fail(label, `Calls to ${r.guardline_number} do not reach GuardLine.`, 'Open setup step 4 and press "Connect this number".'));
-      else if (!n.voiceFallbackUrl) checks.push(warn(label, `Connected, but calls would not reach ${r.label} if GuardLine stopped working.`, `Open setup step 4 and press "Make sure calls reach ${r.label} if GuardLine stops working".`));
+      if (!n) { checks.push(fail(label, `${r.guardline_number} is not in this Twilio account.`, fam ? `Buy it in the Twilio Console, or ask the owner of ${fam} to check the number in Settings.` : 'Check the number in Settings, or buy it in the Twilio Console.')); continue; }
+      if (n.voiceUrl !== voiceUrl) checks.push(fail(label, `Calls to ${r.guardline_number} do not reach GuardLine.`, `${step4} "Connect this number".`));
+      else if (!n.voiceFallbackUrl) checks.push(warn(label, `Connected, but calls would not reach ${who} if GuardLine stopped working.`, `${step4} "Make sure calls reach ${fam ? 'her' : r.label} if GuardLine stops working".`));
       else checks.push(ok(label, 'Connected, with a backup.'));
     }
   } catch (err) {
