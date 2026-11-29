@@ -206,6 +206,10 @@ h1:focus, h2:focus { outline: none; }
 .promises strong { display: block; font-weight: 600; }
 .promises span:not(.p-icon) { display: block; color: var(--muted); margin-top: var(--s1); font-size: var(--fs-label); line-height: var(--lh-label); }
 
+.wrong-grid { display: grid; gap: var(--s5); align-items: center; }
+.wrong-grid p { margin: var(--s3) 0 0; }
+.wrong-push { max-width: 420px; width: 100%; justify-self: center; }
+@media (min-width: 760px) { .wrong-grid { grid-template-columns: 1.3fr 1fr; gap: var(--s7); } }
 .start-card { display: grid; gap: var(--s5); padding: var(--s5); border-radius: var(--r-hero); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-low); align-items: center; }
 .start-card p { margin: var(--s2) 0 0; color: var(--muted); }
 .start-action .btn { width: 100%; }
