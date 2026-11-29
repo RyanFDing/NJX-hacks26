@@ -141,6 +141,9 @@ describe('deploy-fly.sh', () => {
     expect(set.length).toBe(1);
     expect(set[0]).not.toContain('ADMIN_SECRET=');
     expect(r.stdout).toContain('unchanged');
+    // An upgrade of a server she already relies on must not say she is unprotected (G4 psych review M3).
+    expect(r.stdout).toContain('has been upgraded');
+    expect(r.stdout).not.toContain('not protecting anyone yet');
     const deploy = r.calls.filter((c) => c.startsWith('deploy'));
     expect(deploy.length).toBe(1);
     expect(deploy[0]).toContain('--ha=false');
@@ -199,6 +202,9 @@ describe('deploy-azure.sh', () => {
     expect(upd[0]).toContain('--image fake.azurecr.io/guardline:');
     expect(r.calls.some((c) => c.startsWith('containerapp create'))).toBe(false);
     expect(r.stdout).toContain('unchanged');
+    // An upgrade of a server she already relies on must not say she is unprotected (G4 psych review M3).
+    expect(r.stdout).toContain('has been upgraded');
+    expect(r.stdout).not.toContain('not protecting anyone yet');
     expectNoSecrets(r);
   }, 20000);
 

@@ -18,7 +18,16 @@ cd "$ROOT"
 say()  { printf '%s\n' "$*"; }
 fail() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
 # Any unexpected flyctl or shell error lands here, in plain words (stderr).
-trap 'say "" >&2; say "Something stopped. Nothing is connected to a real phone yet, so no one is affected. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2' ERR
+# On an upgrade (APP_FOUND=1) her calls may already go through this server, so say what that means.
+on_error() {
+  say "" >&2
+  if [ "${APP_FOUND:-0}" = 1 ]; then
+    say "Something stopped, and the upgrade did not finish. Open your dashboard address: if it loads, the version that was running before is still running. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
+  else
+    say "Something stopped. Nothing is connected to a real phone yet, so no one is affected. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
+  fi
+}
+trap on_error ERR
 
 # 1. flyctl installed and logged in -------------------------------------------------
 if command -v flyctl >/dev/null 2>&1; then
@@ -183,8 +192,12 @@ done
 
 # 8. plain-words finish ---------------------------------------------------------------------------------
 say ""
-say "The server is running. It is not protecting anyone yet: no calls have been changed."
-say "Nothing happens to anyone's phone until you finish the setup steps in the dashboard."
+if [ "$APP_FOUND" = 1 ]; then
+  say "The server has been upgraded and is running. The setup you already finished in the dashboard has not changed."
+else
+  say "The server is running. It is not protecting anyone yet: no calls have been changed."
+  say "Nothing happens to anyone's phone until you finish the setup steps in the dashboard."
+fi
 say ""
 say "Dashboard:        ${BASE_URL}"
 if [ "$FIRST_RUN" = 1 ]; then

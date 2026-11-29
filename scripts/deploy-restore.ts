@@ -9,7 +9,8 @@ import { verifyBackup, restoreBackup, type VerifyResult } from '../src/restore.j
 export { verifyBackup, restoreBackup };
 
 function summary(r: Extract<VerifyResult, { ok: true }>): string {
-  return Object.entries(r.tables).map(([t, n]) => `  ${t}: ${n}`).join('\n');
+  const n = (t: string) => r.tables[t] ?? 0;
+  return `This file holds: ${n('calls')} call records, ${n('recipients')} protected ${n('recipients') === 1 ? 'person' : 'people'}, ${n('whitelist')} trusted numbers, ${n('security_context')} saved facts.`;
 }
 
 function cli(argv: string[]): number {
@@ -18,8 +19,8 @@ function cli(argv: string[]): number {
     const file = argv[verifyIdx + 1];
     if (!file) { console.error('Usage: --verify <backup file>'); return 1; }
     const r = verifyBackup(file);
-    if (!r.ok) { console.error(`Backup check FAILED: ${r.reason}`); return 1; }
-    console.log(`Backup check passed. Rows in this backup:\n${summary(r)}`);
+    if (!r.ok) { console.error(`Backup check FAILED: ${r.reason} This file cannot be used. Make a new backup from the running server.`); return 1; }
+    console.log(`Backup check passed. ${summary(r)}`);
     return 0;
   }
   const dbIdx = argv.indexOf('--db');
@@ -31,10 +32,9 @@ function cli(argv: string[]): number {
   }
   if (!argv.includes('--yes-server-is-stopped')) {
     console.error([
-      'The GuardLine server must be stopped before restoring, or it could overwrite the restored data.',
-      'Then run this again with --yes-server-is-stopped, on the computer where the database file is.',
-      'On Fly.io or Azure, do not use this: upload the backup as <DB_PATH>.restore and restart the',
-      'server; it swaps the backup in before it starts (docs/OPERATIONS.md, "Restore").',
+      'If your server is on Fly.io or Azure, do not use this command. Follow docs/OPERATIONS.md, "Restore".',
+      'On your own computer: stop the GuardLine server first (it could overwrite the restored data),',
+      'then run this again with --yes-server-is-stopped.',
     ].join('\n'));
     return 1;
   }

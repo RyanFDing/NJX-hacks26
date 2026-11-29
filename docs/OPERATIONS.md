@@ -2,7 +2,7 @@
 
 This page is for whoever looks after the GuardLine server: the family member who set it up, or a friend helping them. Setting it up is in `docs/DEPLOY.md`. Every command here was run on a test copy unless it is marked "not yet tried on Fly/Azure".
 
-The rule behind all of it: if GuardLine is down, slow or unsure, her calls still ring through to her. Nothing on this page can stop a call reaching her. The worst case is a call that rings through without being checked.
+If GuardLine is down, slow or unsure, her calls should still ring through to her, as long as you finished setup step 4 (the Twilio fallback) and your Twilio balance is not empty. The usual worst case is a call that rings through without being checked. The one case where calls may not reach her at all is Twilio itself failing or its balance running out, so turn on auto-recharge (section 1).
 
 ## 1. Know when it is down
 
@@ -16,7 +16,7 @@ There are three layers. Set up all three. Together they take about 10 minutes.
 
 **Health address.** `GET https://<your server>/health` answers `{"status":"ok","version":"..."}` and also reads the database. A lost or read-only data volume answers 503. Fly.io checks it every 15 s (`fly.toml`), and Azure checks it with liveness and readiness probes (`scripts/deploy-azure.sh`). A failing server is restarted by the host.
 
-**Uptime monitor (do this).** Any free uptime-monitoring service that checks a web address every few minutes will do (check its current free limits yourself). Give it the health address, ask for an alert after 2 failures in a row, and send the alert to the family member's email or phone, not to her.
+**Uptime monitor (do this).** Any free uptime-monitoring service that checks a web address every few minutes will do (check its current free limits yourself). Give it the health address, ask for an alert after 2 failures in a row, and send the alert to the family member's email or phone, not to her. When it alerts, go to section 7.
 
 **Twilio alerts.** In the Twilio Console, turn on auto-recharge under Billing. Under Monitor, set an email alert for webhook failures (error 11200, "HTTP retrieval failure"). Not yet tried: the menu names are from memory of the Twilio Console.
 
@@ -26,21 +26,14 @@ Where to read them:
 - Fly.io: `fly logs --app <app>`.
 - Azure: `az containerapp logs show --name <app> --resource-group <group> --follow`.
 
-**What is in them:**
-- Start-up lines.
-- One line per call: the Twilio call id, the outcome and why (for example `forwarded (rules)`), and the caller's number shortened to its last 4 digits.
-- Failures, in plain words.
+GuardLine's own log lines hold only these things:
+- start-up lines;
+- one line per call: the call id, the outcome and why, and the caller's number shortened to its last 4 digits;
+- failures, in plain words.
 
-**What is never in them:**
-- Full phone numbers.
-- Email addresses.
-- What anyone said on a call.
-- Saved facts.
-- Passwords and keys.
+As a backstop, `src/log-hygiene.ts` checks every line before it is written, including error messages from Twilio or the model provider, which sometimes repeat a phone number. It masks phone numbers and email addresses (`[number …09]`, `[email]`) and cuts lines over 600 characters. `tests/ops.test.ts` checks that a call that goes wrong in many ways leaves no number, email or call text in the log.
 
-`src/log-hygiene.ts` checks every log line before it is written, including error messages from Twilio or the model provider, which sometimes repeat a phone number. It masks anything that looks like a phone number or an email (`[number …09]`, `[email]`) and cuts any line longer than 600 characters. `tests/ops.test.ts` runs a whole call that goes wrong in every way and proves that none of those reach the log.
-
-The known limit: if a provider's error message ever quoted call text word for word, a short piece of it could get through before the 600-character cut. GuardLine's own log lines never include call text.
+That backstop does not catch names, street addresses or keys. If a provider's error message ever quoted one of those, it could appear in the log. GuardLine's own lines never include call text, passwords or keys. Even so, never paste logs anywhere public.
 
 The host keeps logs on its own schedule, apart from GuardLine's retention setting. Check how long your host keeps them.
 
@@ -48,15 +41,15 @@ The host keeps logs on its own schedule, apart from GuardLine's retention settin
 
 When the host stops the server (an upgrade, a restart, a machine move), it sends a stop signal. GuardLine then does these things in order (`src/shutdown.ts`):
 1. It takes no new calls.
-2. Every call it is still checking is rung straight through to her within about 5 seconds, with no caution. The call list records it as "put through without a check" because GuardLine was restarting.
+2. It tries to ring every call it is still checking straight through to her, with no caution, and waits up to 5 seconds for that. The call list marks these "put through without a check". If Twilio is slow at that moment, a call in progress could be cut off; she can ring the person back.
 3. It waits for open connections to finish.
 4. It closes the database cleanly and exits.
 
-If something hangs, it stops itself after 15 seconds. The host's own limit is 20 seconds (`kill_timeout` in `fly.toml`, `terminationGracePeriodSeconds` on Azure). A call that arrives while the server is down goes to Twilio's fallback and rings her directly.
+If something hangs, it stops itself after 15 seconds. The host's own limit is 20 seconds (`kill_timeout` in `fly.toml`, `terminationGracePeriodSeconds` on Azure). If you finished setup step 4, a call that arrives while the server is down goes to Twilio's fallback and rings her directly. The caller may hear a few seconds of silence before the phone rings.
 
 `tests/ops.test.ts` proves this with a call in the middle of its questions.
 
-So: upgrade when few calls come in, for example in the evening, and expect a minute without screening.
+So: upgrade when few calls come in (look at the call list for her quietest hours, often late evening), and expect a minute without screening.
 
 ## 4. Backups
 
@@ -68,7 +61,7 @@ GUARDLINE_URL=https://<your server> npm run backup                # asks for the
 GUARDLINE_URL=https://<your server> npm run backup -- ~/guardline-backups
 ```
 
-It saves `guardline-backup-<date and time>.db`, readable only by you, and checks it (the file header, a full database integrity check, and the row counts). The admin password is sent in a header read from a private temporary file, never on a command line. The dashboard's Settings page has the same download ("Download a copy of all GuardLine data").
+It saves `guardline-backup-<date and time>.db`, readable only by you, and checks it if Node is installed (it says so if it could not) (the file header, a full database integrity check, and the row counts). The admin password is sent in a header read from a private temporary file, never on a command line. The dashboard's Settings page has the same download ("Download a copy of all GuardLine data").
 
 **How often.** Weekly is enough for one family. On a computer that is always on, for example:
 ```
@@ -84,7 +77,11 @@ Fly.io also keeps daily snapshots of the volume for 14 days (`snapshot_retention
 
 ## 5. Restore
 
-Restore only when the database is lost or damaged. The server swaps the backup in on its next start, before it opens the database, so you never edit the database while it is in use. The old database is kept beside it as `guardline.db.before-restore-<date>`.
+Restore only when the database is lost or damaged. Nothing changes until step 3. If a step fails, stop: your current data is untouched. Ask whoever is helping you, and send them the error.
+
+A restore brings back calls you had deleted or that retention had already removed, and drops calls made after the backup.
+
+The server swaps the backup in on its next start, before it opens the database, so you never edit the database while it is in use. The old database is kept beside it as `guardline.db.before-restore-<date>`.
 
 1. Check the file: `npm run restore -- --verify guardline-backup-....db`.
 2. Upload it next to the database as **`guardline.db.restore`**:
@@ -101,10 +98,14 @@ Restore only when the database is lost or damaged. The server swaps the backup i
      (`--account-key` or `--auth-mode login` may be needed.)
 3. Restart the server:
    - Fly: `fly apps restart <app>` (not yet tried on Fly).
-   - Azure: `az containerapp revision restart --name <app> --resource-group <group> --revision <active revision>` (not yet tried on Azure).
-4. Read the log. It says either "Restored the database from guardline.db.restore" or "Did NOT restore ... Kept the current database". A damaged file is renamed `guardline.db.restore-rejected-<date>`, and GuardLine keeps running on the data it had.
+   - Azure (not yet tried on Azure; if it fails, the Azure portal's page for the app has a Restart button):
+     ```bash
+     az containerapp revision restart --name <app> --resource-group <group> \
+       --revision "$(az containerapp revision list --name <app> --resource-group <group> --query '[?properties.active].name | [0]' -o tsv)"
+     ```
+4. Read the log. It says either "Restored the database from guardline.db.restore" or "Did NOT restore ... GuardLine is still running on the data it had before". A damaged file is renamed `guardline.db.restore-rejected-<date>`, and GuardLine keeps running on the data it had.
 5. Open the dashboard, sign in again and check the call list.
-6. Once it looks right, delete the old copy. Use `fly ssh console --app <app>` then `rm /data/guardline.db.before-restore-*`, or delete it from the share in the Azure portal. Until then it is a second copy of her data that "Delete everything" does not reach.
+6. Once it looks right, delete the old copy and any rejected upload. Use `fly ssh console --app <app>` then `rm /data/guardline.db.before-restore-* /data/guardline.db.restore-rejected-*`, or delete them from the share in the Azure portal. Until then they are extra copies of her data that "Delete everything" does not reach.
 
 **On your own computer or a plain Docker host**, stop the server and run:
 ```bash
@@ -135,4 +136,4 @@ An Azure upgrade starts the new copy before it stops the old one, so for a few s
 | Uptime monitor says down | Fly: `fly status --app <app>`, then `fly logs --app <app>`. Azure: `az containerapp logs show ...`. Re-running the deploy script is safe. |
 | Every call shows as not checked, and the log says "Twilio signature check failed" | `PUBLIC_BASE_URL` does not match the address set in Twilio (`docs/DEPLOY.md`, section 7). |
 | `/health` answers "database unavailable" | The data volume is missing or full. Fly: `fly volumes list --app <app>`. Restore from a backup if the data is gone. |
-| Lost the admin password | Set a new one: `fly secrets set ADMIN_SECRET=...`, or on Azure `az containerapp secret set ... admin-secret=...` then restart. |
+| Lost the admin password | Set a new one: `fly secrets set ADMIN_SECRET='at least 12 characters' --app <app>`. On Azure: `az containerapp secret set --name <app> --resource-group <group> --secrets admin-secret='at least 12 characters'`, then restart as in section 5, step 3. |

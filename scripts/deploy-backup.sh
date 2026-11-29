@@ -56,7 +56,19 @@ echo "Saved: $OUT"
 
 if command -v node >/dev/null 2>&1; then
   HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  node --import tsx "$HERE/deploy-restore.ts" --verify "$OUT" || echo "The file was saved, but the check did not pass. Make another backup." >&2
+  # A bad file prints "Backup check FAILED"; any other failure means the check could not run here.
+  set +e
+  node --import tsx "$HERE/deploy-restore.ts" --verify "$OUT" 2>"$TMP/verify.err"
+  RC=$?
+  set -e
+  if [ "$RC" = 1 ] && grep -q 'Backup check FAILED' "$TMP/verify.err"; then
+    cat "$TMP/verify.err" >&2
+    echo "The file was saved, but the check found a problem with it. Do not rely on it: make another backup now." >&2
+  elif [ "$RC" != 0 ]; then
+    echo "The file was saved but could not be checked here (run  npm install  then  npm run restore -- --verify $OUT  )." >&2
+  fi
+else
+  echo "The file was saved but NOT checked, because Node is not installed on this computer." >&2
 fi
 
 echo

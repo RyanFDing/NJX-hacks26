@@ -18,8 +18,8 @@
 #
 # shortcut: SQLite on Azure Files (SMB) is not proven. WAL mode needs working shared memory and
 # file locks, and SMB is a weak fit for both. Test it (place test calls, restart the app, check
-# the dashboard still shows the data) before a family relies on this. Fly.io's local volume is
-# the proven path.
+# the dashboard still shows the data) before a family relies on this. On Fly.io the database sits
+# on a local disk, the normal place for SQLite.
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,7 +30,16 @@ AZ="${AZ_BIN:-az}"
 say()  { printf '%s\n' "$*"; }
 fail() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
 # Any unexpected az or shell error lands here, in plain words (stderr).
-trap 'say "" >&2; say "Something stopped. Nothing is connected to a real phone yet, so no one is affected. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2' ERR
+# On an upgrade (APP_FOUND=1) her calls may already go through this server, so say what that means.
+on_error() {
+  say "" >&2
+  if [ "${APP_FOUND:-0}" = 1 ]; then
+    say "Something stopped, and the upgrade did not finish. Open your dashboard address: if it loads, the version that was running before is still running. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
+  else
+    say "Something stopped. Nothing is connected to a real phone yet, so no one is affected. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
+  fi
+}
+trap on_error ERR
 
 # 1. az installed and logged in ---------------------------------------------------------
 command -v "$AZ" >/dev/null 2>&1 || fail "Azure's helper program (az) is not installed.
@@ -133,6 +142,13 @@ if [ "$APP_FOUND" = 0 ] && [ -t 0 ]; then
   read -r -p "Press Enter to make a new server, or Ctrl-C to stop. " _
 fi
 
+if [ "$APP_FOUND" = 1 ] && [ -t 0 ]; then
+  say ""
+  say "This will replace the running server with a new version. For a minute, a call may be put through to her without being checked. Late evening is the quietest time."
+  say "If you have not made a backup this week, do it first:  GUARDLINE_URL=<your dashboard address> npm run backup"
+  read -r -p "Press Enter to upgrade now, or Ctrl-C to stop. " _
+fi
+
 # 4. Azure resources (each is created only if missing) --------------------------------------------
 say "Preparing the resource group ${AZ_RESOURCE_GROUP} ..."
 "$AZ" group create --name "$AZ_RESOURCE_GROUP" --location "$AZ_LOCATION" >/dev/null # no error if it exists
@@ -182,7 +198,7 @@ BASE_URL="https://${APP_NAME}.${ENV_DOMAIN}"
 # 5. build the image in Azure's cloud builder ----------------------------------------------------------
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 IMAGE="${ACR_SERVER}/guardline:${GIT_SHA}"
-say "Building the image in Azure. A lot of technical text will scroll past; that is normal. This takes a few minutes (56 seconds in the 2026-11-28 test)."
+say "Building the image in Azure. A lot of technical text will scroll past; that is normal. This usually takes 1 to 5 minutes; keep this window open."
 "$AZ" acr build --registry "$ACR_NAME" --image "guardline:${GIT_SHA}" --build-arg "GIT_SHA=${GIT_SHA}" "$ROOT"
 
 # 6. create or upgrade the app ---------------------------------------------------------------------------
@@ -319,8 +335,12 @@ done
 
 # 8. plain-words finish ---------------------------------------------------------------------------------------
 say ""
-say "The server is running. It is not protecting anyone yet: no calls have been changed."
-say "Nothing happens to anyone's phone until you finish the setup steps in the dashboard."
+if [ "$APP_FOUND" = 1 ]; then
+  say "The server has been upgraded and is running. The setup you already finished in the dashboard has not changed."
+else
+  say "The server is running. It is not protecting anyone yet: no calls have been changed."
+  say "Nothing happens to anyone's phone until you finish the setup steps in the dashboard."
+fi
 say ""
 say "Dashboard:        ${BASE_URL}"
 say "Twilio voice URL: ${BASE_URL}/voice/incoming"
@@ -330,14 +350,19 @@ if [ "$FIRST_RUN" = 1 ]; then
   say "                  This is the only time it is shown."
   say "                  If you lose it, you can make a new one with:"
   say "                    az containerapp secret set --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP} --secrets admin-secret='at least 12 characters'"
-  say "                  and then restart the app (az containerapp revision restart ...)." # check: restart needed to pick up a changed secret
+  say "                  Then restart the app so it picks up the new password:"
+  say "                    az containerapp revision restart --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP} --revision \"\$(az containerapp revision list --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP} --query '[?properties.active].name | [0]' -o tsv)\""
+  say "                  (Not yet tried on Azure. If it fails, the Azure portal's page for this app has a Restart button.)"
 else
   say "Admin password:   unchanged (kept from the first run)."
   say "                  If this is your first successful deploy and you never saw the password, make a new one:"
   say "                    az containerapp secret set --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP} --secrets admin-secret='at least 12 characters'"
-  say "                  and then restart the app (az containerapp revision restart ...)." # check: restart needed to pick up a changed secret
+  say "                  Then restart the app so it picks up the new password:"
+  say "                    az containerapp revision restart --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP} --revision \"\$(az containerapp revision list --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP} --query '[?properties.active].name | [0]' -o tsv)\""
+  say "                  (Not yet tried on Azure. If it fails, the Azure portal's page for this app has a Restart button.)"
 fi
 say ""
 say "Next: open the dashboard on your phone or computer and follow the 9 setup steps."
 say "To upgrade this server later, run:  APP_NAME=${APP_NAME} npm run deploy:azure"
-say "Reminder: the database lives on an Azure Files share, which is not proven for SQLite. Test it before a family relies on it."
+say "Before you rely on this server: place two test calls, restart the app, and check both calls are still in the dashboard."
+say "If they are gone, the history is lost but her calls still ring through. If that happens, use Fly.io instead (docs/DEPLOY.md)."

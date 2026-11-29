@@ -1,4 +1,4 @@
-# Deploying and running GuardLine on Fly.io (or Azure)
+# Deploying and running GuardLine (Fly.io is the main way; Azure is experimental)
 
 Once the three accounts exist, this takes about 10 to 20 minutes (estimate; not yet timed by a real person). Making the accounts first adds 20 to 30 minutes, and the setup screens about 15 more, which is why the README says about an hour in all. Have these ready before you start: a Fly.io account (it asks for a card), a Twilio account that has been upgraded from the free trial and has one phone number, and an OpenAI account with some credit. You will paste three secret values. Nothing is connected to a real phone until you finish the dashboard steps, so if something stops, nobody's calls are affected.
 
@@ -51,13 +51,15 @@ The database upgrades itself on start (new columns are added, nothing is dropped
 
 ## 4. Backups
 
-Make one after setup, so you know it works, and then weekly:
+Make one after setup, so you know it works, and then weekly. The easiest way: in the dashboard, open Settings and press "Download a copy of all GuardLine data". Save the file somewhere only you can open, not in email or a shared folder: it contains call transcripts and personal facts.
+
+From a computer with this repository, the same download, checked:
 
 ```bash
-GUARDLINE_URL=https://<your-app>.fly.dev npm run backup     # asks for the admin password; saves and checks the file
+GUARDLINE_URL=https://<your-app>.fly.dev npm run backup     # asks for the admin password
 ```
 
-Or press "Download a copy of all GuardLine data" in the dashboard's Settings. The file contains call transcripts and personal facts: treat it like a password. Fly also keeps daily volume snapshots (14 days, `fly.toml`). Details, a schedule and how long to keep them: `docs/OPERATIONS.md` section 4.
+Fly should also keep daily volume snapshots for 14 days (`fly.toml`). Details, a schedule and how long to keep backups: `docs/OPERATIONS.md` section 4.
 
 ## 5. Restoring a backup
 
@@ -95,7 +97,9 @@ and make sure the number's voice URL in Twilio is `https://<your-app>.fly.dev/vo
 
 ## 8. Deploying on Azure Container Apps instead (not yet run end to end)
 
-`npm run deploy:azure` (same as `bash scripts/deploy-azure.sh`) is the Azure twin of the Fly script. You need the Azure CLI (`az login` once) and the same Twilio and OpenAI values. It asks the same questions and makes the same promises: a re-run is an upgrade, secrets are never printed, and the admin password is shown once. If it cannot read the existing server's settings, it stops without touching the password.
+Use Fly.io unless you already have an Azure account and a reason to use it. This script has not been run end to end, and its database storage is not proven.
+
+`npm run deploy:azure` (same as `bash scripts/deploy-azure.sh`) is the Azure version of the Fly script. You need the Azure CLI (`az login` once) and the same Twilio and OpenAI values. It asks the same questions. A re-run is an upgrade, secrets are never printed, and the admin password is shown once. If it cannot read the existing server's settings, it stops without touching the password.
 
 It creates, only if missing:
 - a resource group (`<app>-rg`);
@@ -106,9 +110,9 @@ It creates, only if missing:
 
 Optional `OPENAI_BASE_URL` and `SCREENER_MODEL` point the screener at an Azure OpenAI-compatible endpoint, as in the test below.
 
-What is proven: `tests/deploy-scripts.test.ts` runs it against a fake `az`. That covers the stop-when-the-lookup-fails rule, upgrades that keep the password, and the app definition having one replica and the `/data` share. What is not proven: every `az` flag marked `# check:` in the script, and above all **SQLite on an Azure Files share**. Before a family relies on it, place test calls, restart the app and check the calls are still in the dashboard. Fly.io's local volume is the proven path. Costs: check Azure's current pricing page; they are not in `docs/COSTS.md`.
+What is proven: `tests/deploy-scripts.test.ts` runs it against a fake `az`. That covers the stop-when-the-lookup-fails rule, upgrades that keep the password, and the app definition having one replica and the `/data` share. What is not proven: every `az` flag marked `# check:` in the script, and above all **SQLite on an Azure Files share**. Before a family relies on it, place test calls, restart the app and check the calls are still in the dashboard. On Fly.io the database sits on a local disk, the normal place for SQLite. Costs: check Azure's current pricing page; they are not in `docs/COSTS.md`.
 
-### The 2026-11-28 test deploy on Azure (temporary, not for keeping data)
+### For engineers: the 2026-11-28 test deploy on Azure (temporary, not for keeping data)
 
 On 2026-11-28 Ryan ran a one-off test deploy on Azure, with no Twilio number connected, and then tore it down. It shows the image runs outside Fly.io. It is **not** a way to run GuardLine for a family: there was no volume, so the database lived on the container's own disk and is lost on every restart or redeploy.
 

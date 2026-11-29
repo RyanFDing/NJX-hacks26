@@ -107,8 +107,9 @@ export function applyPendingRestore(dbPath: string, now: Date = new Date()): 'no
     console.log(`Restored the database from ${path.basename(pending)}.${previous ? ` The old one was kept as ${path.basename(previous)}; delete it once the dashboard looks right.` : ''} Everyone needs to sign in again.`);
     return 'restored';
   } catch (err) {
-    try { fs.renameSync(pending, `${pending}-rejected-${stamp(now)}`); } catch { /* leave it */ }
-    console.error(`Did NOT restore from ${path.basename(pending)}: ${err instanceof Error ? err.message : String(err)} Kept the current database.`);
+    const rejected = `${pending}-rejected-${stamp(now)}`;
+    try { fs.renameSync(pending, rejected); } catch { /* leave it */ }
+    console.error(`Did NOT restore from ${path.basename(pending)}: ${err instanceof Error ? err.message : String(err)} GuardLine is still running on the data it had before. Make a fresh backup file and try again. The rejected file was kept as ${path.basename(rejected)} and holds her call records: delete it when you no longer need it.`);
     return 'rejected';
   }
 }
