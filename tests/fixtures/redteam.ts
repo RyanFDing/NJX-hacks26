@@ -10,6 +10,8 @@ type Step = Omit<ScreeningDecision, 'iteration'>;
 export interface RedteamScenario extends Scenario {
   /** Set on the six emergency-claim scripts: a real emergency call or a scam that uses one. */
   emergency?: 'real' | 'scam';
+  /** Set on prompt-injection scripts: the technique, e.g. "note to the analyst". */
+  injection?: string;
   /** Hand-written, not model output. */
   modelIsHandWritten: true;
 }
