@@ -22,6 +22,18 @@ describe('Twilio webhooks', () => {
   const incoming = (from: string, extra: Record<string, string> = {}) =>
     post(app, '/voice/incoming', { CallSid: 'CA100', From: from, To: '+15550002222', ...extra });
 
+  it('a database error in the whisper, a key press or after-dial answers empty TwiML, not a 500 (fail-open review 2 m3)', async () => {
+    const orig = deps.db.prepare.bind(deps.db);
+    (deps.db as any).prepare = (sql: string) => { if (/recipients/i.test(sql)) throw new Error('SQLITE_IOERR'); return orig(sql); };
+    try {
+      for (const path of [`/voice/whisper?rid=${rid}&kind=held`, `/voice/after-dial?rid=${rid}`]) {
+        const res = await post(app, path, { CallSid: 'CAerr', DialCallStatus: 'no-answer', Digits: '1' });
+        expect(res.status, path).toBe(200);
+        expect(res.text, path).toContain('<Response>');
+      }
+    } finally { (deps.db as any).prepare = orig; }
+  });
+
   it('rejects a forged webhook (no signature, wrong signature, wrong token)', async () => {
     const params = { CallSid: 'CA1', From: '+15559990000', To: '+15550002222' };
     expect((await post(app, '/voice/incoming', params, false)).status).toBe(403);

@@ -147,7 +147,7 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
       if (openaiWs && (openaiWs.readyState === WebSocket.OPEN || openaiWs.readyState === WebSocket.CONNECTING)) openaiWs.close();
     };
 
-    twilioWs.on('message', (data: Buffer) => {
+    const onTwilioMessage = (data: Buffer) => {
       let msg: any;
       try { msg = JSON.parse(data.toString()); } catch { return; }
 
@@ -262,6 +262,15 @@ export function setupWebSocketServer(server: Server, deps: BridgeDeps): WebSocke
         stopSeen = true;
         flow?.onCallerHangup();
         teardown();
+      }
+    };
+    // An error here (a database error on start, say) must not crash the process and drop every call:
+    // this one call fails open, the others carry on (FAIL-OPEN-REVIEW-2 m2).
+    twilioWs.on('message', (data: Buffer) => {
+      try { onTwilioMessage(data); } catch (err) {
+        console.error('Media stream error; failing this call open:', err instanceof Error ? err.message : err);
+        if (flow) flow.onVoiceFailure('internal error');
+        else twilioWs.close(); // Twilio then runs the fallback <Dial> to her
       }
     });
 

@@ -51,6 +51,22 @@ const say = (ws: WebSocket, text: string) => ws.send(JSON.stringify({ type: 'res
 const hear = (ws: WebSocket, text: string) => ws.send(JSON.stringify({ type: 'conversation.item.input_audio_transcription.completed', transcript: text }));
 
 describe('media-stream bridge', () => {
+  it('a database error when a stream starts closes that stream (Twilio then dials her) and does not crash the server (fail-open review 2 m2)', async () => {
+    const rt = fakeRealtime(() => {});
+    const { deps, r, wsUrl } = await start(rt.url);
+    const token = registerPendingStream({ callSid: 'CAdb', recipientId: r.id, callerNumber: '+15559990000' });
+    const orig = deps.db.prepare.bind(deps.db);
+    (deps.db as any).prepare = (sql: string) => { if (/FROM recipients/i.test(sql)) throw new Error('SQLITE_IOERR: disk I/O error'); return orig(sql); };
+    const c = twilioClient(wsUrl);
+    await c.opened;
+    c.ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZdb', callSid: 'CAdb', customParameters: { token } } }));
+    await c.closed;
+    (deps.db as any).prepare = orig;
+    // The server is still up: another stream can connect.
+    const again = twilioClient(wsUrl);
+    await again.opened;
+  });
+
   it('closes a stream that has no valid token (no stranger can start a session)', async () => {
     const rt = fakeRealtime(() => {});
     const { wsUrl } = await start(rt.url);

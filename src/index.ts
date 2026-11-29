@@ -89,6 +89,14 @@ export function createApp(deps?: AppDeps): Express {
     voice.use(rateLimit({ windowMs: 60_000, max: 300 }));
     voice.use(twilioSignature(deps.config));
     voice.use(createVoiceRouter(deps));
+    // A database error in the whisper, a key press or the after-dial step: answer with empty TwiML so the
+    // call connects (whisper, key press) or ends quietly, instead of Twilio's "application error"
+    // (FAIL-OPEN-REVIEW-2 m3). /voice/incoming has its own fail-open path and is left to it.
+    voice.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (req.path === '/incoming' || res.headersSent) return next(err);
+      console.error(`Voice ${req.path} failed; answering empty TwiML:`, err instanceof Error ? err.message : err);
+      res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
+    });
     app.use('/voice', voice);
 
     const api = express.Router();
