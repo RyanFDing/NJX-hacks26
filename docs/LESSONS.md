@@ -63,7 +63,7 @@ Totals read from the top of each review file: the fail-open review had 2 blocker
 - The GA Realtime event names, the Twilio Studio fallback flow definition, and whether Twilio signs the Media Streams handshake were all written from search summaries and need one real call each.
 - Prices and carrier forwarding codes are unverified against the provider pages (`docs/COSTS.md`).
 - Model shutdown: the screener default `gpt-4o-mini` has a reported shutdown of 2027-01-14. A replacement was not switched in blind; `docs/DECISIONS.md` gives the command to test one before then.
-- The catch rate is not known. The red-team set is 60 scripted calls against the rule layer with no real model (`docs/REDTEAM.md`), and its own file says it says nothing about the live catch rate.
+- The catch rate is not known. The red-team set (208 scripted calls by 17:30, grown by a parallel lane from the first 60) runs against the rule layer with no real model (`docs/REDTEAM.md`), and its own file says it says nothing about the live catch rate.
 - The hackathon-win wording and the $3,000 FTC figure are flagged for Ryan to confirm (`docs/DECISIONS.md`).
 - One security recommendation (M4, screening saved numbers with weak caller-ID attestation) was not built because it conflicts with the rule that saved numbers always pass.
 
