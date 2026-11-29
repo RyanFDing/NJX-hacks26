@@ -367,7 +367,8 @@ else
   # switch_back: stop the new revision and turn the old one on again; says truthfully whether that worked.
   switch_back() {
     "$AZ" containerapp revision deactivate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$NEW_REV" >/dev/null 2>&1 || true
-    if [ -n "$OLD_REV" ] && "$AZ" containerapp revision activate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$OLD_REV" >/dev/null 2>&1; then
+    [ -n "$OLD_REV" ] || return 0 # nothing was running before, so there is nothing to switch back on
+    if "$AZ" containerapp revision activate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$OLD_REV" >/dev/null 2>&1; then
       say "The old version was switched back on."
     else
       say "The old version could NOT be switched back on. If you finished setup step 4, her calls still ring through to her, just not checked. Easiest fix: run this same command again; it is safe and starts a fresh copy. If it fails again, send the last 20 lines above to whoever is helping you."
