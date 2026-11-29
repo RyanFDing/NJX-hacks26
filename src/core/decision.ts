@@ -3,7 +3,7 @@
 
 import type { DecisionSource, Outcome, ScreeningDecision, TranscriptEntry } from './types.js';
 import type { RuleHit } from './rules.js';
-import { hasHighSeverity } from './rules.js';
+import { hasHighSeverity, CAUTION_ONLY_LABELS } from './rules.js';
 import { LINES, NEVER_SAY } from './lines.js';
 
 export const APPROVE_MIN_CONFIDENCE = 0.65;
@@ -56,9 +56,17 @@ const COMMON_FACT_WORDS = new Set(('her his the was were called name named names
   'church street road town city born lives live lived with and for from that this has have had who what where when does did their ' +
   'they them she him year years old favorite favourite house home school work job car one two family close best which whose').split(' '));
 
+/** Words too ordinary to prove anything, even inside a saved fact. */
+const EVERYDAY_WORDS = new Set(('about our your yours loves love loved named name called hospital doctor nurse church ' +
+  'always never still very much really just there here then than been being were was will would could should ' +
+  'first last little small big good nice sweet').split(' '));
+const FACT_QUESTION_START = 'One more question from the family';
+
 /** The distinctive words of a saved fact: 3+ letters or digits, not a common word. */
 function factTokens(fact: string): string[] {
-  return (fact.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter(t => !COMMON_FACT_WORDS.has(t));
+  // A plural of a common word is common too ("horses", "churches"): CODE-REVIEW-5 m1.
+  const common = (t: string) => COMMON_FACT_WORDS.has(t) || (t.endsWith('es') && COMMON_FACT_WORDS.has(t.slice(0, -2))) || (t.endsWith('s') && COMMON_FACT_WORDS.has(t.slice(0, -1)));
+  return (fact.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter(t => !common(t));
 }
 
 /**
@@ -69,9 +77,13 @@ function factTokens(fact: string): string[] {
  */
 export function callerSaidAFact(transcript: TranscriptEntry[], facts: string[], recipientName = ''): boolean {
   const name = new Set(recipientName.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []);
-  const tokens = new Set(facts.flatMap(factTokens).filter(t => !name.has(t)));
+  const tokens = new Set(facts.flatMap(factTokens).filter(t => !name.has(t) && t.length >= 4 && !EVERYDAY_WORDS.has(t)));
   if (tokens.size === 0) return false;
-  return transcript.some(e => e.role === 'caller' && (e.text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).some(w => tokens.has(w)));
+  // Only an answer to GuardLine's own fact question counts, not a word dropped anywhere in the call
+  // (security review 2 verify, MAJOR 1).
+  const asked = transcript.findIndex(e => e.role === 'receptionist' && e.text.startsWith(FACT_QUESTION_START));
+  if (asked < 0) return false;
+  return transcript.slice(asked + 1).some(e => e.role === 'caller' && (e.text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).some(w => tokens.has(w)));
 }
 
 /**
@@ -100,7 +112,7 @@ export const FOLLOWUP_TEMPLATES = {
   organisation: 'Which company or office are you calling from?',
   relationship: 'How do you know the person you are calling for?',
   // No name and no pronoun: the caller must say her name, and the parent may be a father (psych review).
-  fact: (topic: string) => `One more question from the family: do you know the name of the family's ${topic}?`,
+  fact: (topic: string) => `${FACT_QUESTION_START}: do you know the name of the family's ${topic}?`,
 };
 /** Things a saved fact can name that a question may mention without giving the answer away. */
 const FACT_TOPICS = ['dog', 'cat', 'pet', 'bird', 'horse', 'church', 'street', 'road', 'town', 'city', 'school'];
@@ -155,10 +167,7 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
   // (security review 2 H1). It never turns a hold or a question into an approval.
   const factHonoured = !!d.verified_fact_matched && ctx.hasFacts && d.red_flags.length === 0
     && callerSaidAFact(ctx.transcript ?? [], ctx.facts ?? [], ctx.recipientName);
-  if (factHonoured && d.action === 'approve') {
-    d = { ...d, confidence: Math.max(d.confidence, 0.9) };
-    gate = 'verified fact matched';
-  }
+  // It no longer raises the score: an honoured fact only lets "it's personal" ring through cleanly.
 
   // 2. Low-confidence approval becomes a follow-up question.
   if (d.action === 'approve' && d.confidence < APPROVE_MIN_CONFIDENCE) {
@@ -172,7 +181,8 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
     gate = `reject above ${REJECT_MAX_CONFIDENCE}`;
   }
   // 4. ...and a named reason.
-  if (d.action === 'reject' && d.red_flags.filter(f => typeof f === 'string' && f.trim()).length === 0) {
+  // Labels of the caution-only rules (caller spoke to GuardLine) never count as that reason.
+  if (d.action === 'reject' && d.red_flags.filter(f => typeof f === 'string' && f.trim() && !CAUTION_ONLY_LABELS.has(f)).length === 0) {
     d = { ...d, action: 'hold_for_review' };
     gate = 'reject without a red flag';
   }
@@ -217,7 +227,7 @@ export function applyGates(input: ScreeningDecision, ctx: GateContext): GatedDec
 }
 
 /** The decision used when the screener fails, times out or the call runs too long: put it through with a caution. */
-export function failOpen(source: 'error' | 'timeout' | 'max_rounds', reasoning: string, iteration = 0): GatedDecision {
+export function failOpen(source: 'error' | 'timeout' | 'max_rounds' | 'busy', reasoning: string, iteration = 0): GatedDecision {
   return {
     action: 'warn',
     outcome: 'held',

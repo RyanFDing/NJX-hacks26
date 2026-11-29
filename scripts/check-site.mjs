@@ -90,7 +90,7 @@ await page.waitForSelector('#panel-row .row');
     grid: document.querySelector('.hero-grid').getBoundingClientRect().width,
   }));
   if (r.widths.some(w => w < 280)) fail(`landing desktop: a hero button is narrower than 280px (${r.widths})`);
-  if (new Set(r.panels).size !== 1) fail('landing desktop: the three panels are not in one row');
+  if (new Set(r.panels.slice(0, 2)).size !== 1) fail('landing desktop: the caller panel and the Mom panel are not side by side');
   if (Math.abs(r.header - r.grid) > 1) fail('landing desktop: header is not aligned to the landing container');
   await d.close();
 }
@@ -132,8 +132,8 @@ await page.waitForSelector('#call-list .row');
     });
     if (!/verdict/.test(d.first)) fail(`${href}: verdict block is not first`);
     // A clean call keeps no number at all (her default), so there is nothing to mark.
-    if (/o-forwarded/.test(cls) && /\(\d{3}\) \d{3}-\d{4}/.test(d.text)) fail(`${href}: cleanly put-through call shows a number`);
-    else if (!/o-forwarded/.test(cls) && !/\(fictional\)/.test(d.text)) fail(`${href}: number not marked (fictional)`);
+    if (/o-forwarded|o-whitelisted/.test(cls) && /\(\d{3}\) \d{3}-\d{4}/.test(d.text)) fail(`${href}: cleanly put-through call shows a number`);
+    else if (!/o-forwarded|o-whitelisted/.test(cls) && !/\(fictional\)/.test(d.text)) fail(`${href}: number not marked (fictional)`);
     if (/o-forwarded/.test(cls) && (d.transcript || !/kept \(her choice\)\./.test(d.text))) fail(`${href}: cleanly put-through call shows a transcript (M3)`);
     if (/o-held/.test(cls) !== d.callMom) fail(`${href}: "Call Mom" must appear on caution calls only (M4)`);
     if (d.callMom && !/Ask how she is first\./.test(d.text)) fail(`${href}: "Call Mom" without the hint`);
@@ -149,7 +149,7 @@ await page.waitForSelector('#player-result .result', { timeout: 20000 });
 {
   const dec = await page.$$eval('#player-log .decision', els => els.map(e => e.innerText));
   if (!dec.length || !/GuardLine decided: Stopped \(sure\)/.test(dec[dec.length - 1])) fail(`player: no "GuardLine decided: Stopped (sure)" card (${dec.join(' | ')})`);
-  if (!/AI check\s+stop \(sure\)/.test(dec[dec.length - 1]) || !/Scam-style words heard\s+\d+/.test(dec[dec.length - 1]) || !/Emergency mentioned\s+no/.test(dec[dec.length - 1])) fail('player: decision card rows missing');
+  if (!/AI check\s+stop \(sure\)/.test(dec[dec.length - 1]) || !/Scam-style words in the call so far\s+\d+/.test(dec[dec.length - 1]) || !/Emergency mentioned\s+no/.test(dec[dec.length - 1])) fail('player: decision card rows missing');
   if (await page.$('#player-log .bubble.note')) fail('player: the old "Behind the scenes" note is still there');
   console.log('scripted scam call:', (await page.textContent('#player-result .verdict-title')).trim(), '·', dec[dec.length - 1].split('\n')[0]);
 }
@@ -178,7 +178,7 @@ await page.goto(base + '#setup');
   const s = await page.evaluate(() => ({ text: document.querySelector('#view-setup').innerText, mail: document.querySelector('#mail-guide').getAttribute('href'), links: [...document.querySelectorAll('#view-setup a')].map(a => a.href) }));
   if (!/^mailto:\?subject=[^&]+&body=/.test(s.mail) || !decodeURIComponent(s.mail).includes('https://github.com/RyanFDing/NJX-hacks26/blob/finish/README.md#protect-someone')) fail('setup: "Send the guide to someone technical" mailto is wrong');
   for (const u of ['https://www.twilio.com/en-us/voice/pricing/us', 'https://openai.com/api/pricing/', 'https://fly.io/docs/about/pricing/']) if (!s.links.includes(u)) fail(`setup: missing pricing link ${u}`);
-  for (const t of ['about an hour the first time', 'There is no cap on screened calls today.', 'auto-recharge', 'Estimate, not yet checked', 'Today this works for technical helpers.', "Mom, there's a receptionist for numbers you don't know."]) if (!s.text.toLowerCase().includes(t.toLowerCase())) fail(`setup: missing "${t}"`);
+  for (const t of ['about an hour the first time', 'There is no limit on how many calls a day can reach her number', 'auto-recharge', 'Estimate, not yet checked', 'Today this works for technical helpers.', "Mom, there's a receptionist for numbers you don't know."]) if (!s.text.toLowerCase().includes(t.toLowerCase())) fail(`setup: missing "${t}"`);
 }
 await page.goto(base + '#stopped');
 if (!(await page.innerText('#view-stopped')).includes('Your message was passed to her family. If you know her, reach her another way.')) fail('stopped-caller page: missing the exact line');

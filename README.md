@@ -87,7 +87,7 @@ Estimated from Twilio, OpenAI and Fly.io list prices read through search summari
 
 ## Honest limits
 
-- The finished product has not yet taken a real phone call. Real-phone tests are listed in [docs/DECISIONS.md](docs/DECISIONS.md) under "Needs Ryan".
+- The finished product has not yet taken a real phone call. The closest so far: `tests/e2e-call.test.ts` drives whole calls through the real server (signed webhook, media stream, decision, dial) with Twilio and OpenAI faked. Real-phone tests are listed in [docs/DECISIONS.md](docs/DECISIONS.md) under "Needs Ryan".
 - There is no measured catch rate. The red-team set ([docs/REDTEAM.md](docs/REDTEAM.md)) is scripted and runs without a real model.
 - Skilled scams will mostly be put through with a caution rather than stopped. That is on purpose: blocking a real hospital would be worse.
 - Some real callers hang up on any automated assistant. Save the numbers that matter.

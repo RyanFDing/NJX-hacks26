@@ -54,3 +54,12 @@ describe('message count with withheld details', () => {
     expect(getSummary(db, r.id, now).week.messages).toBe(0);
   });
 });
+
+describe('calls over the screening cap (CODE-REVIEW-5 m2)', () => {
+  it('count as not checked, not as checked', () => {
+    const db = makeDb(); const r = addMargaret(db);
+    const now = Date.now();
+    for (const id of ['CAb1', 'CAb2']) logCall(db, base({ id, recipient_id: r.id, outcome: 'held', decision_source: 'busy', created_at: new Date(now - 3600e3).toISOString() }));
+    expect(getSummary(db, r.id, now).week).toMatchObject({ checked: 0, caution: 0, not_checked: 2 });
+  });
+});

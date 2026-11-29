@@ -69,11 +69,12 @@ export function isInternalHost(hostname: string): boolean {
   const kind = net.isIP(h);
   if (kind === 4) {
     const [a, b] = h.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
   }
   if (kind === 6) {
-    // Loopback, unspecified, unique-local (fc00::/7), link-local (fe80::/10), IPv4-mapped.
-    return h === '::' || h === '::1' || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith('::ffff:');
+    // Loopback, unspecified, unique-local (fc00::/7), link-local and site-local (fe80::/9), IPv4-mapped or
+    // -compatible (::a.b.c.d, ::7f00:1), NAT64 (64:ff9b::/96).
+    return h === '::' || h === '::1' || /^f[cd]/.test(h) || /^fe[89a-f]/.test(h) || h.startsWith('::ffff:') || /^::[0-9a-f]{1,4}(:[0-9a-f]{1,4})?$/.test(h) || /^::\d/.test(h) || h.startsWith('64:ff9b:');
   }
   // shortcut: names are not resolved, so a public name pointing at a private address passes; upgrade with a DNS check at send time.
   return !h.includes('.') || h === 'localhost' || /\.(localhost|local|internal|lan|home|corp|intranet)$/.test(h);
@@ -187,6 +188,12 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.post('/logout', (_req, res) => {
     res.setHeader('Set-Cookie', cookieHeader('', config, 0));
     res.json({ ok: true });
+  });
+
+  // "Am I signed in?" without a 401: the sign-in page asks this on every load, and a 401 there showed
+  // as an error in the browser console (QA passes 7 to 9). /me keeps its 401 for scripts.
+  router.get('/session', (req, res) => {
+    res.json(req.session ? { role: req.session.role, recipientId: req.session.recipientId, familyId: req.session.familyId } : { role: null });
   });
 
   router.use(requireSession);
@@ -591,7 +598,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.post('/recipients/:rid/alerts/test', async (req, res) => {
     const r = req.recipient!;
     const ok = await sendAlert(r, buildAlert('test', r)!, `${config.publicBaseUrl}/`);
-    if (!ok) return bad(res, 502, 'The alert service did not accept the test. Check the topic and token.');
+    if (!ok) return bad(res, 502, req.session?.role === 'admin' ? 'The alert service did not accept the test. Check the topic and token.' : 'The test alert was not sent. The alert service did not accept it. Try again in a few minutes. If it keeps happening, ask the person who set up GuardLine to check it.');
     res.json({ ok: true });
   });
 

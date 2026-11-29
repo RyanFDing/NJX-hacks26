@@ -64,6 +64,7 @@ async function api(route) {
   const hasCookie = S.loggedIn;
   if (p === '/login') { if (body.secret === 'toomany') return json(route, 429, { error: 'Too many tries.' }); if (body.secret !== 'family-pass' && body.secret !== 'admin-pass') return json(route, 401, { error: 'Wrong.' }); S.loggedIn = true; S.role = body.secret === 'admin-pass' ? 'admin' : 'family'; return json(route, 200, S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' }); }
   if (p === '/logout') { S.loggedIn = false; return json(route, 200, { ok: true }); }
+  if (p === '/session') return json(route, 200, !hasCookie ? { role: null } : S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' });
   if (!hasCookie) return json(route, 401, { error: 'Sign in first.' });
   if (p === '/me') return json(route, 200, S.role === 'admin' ? { role: 'admin' } : { role: 'family', recipientId: 'r2' });
   if (p === '/families') return json(route, 200, []); // lane G2: the admin's families card

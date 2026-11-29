@@ -7,6 +7,7 @@ All `/api` routes need a session, except `POST /api/login`. JSON in and out. Err
 | method | path | body | result |
 |---|---|---|---|
 | POST | `/api/login` | `{ "secret": "..." }` (the admin password, an owner secret or a family code) | `200 { role: "admin" \| "owner" \| "family", recipientId?: string, familyId?: string }` and an HttpOnly cookie `gl_session` (7 days). `401` on a wrong secret. `429` after 10 wrong tries in 15 minutes from one address (an IPv6 address counts by its /64), or after 100 wrong tries in 15 minutes from all addresses together. A request with the correct admin secret as a `Bearer` header (admin only; an owner secret is not accepted there) is still accepted while an address is locked out. Changes (any non-GET) need an `Origin` equal to `PUBLIC_BASE_URL`. |
+| GET | `/api/session` | | `200 { role: "admin" \| "owner" \| "family", recipientId?: string, familyId?: string }` when signed in, `200 { role: null }` when not (no 401, so the sign-in page loads without a console error). |
 | POST | `/api/logout` | | `200 { ok: true }`, cookie cleared. Ends every session of that role (or that family code), so a copied cookie stops working; other devices with the same login are signed out too. |
 | GET | `/api/me` | | `200 { role, recipientId?, familyId?, family_name? }` or `401`. `familyId` and `family_name` are set for an owner. |
 
@@ -130,7 +131,7 @@ interface Call {
   caller_name: string | null;
   stated_purpose: string | null;
   outcome: 'forwarded' | 'held' | 'blocked' | 'whitelisted' | 'hung_up' | 'missed'; // missed: she did not answer a call GuardLine put through; the caller was offered a voice message (decision_source 'loop')
-  decision_source: string | null; // trusted | emergency | emergency_claim | screener | timeout | error | max_rounds | callback | caller | loop | direct (rang through unchecked: restart or Twilio error)
+  decision_source: string | null; // trusted | emergency | emergency_claim | screener | timeout | error | max_rounds | callback | caller | loop | direct (rang through unchecked: restart or Twilio error) | busy (too many calls at once: put through with a caution, unchecked)
   sure: boolean | null;            // true when the screener was confident; the score itself is not exposed
   risk_reasoning: string | null;
   red_flags: string[];
@@ -153,7 +154,7 @@ interface Call {
 | POST | `/api/recipients/:rid/calls/:id/test` | manager: mark the family's own setup test call (left out of the caution banner and the week's counts) |
 | GET | `/api/recipients/:rid/calls/:id/voicemail` | `audio/mpeg` stream, proxied from Twilio |
 | POST | `/api/recipients/:rid/calls/:id/trust` | manager: `{ name? }` adds the caller's number to the saved list → `201 Contact` |
-| GET | `/api/recipients/:rid/summary` | `{ week: { checked, stopped, caution, put_through, hung_up, messages, not_checked }, last_call_at }` (last 7 days; `messages` counts only messages the family may hear; `not_checked` counts calls that rang through unchecked because GuardLine had a problem, and they are not in `checked`; test calls and missed calls are left out) |
+| GET | `/api/recipients/:rid/summary` | `{ week: { checked, stopped, caution, put_through, hung_up, messages, not_checked }, last_call_at }` (last 7 days; `messages` counts only messages the family may hear; `not_checked` counts calls that rang through unchecked because GuardLine had a problem or too many calls came at once, and they are not in `checked`; test calls and missed calls are left out) |
 
 ## Saved numbers and facts
 

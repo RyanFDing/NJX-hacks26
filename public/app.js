@@ -201,7 +201,7 @@ const callLabel = (c) => (c.decision_source === 'direct' ? 'Put through, not che
 const outcomeBadge = (o) => h('span', { class: `badge ${oclass(o)}` }, h('span', { class: 'oicon small-icon' }, icon(o)), ' ', outcomeLabel(o));
 const outcomeIcon = (o) => h('span', { class: `oicon ${oclass(o)}` }, icon(o));
 // Only say what the data supports: "sure" on a stop, "not sure" on a caution, and for a clean put-through only that no warning signs were found.
-const sureText = (c) => (c.decision_source === 'direct' ? '' : c.outcome === 'blocked' ? (c.sure === true ? 'GuardLine was sure' : '')
+const sureText = (c) => (c.decision_source === 'direct' || c.decision_source === 'busy' ? '' : c.outcome === 'blocked' ? (c.sure === true ? 'GuardLine was sure' : '')
   : c.outcome === 'held' ? (c.sure === false ? 'GuardLine was not sure' : '')
   : c.outcome === 'forwarded' && !(c.red_flags && c.red_flags.length) ? 'No warning signs found' : '');
 
@@ -311,7 +311,7 @@ async function render() {
     if (!session && hash !== '#/login') {
       // Server down or erroring: show the error page with Try again, not the sign-in form, so nobody
       // thinks their password is wrong (relay review 1500, UI #2).
-      try { session = await api('GET', '/me'); } catch (e) { if (e.status !== 401) throw e; session = null; }
+      try { const s = await api('GET', '/session'); session = s && s.role ? s : null; } catch (e) { if (e.status !== 401) throw e; session = null; }
       if (gen !== renderGen) return;
     }
     if (!session) {
@@ -346,6 +346,12 @@ async function render() {
     location.hash = session.role === 'family' ? `#/p/${encodeURIComponent(session.recipientId)}` : '#/people';
   } catch (e) {
     if (gen !== renderGen) return;
+    // A wrong or old link: say so once, with a way back, and no "Try again" that cannot work (QA-PASS-9 #4).
+    if (e.status === 404 || e.status === 403) {
+      page('Page not found', h('p', {}, 'That page does not exist, or you do not have access to it.'),
+        h('p', {}, session && session.role === 'family' ? h('a', { class: 'btn primary', href: `#/p/${encodeURIComponent(session.recipientId)}` }, 'Back to calls') : h('a', { class: 'btn primary', href: '#/people' }, 'Back to people')));
+      return;
+    }
     report(e);
     if (e.status !== 401) {
       page('Something went wrong', h('p', {}, !session && (e.status === 0 || e.status >= 500) ? 'GuardLine could not reach its server. Your sign-in has not been checked yet. Wait a minute, then try again.' : 'GuardLine could not load this page.'), h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => render() }, 'Try again')));
@@ -640,7 +646,9 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
     if (c.stated_purpose) t2.push(h('span', { class: 'reason' }, `“${c.stated_purpose}”`));
     if (c.outcome === 'missed') t2.push(h('span', {}, `GuardLine had already put this call through. ${L} did not pick up, so the caller was offered a voice message.`));
   }
-  const inner = [outcomeIcon(c.outcome), h('div', { class: 't1' }, t1, st && h('span', { class: 'visually-hidden' }, '. '), st && h('span', { class: 'sure' }, st)), h('time', { datetime: c.created_at }, shortTime(c.created_at)), h('div', { class: 't2' }, ...t2)];
+  // An unchecked call gets the neutral icon, never the green tick of a checked call (QA-PASS-9 #1).
+  const unchecked = c.decision_source === 'direct' || c.decision_source === 'busy';
+  const inner = [outcomeIcon(unchecked ? 'other' : c.outcome), h('div', { class: 't1' }, t1, st && h('span', { class: 'visually-hidden' }, '. '), st && h('span', { class: 'sure' }, st)), h('time', { datetime: c.created_at }, shortTime(c.created_at)), h('div', { class: 't2' }, ...t2)];
   const acts = [withPlayer && c.has_voicemail && voicemailPlayer(rid, c), withTrust && kept && c.outcome !== 'missed' && trustButton(rid, c, undefined, false, true)].filter((x) => x);
   if (!kept) return h('li', { class: 'logrow plain' }, h('div', { class: 'logmain' }, ...inner));
   return h('li', { class: 'logrow' }, h('a', { class: 'logmain', href }, ...inner), acts.length > 0 && h('div', { class: 'logactions' }, ...acts));

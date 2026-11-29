@@ -92,6 +92,8 @@ export async function sendAlert(target: AlertTarget, msg: AlertMessage, clickUrl
       method: 'POST',
       headers,
       body: msg.body,
+      // No redirects: a public alert server could otherwise bounce the push to an internal address (CODE-REVIEW-5 m3).
+      redirect: 'error',
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {

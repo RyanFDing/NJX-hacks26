@@ -5,7 +5,10 @@ import Database from 'better-sqlite3';
 import type { Config } from './config.js';
 import { initDb, migrateLegacyEnv } from './db.js';
 import { createVoiceRouter } from './twilio.js';
-import { failOpenAll, setupWebSocketServer, stopAcceptingStreams } from './ws-handler.js';
+import { setupWebSocketServer } from './ws-handler.js';
+import { makeShutdown } from './shutdown.js';
+import { installLogHygiene } from './log-hygiene.js';
+import { applyPendingRestore } from './restore.js';
 import { createApiRouter } from './api.js';
 import { rateLimit, sameOriginWrites, sessionMiddleware, twilioSignature } from './auth.js';
 import { twilioCallControl, type CallControl } from './call-control.js';
@@ -15,6 +18,7 @@ import { runRetention } from './retention.js';
 import { sendWeeklySummaries } from './weekly-summary.js';
 import type { RecipientRow, ScreeningDecision } from './types.js';
 import { createRequire } from 'module';
+import { createSimulatorRouter, simulatorSettings, type SimulatorSettings } from './simulator.js';
 
 const VERSION: string = (() => {
   // Works from src/ (tsx) and from dist/src/ (the built image).
@@ -33,6 +37,8 @@ export interface AppDeps {
   screen: (input: ScreenInput) => Promise<ScreeningDecision>;
   alert: (kind: AlertKind, recipient: RecipientRow) => void;
   transcribe?: (mp3: ArrayBuffer) => Promise<string>;
+  /** "Be the caller" text simulator (src/simulator.ts); off unless SIMULATOR_ENABLED=1. */
+  simulator?: SimulatorSettings;
 }
 
 export function defaultDeps(db: Database.Database, config: Config): AppDeps {
@@ -42,6 +48,7 @@ export function defaultDeps(db: Database.Database, config: Config): AppDeps {
     control: twilioCallControl(config),
     screen: (input) => screenCall(input, { apiKey: config.openaiApiKey, baseURL: config.openaiBaseUrl, model: config.screenerModel }),
     transcribe: (mp3) => transcribeAudio(mp3, { apiKey: config.openaiApiKey, baseURL: config.openaiBaseUrl, model: config.transcribeModel }),
+    simulator: simulatorSettings(process.env),
     alert: (kind, recipient) => {
       const msg = buildAlert(kind, recipient);
       if (msg) void sendAlert(recipient, msg, `${config.publicBaseUrl}/`);
@@ -104,6 +111,13 @@ export function createApp(deps?: AppDeps): Express {
     app.use('/api', api);
   }
 
+  // Before the static files, so public/simulator/ is a 404 while the simulator is off.
+  app.use(createSimulatorRouter({
+    settings: deps?.simulator ?? simulatorSettings({}),
+    screen: deps ? deps.screen : async () => { throw new Error('no screener'); },
+    allowedOrigin: deps?.config.publicBaseUrl,
+  }));
+
   app.use(express.static('public', { index: 'index.html' }));
   return app;
 }
@@ -115,6 +129,8 @@ export function createServer_(deps: AppDeps): Server {
 }
 
 async function main() {
+  // No phone numbers, emails or long call text in the host's logs (src/log-hygiene.ts).
+  installLogHygiene();
   const { loadConfig } = await import('./config.js');
   let config: Config;
   let db: Database.Database;
@@ -125,6 +141,8 @@ async function main() {
     process.exit(1);
   }
   try {
+    // An uploaded <DB_PATH>.restore is swapped in before the database opens (src/restore.ts).
+    applyPendingRestore(config.dbPath);
     db = new Database(config.dbPath);
     initDb(db);
   } catch (err) {
@@ -143,20 +161,8 @@ async function main() {
   void sweep();
   const sweepTimer = setInterval(sweep, 60 * 60_000);
 
-  const shutdown = async () => {
-    console.log('Shutting down...');
-    clearInterval(sweepTimer);
-    setTimeout(() => process.exit(1), 15_000).unref();
-    // No new calls or streams from here; calls being screened are put straight through first
-    // (FAIL-OPEN-REVIEW M4, CODE-REVIEW-2 M2), at most 5 s.
-    stopAcceptingStreams();
-    const closed = new Promise<void>(res => server.close(() => res()));
-    await Promise.race([failOpenAll(), new Promise(res => setTimeout(res, 5_000))]).catch(() => undefined);
-    void closed.then(() => {
-      db.close();
-      process.exit(0);
-    });
-  };
+  // Calls being screened are put through first (src/shutdown.ts).
+  const shutdown = makeShutdown({ server, db, timers: [sweepTimer] });
   process.on('SIGINT', () => void shutdown());
   process.on('SIGTERM', () => void shutdown());
 

@@ -69,7 +69,7 @@
     if (path === '/login') { S.loggedIn = true; return reply(200, { role: 'admin' }); }
     if (path === '/logout') { S.loggedIn = false; return reply(200, { ok: true }); }
     if (!S.loggedIn) return reply(401, { error: 'Sign in first.' });
-    if (path === '/me') return reply(200, { role: 'admin' });
+    if (path === '/me' || path === '/session') return reply(200, { role: 'admin' });
     if (path === '/presets') return reply(200, PRESETS);
     if (path === '/forwarding-codes') return reply(200, CODES);
     if (path === '/service-status') return reply(200, { ok: true, consecutive_failures: 0, last_failure_at: null, last_success_at: iso(1) });

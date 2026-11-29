@@ -81,6 +81,23 @@ describe('security review 2: network limits', () => {
     expect(deps.control.updateCall).not.toHaveBeenCalled();
   });
 
+  it('behind a proxy that is not Fly, the cap counts the X-Forwarded-For client the proxy added, not the proxy', async () => {
+    const { wsUrl } = await start();
+    const via = (xff: string) => {
+      const ws = new WebSocket(wsUrl, { headers: { 'X-Forwarded-For': xff } });
+      cleanups.push(() => ws.close());
+      return new Promise<'open' | 'closed'>(res => {
+        ws.on('open', () => setTimeout(() => res(ws.readyState === WebSocket.OPEN ? 'open' : 'closed'), 50));
+        ws.on('close', () => res('closed'));
+      });
+    };
+    // Three idle sockets from one client fill its cap; a fake first entry does not dodge it.
+    expect(await Promise.all([via('198.51.100.7'), via('198.51.100.7'), via('1.2.3.4, 198.51.100.7')])).toEqual(['open', 'open', 'open']);
+    expect(await via('9.9.9.9, 198.51.100.7')).toBe('closed');
+    // Another client behind the same proxy is not affected.
+    expect(await via('203.0.113.80')).toBe('open');
+  });
+
   it('H3: the per-address cap covers a whole IPv6 /64', async () => {
     const { wsUrl } = await start();
     const same64 = ['2001:db8:5:6::1', '2001:db8:5:6::2', '2001:db8:5:6:abcd::9'].map(a => client(wsUrl, a));
@@ -105,7 +122,7 @@ describe('security review 2: network limits', () => {
     await expect.poll(() => deps.control.updateCall.mock.calls.length).toBe(1);
     expect(deps.control.updateCall.mock.calls[0][0]).toBe('CAcap2');
     expect(deps.control.updateCall.mock.calls[0][1]).toContain('kind=held');
-    expect(getCallById(deps.db, r.id, 'CAcap2')).toMatchObject({ outcome: 'held', decision_source: 'error' });
+    expect(getCallById(deps.db, r.id, 'CAcap2')).toMatchObject({ outcome: 'held', decision_source: 'busy' });
     expect(deps.alert.mock.calls.filter(c => c[0] === 'held')).toHaveLength(1);
     expect(rt.connections()).toBe(1); // no voice session was opened for the over-cap call
     expect(activeCallCount()).toBe(1);
@@ -147,6 +164,12 @@ describe('security review 2: sign-in limits', () => {
     expect((await request(app).get('/api/me').set('Authorization', `Bearer ${ADMIN}`)).status).toBe(200);
   });
 
+  it('a locked-out address cannot keep guessing: wrong Bearer secrets still count, and past 30 even the right one is refused', async () => {
+    const app = createApp(makeDeps());
+    for (let i = 0; i < 30; i++) await request(app).get('/api/me').set('Authorization', `Bearer wrong-${i}`);
+    expect((await request(app).get('/api/me').set('Authorization', `Bearer ${ADMIN}`)).status).toBe(429);
+  });
+
   it('M2: wrong logins from many addresses in one IPv6 /64 share one limit', async () => {
     const app = v6app();
     let last = 0;
@@ -161,8 +184,8 @@ describe('security review 2: sign-in limits', () => {
     const app = v6app();
     for (let i = 0; i < 100; i++) await request(app).post('/api/login').set('X-Forwarded-For', `198.51.100.${i}`).send({ secret: 'wrong' });
     expect((await request(app).post('/api/login').set('X-Forwarded-For', '203.0.113.200').send({ secret: 'wrong' })).status).toBe(429);
-    // Bearer with the right secret still works.
-    expect((await request(app).get('/api/me').set('X-Forwarded-For', '203.0.113.200').set('Authorization', `Bearer ${ADMIN}`)).status).toBe(200);
+    // Past the global ceiling even the right Bearer secret waits, or many addresses could keep guessing.
+    expect((await request(app).get('/api/me').set('X-Forwarded-For', '203.0.113.200').set('Authorization', `Bearer ${ADMIN}`)).status).toBe(429);
   });
 
   it('M2: 30,000 new addresses never block the event loop', () => {
