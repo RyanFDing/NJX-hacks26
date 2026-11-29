@@ -292,7 +292,11 @@ function addHtml(html) {
 }
 const addBubble = (role, text) => addHtml(bubbleHtml(true, { role, text }));
 
-function showResult(final, { questions, seconds, offline = false, typed = false, callId = '' } = {}) {
+// Scripted calls that also exist in the sample family dashboard (site/dashboard-src/mock-api.js c1, c2):
+// "See what the family sees" opens the real dashboard screen for them, the site's own call page otherwise.
+const DASHBOARD_CALL = { 'grandchild-bail': 'c1', 'medicare-advisor': 'c2' };
+function showResult(final, { questions, seconds, offline = false, typed = false, callId = '', scenarioId = '' } = {}) {
+  const familyHref = DASHBOARD_CALL[scenarioId] ? `dashboard/#/p/r1/calls/${DASHBOARD_CALL[scenarioId]}` : callId ? `#call/${callId}` : '';
   // Typed calls show only how many signs were heard, not which, so the page is not a tool for tuning a scam script (PSYCH-REVIEW-5 minor 7).
   const nFlags = final.decision.red_flags.length;
   const why = typed && offline && nFlags ? `Keyword check only: ${nFlags} scam-style sign${nFlags === 1 ? '' : 's'} heard.` : offline ? final.decision.reasoning : firstSentence(final.decision.reasoning);
@@ -305,7 +309,7 @@ function showResult(final, { questions, seconds, offline = false, typed = false,
     ${typed ? '' : chipsHtml(final.decision.red_flags)}
     ${offline && outcome === 'held' && final.decision.red_flags.length ? `<p class="caption">In the real product an AI judges this call too. It is stopped only if the AI is near-certain and names a reason: <a href="#play/grandchild-bail">see the grandson call (sample)</a>.</p>` : ''}
     ${whisper ? `<p class="whisper-note"><strong>Margaret heard first:</strong> “${esc(whisper)}”</p>` : ''}
-    <div class="actions" style="margin-top:16px">${callId ? `<a class="btn small primary" href="#call/${callId}">See what the family sees</a>` : ''}<a class="btn small" href="#try">Try another call</a><a class="btn small" href="#setup">Set it up for a parent</a></div>
+    <div class="actions" style="margin-top:16px">${familyHref ? `<a class="btn small primary" href="${familyHref}">See what the family sees</a>` : ''}<a class="btn small" href="#try">Try another call</a><a class="btn small" href="#setup">Set it up for a parent</a></div>
   </div>`;
   const card = $('#player-result').querySelector('.result');
   if (card) { card.setAttribute('tabindex', '-1'); card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }); }
@@ -344,7 +348,7 @@ async function playScenario(id) {
   }
   if (token !== playToken) return;
   skipBtn.hidden = true;
-  showResult(r.final, { questions: r.questionsAsked, seconds: r.estimatedSeconds, callId: sampleCalls.find(c => c.scenario?.id === s.id)?.id });
+  showResult(r.final, { questions: r.questionsAsked, seconds: r.estimatedSeconds, callId: sampleCalls.find(c => c.scenario?.id === s.id)?.id, scenarioId: s.id });
 }
 
 function isAfterFollowup(r, entry) {
