@@ -60,6 +60,10 @@ exit 0
 `;
 
 const FAKE_CURL = `#!/usr/bin/env bash
+case "$*" in
+  *"/api/recipients"*) printf '%s' "\${FAKE_API_CODE:-401}"; exit 0 ;;
+  *"/voice/incoming"*) printf '%s' "\${FAKE_VOICE_CODE:-403}"; exit 0 ;;
+esac
 [ "\${FAKE_HEALTH_RC:-0}" = 0 ] || exit 7
 echo '{"ok":true}'
 `;
@@ -139,6 +143,16 @@ describe('deploy-fly.sh', () => {
     expect(r.calls.some((c) => c.startsWith('volumes create'))).toBe(false);
     expect(r.calls.some((c) => c.startsWith('secrets set'))).toBe(false);
     expect(r.calls.some((c) => c.startsWith('deploy'))).toBe(false);
+  }, 20000);
+
+  it('checks the locks after a deploy, and warns when one is off', () => {
+    const ok = run(FLY_SCRIPT, { FAKE_STATUS_RC: '0', FAKE_SECRETS_JSON: '[{"name":"ADMIN_SECRET"}]' });
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain('Checked: the dashboard');
+    writeFileSync(logFile, '');
+    const open = run(FLY_SCRIPT, { FAKE_STATUS_RC: '0', FAKE_SECRETS_JSON: '[{"name":"ADMIN_SECRET"}]', FAKE_API_CODE: '200' });
+    expect(open.stdout).toContain('Warning: a safety check');
+    expect(open.stdout).toContain('Do not connect her number yet');
   }, 20000);
 
   it('keeps an existing admin password and deploys one machine', () => {

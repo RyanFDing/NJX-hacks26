@@ -132,6 +132,7 @@ Azure normally starts a new copy before it stops the old one, which would put tw
 |---|---|
 | Push alert "GuardLine: screening is not working" | Add credit, or replace the key, at your model provider. Then make a test call. |
 | Uptime monitor says down | Fly: `fly status --app <app>`, then `fly logs --app <app>`. Azure: `az containerapp logs show ...`. Re-running the deploy script is safe. |
+| One "Twilio signature check failed ... (no signature header)" line right after you ran the deploy script | Nothing to do: that is the script checking that calls not from Twilio are refused. |
 | Every call shows as not checked, and the log says "Twilio signature check failed" | `PUBLIC_BASE_URL` does not match the address set in Twilio (`docs/DEPLOY.md`, section 7). |
 | `/health` answers "database unavailable" | The data volume is missing or full. Fly: `fly volumes list --app <app>`. Restore from a backup if the data is gone. |
 | Lost the admin password | Set a new one: `fly secrets set ADMIN_SECRET='at least 12 characters' --app <app>`. On Azure: `az containerapp secret set --name <app> --resource-group <group> --secrets admin-secret='at least 12 characters'`, then restart it: `az containerapp revision restart --name <app> --resource-group <group> --revision "$(az containerapp revision list --name <app> --resource-group <group> --query '[?properties.active].name | [0]' -o tsv)"` (not yet tried on Azure; the portal has a Restart button). |

@@ -201,6 +201,18 @@ done
 [ "$OK" = 1 ] || fail "The server did not answer at ${BASE_URL}/health within two minutes.
   Wait one minute and run this command again; it is safe. If it stops again, send the last 20 lines of:  $FLY logs --app ${APP_NAME}"
 
+# 7b. check that the locks are on, as in the 2026-11-28 Azure test (no login: 401; a call webhook
+# not signed by Twilio: 403). A warning only: nothing is connected to her number by this script.
+status_of() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$1" "${BASE_URL}$2" 2>/dev/null || true; }
+API_CODE="$(status_of GET /api/recipients)"
+VOICE_CODE="$(status_of POST /voice/incoming)"
+if [ "$API_CODE" = 401 ] && [ "$VOICE_CODE" = 403 ]; then
+  say "Checked: the dashboard's data asks for the password, and calls that do not come from Twilio are refused."
+else
+  say "Warning: a safety check after the deploy did not give the expected answer (data without the password: ${API_CODE:-none}, a call not from Twilio: ${VOICE_CODE:-none})."
+  say "Do not connect her number yet. Send these two lines to whoever is helping you."
+fi
+
 # 8. plain-words finish ---------------------------------------------------------------------------------
 say ""
 if [ "$APP_FOUND" = 1 ]; then
