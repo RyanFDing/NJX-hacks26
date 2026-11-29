@@ -175,6 +175,9 @@ say "Saving settings (they are not shown) ..."
 
 # 6. deploy -------------------------------------------------------------------------------
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+if [ "$APP_FOUND" = 1 ]; then
+  say "Upgrading: while the new version starts (up to about a minute; not yet timed), her calls ring through to her without being checked, as long as setup step 4 was finished."
+fi
 say "Building and deploying. A lot of technical text will scroll past; that is normal. This takes a few minutes (not yet timed)."
 # check: --config path outside the repo, --dockerfile absolute path, --build-arg
 # --ha=false: exactly one machine (SQLite has one writer). verified: --ha flag in flyctl deploy.
