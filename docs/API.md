@@ -6,8 +6,8 @@ All `/api` routes need a session, except `POST /api/login`. JSON in and out. Err
 
 | method | path | body | result |
 |---|---|---|---|
-| POST | `/api/login` | `{ "secret": "..." }` (the admin password or a family code) | `200 { role: "admin" \| "family", recipientId?: string }` and an HttpOnly cookie `gl_session` (7 days). `401` on a wrong secret. `429` after 10 tries in 15 minutes from one address. |
-| POST | `/api/logout` | | `200 { ok: true }`, cookie cleared |
+| POST | `/api/login` | `{ "secret": "..." }` (the admin password or a family code) | `200 { role: "admin" \| "family", recipientId?: string }` and an HttpOnly cookie `gl_session` (7 days). `401` on a wrong secret. `429` after 10 wrong tries in 15 minutes from one address (an IPv6 address counts by its /64), or after 100 wrong tries in 15 minutes from all addresses together. A request with the correct admin secret as a `Bearer` header is still accepted while an address is locked out. Changes (any non-GET) need an `Origin` equal to `PUBLIC_BASE_URL`. |
+| POST | `/api/logout` | | `200 { ok: true }`, cookie cleared. Ends every session of that role (or that family code), so a copied cookie stops working; other devices with the same login are signed out too. |
 | GET | `/api/me` | | `200 { role, recipientId? }` or `401` |
 
 Scripts may send `Authorization: Bearer <ADMIN_SECRET>` instead of the cookie.
@@ -104,7 +104,7 @@ interface Fact { id: string; fact: string; created_at: string; }
 | GET | `/api/recipients/:rid/contacts` | |
 | POST | `/api/recipients/:rid/contacts` | admin: `{ phone_number, name, kind?, relationship? }` → `201 Contact`; `409` if already saved |
 | DELETE | `/api/recipients/:rid/contacts/:id` | admin |
-| GET | `/api/recipients/:rid/facts` | |
+| GET | `/api/recipients/:rid/facts` | admin |
 | POST | `/api/recipients/:rid/facts` | admin: `{ fact }` (max 200 characters) → `201 Fact` |
 | DELETE | `/api/recipients/:rid/facts/:id` | admin |
 
@@ -113,14 +113,14 @@ interface Fact { id: string; fact: string; created_at: string; }
 | method | path | notes |
 |---|---|---|
 | POST | `/api/recipients/:rid/alerts/test` | Sends the loud test push. `200 { ok: true }` or `502 { error }` if ntfy refused. |
-| GET | `/api/recipients/:rid/setup/status` | `{ twilio_account: 'full' \| 'trial' \| 'unknown', number_found: boolean, voice_url_ok: boolean, fallback_set: boolean, fallback_twiml: string, voice_url: string, contacts: number, consent_at, last_call_at }` |
+| GET | `/api/recipients/:rid/setup/status` | admin. `{ twilio_account: 'full' \| 'trial' \| 'unknown', number_found: boolean, voice_url_ok: boolean, fallback_set: boolean, fallback_twiml: string, voice_url: string, contacts: number, consent_at, last_call_at }` |
 | POST | `/api/recipients/:rid/setup/connect-number` | admin. Points the Twilio number's voice URL at this server (needs the number to be in the server's Twilio account). `200 status` as above, or `400 { error }` with a plain reason. |
 | POST | `/api/recipients/:rid/setup/call-her` | admin. `{ purpose: 'consent' \| 'visibility' }`. GuardLine rings her real number from her GuardLine number and asks: consent (1 yes turns screening on, 2 no keeps it off and tells the family, 3 repeats), or visibility (1 lets the family see every call, 2 keeps it to stopped and cautioned calls). `200 { ok, purpose }` or `502 { error }`. |
 | POST | `/api/recipients/:rid/go-live` | admin. Turns screening on. Needs her yes (`consent_at`); with `{ without_consent: true }` it goes live and GuardLine asks her on the first call it puts through cleanly (fallback). `409` if she said no or has not said yes. |
 | POST | `/api/recipients/:rid/setup/auto-fallback` | admin. Creates a Twilio-hosted Studio flow that rings her and sets it as the number's fallback URL, so calls still reach her if this server is down. `200 status`, or `502 { error }` saying to use the manual TwiML Bin steps. |
 | GET | `/api/doctor` | admin. `{ checks: { name, level: 'ok' \| 'warn' \| 'fail', detail, fix? }[] }`: plain-language checks of the address, database, Twilio, the model provider and ntfy. Read-only. |
 | GET | `/api/service-status` | any session. `{ ok, consecutive_failures, last_failure_at, last_success_at }`: `ok` is false after 3 screening failures in a row (the family also gets one push). |
-| GET | `/api/backup` | admin. Downloads a copy of the whole database (`application/vnd.sqlite3`, attachment). |
+| GET | `/api/backup` | admin. Downloads a copy of the whole database (`application/vnd.sqlite3`, attachment), without the session signing key. |
 | GET | `/api/presets` | `{ id, name, meaning }[]`: the three settings with the words to show. |
 | GET | `/api/forwarding-codes` | `{ verizon: {...}, att: {...}, tmobile: {...} }` with `on`, `off`, `source` (link) and `verified: false` |
 
