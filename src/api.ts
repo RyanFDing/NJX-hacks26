@@ -599,7 +599,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.post('/recipients/:rid/alerts/test', async (req, res) => {
     const r = req.recipient!;
     const ok = await sendAlert(r, buildAlert('test', r)!, `${config.publicBaseUrl}/`);
-    if (!ok) return bad(res, 502, req.session?.role === 'admin' ? 'The alert service did not accept the test. Check the topic and token.' : 'The test alert was not sent. The alert service did not accept it. Try again in a few minutes. If it keeps happening, ask the person who set up GuardLine to check it.');
+    if (!ok) return bad(res, 502, isManager(req.session) ? 'The alert service did not accept the test. Check the topic and token.' : 'The test alert was not sent. The alert service did not accept it. Try again in a few minutes. If it keeps happening, ask the person who set up GuardLine to check it.');
     res.json({ ok: true });
   });
 
