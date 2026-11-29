@@ -82,7 +82,8 @@ function rowHtml(c, { link = true } = {}) {
   const o = outcomeOf(c);
   const O = OUTCOME[o];
   let lines;
-  if (c.trusted) lines = `<span class="row-who">${esc(c.trusted)}</span><span class="row-reason">Rang straight through, not screened.</span>`;
+  // Saved numbers keep no number or name under her default, as in the real dashboard (PRO-BAR M3).
+  if (c.trusted) lines = `<span class="row-reason clean">Rang straight through, not screened. No details kept (her choice).</span>`;
   else if (isClean(c)) lines = `<span class="row-reason clean">No details kept (her choice).</span>`;
   else lines = `<span class="row-who">${esc(CALLER_AS_GIVEN[c.scenario.id] || c.result.transcript[3]?.text || 'Unknown caller')}</span><span class="row-reason">“${esc(reasonOf(c))}”</span>`;
   const tag = link ? 'a' : 'div';
@@ -124,7 +125,7 @@ function decisionHtml(round, { offline = false, typed = false, compact = false }
     ${headLine}
     <dl>
       <div><dt>${offline ? 'Keyword check only (no AI)' : 'AI check'}</dt><dd>${esc(model)}</dd></div>
-      <div><dt>Scam-style words heard</dt><dd>${n}</dd></div>
+      <div><dt>Scam-style words in the call so far</dt><dd>${n}</dd></div>
       ${typed ? '' : `<div><dt>Emergency mentioned</dt><dd>${emergency ? 'yes' : 'no'}</dd></div>`}
       ${g.gate && !emergency ? `<div><dt>Rule applied</dt><dd>${esc(g.gate)}</dd></div>` : ''}
     </dl>
@@ -197,15 +198,14 @@ function renderCallDetail(id) {
   const number = c.trusted ? c.number : c.scenario.callerNumber;
   const numberRow = `<div><dt>Number</dt><dd><span class="num">${esc(fmtNumber(number))}</span> <span class="caption">(fictional)</span></dd></div>`;
   // No dead buttons: say what the family dashboard offers here, and link to it (POLISH-REVIEW MAJOR 6).
-  const trust = `<p class="caption">In the family dashboard you can let a number like this always ring through. <a href="dashboard/#/p/r1">Open the sample dashboard</a>.</p>`;
+  const trust = `<p class="caption">The sample dashboard has its own fictional calls. There you can let a number like this always ring through. <a href="dashboard/#/p/r1">Open the sample dashboard</a>.</p>`;
 
   if (c.trusted) {
     $('#call-detail').innerHTML = `
       <div class="verdict o-${o}">
         <div class="verdict-head">${oIcon(o, 26)}<div><h1 id="call-title" class="verdict-title">${O.verdict}<span class="visually-hidden">: sample call, ${esc(when)}</span></h1><p class="caption">${when}</p></div></div>
-        <p class="verdict-why">This number is on Margaret's saved list, so it rang straight through. GuardLine did not answer, ask anything or keep a transcript.</p>
-      </div>
-      <dl class="facts-list"><div><dt>Saved as</dt><dd>${esc(c.trusted)}</dd></div>${numberRow}</dl>`;
+        <p class="verdict-why">A number on Margaret's saved list rang straight through. GuardLine did not answer it, and her settings keep no number or name for it.</p>
+      </div>`;
     return;
   }
 
@@ -292,17 +292,20 @@ function addHtml(html) {
 }
 const addBubble = (role, text) => addHtml(bubbleHtml(true, { role, text }));
 
-function showResult(final, { questions, seconds, offline = false } = {}) {
+function showResult(final, { questions, seconds, offline = false, typed = false, callId = '' } = {}) {
+  // Typed calls show only how many signs were heard, not which, so the page is not a tool for tuning a scam script (PSYCH-REVIEW-5 minor 7).
+  const nFlags = final.decision.red_flags.length;
+  const why = typed && offline && nFlags ? `Keyword check only: ${nFlags} scam-style sign${nFlags === 1 ? '' : 's'} heard.` : offline ? final.decision.reasoning : firstSentence(final.decision.reasoning);
   const outcome = final.outcome;
   const O = OUTCOME[outcome];
   const whisper = outcome === 'held' ? (final.source === 'emergency_claim' ? WHISPER.emergency(FAMILY) : WHISPER.held(FAMILY)) : '';
   $('#player-result').innerHTML = `<div class="verdict result o-${outcome}">
     <div class="verdict-head">${oIcon(outcome, 26)}<div><h2 class="verdict-title">${O.verdict}</h2><p class="caption">${questions} questions${seconds ? ` · about ${seconds} s (estimate)` : ''}${offline ? ` (at most ${3 + MAX_FOLLOWUPS})` : ''}</p></div></div>
-    <p class="verdict-why"><strong>${esc(O.say)}</strong> ${esc(offline ? final.decision.reasoning : firstSentence(final.decision.reasoning))}</p>
-    ${chipsHtml(final.decision.red_flags)}
+    <p class="verdict-why"><strong>${esc(O.say)}</strong> ${esc(why)}</p>
+    ${typed ? '' : chipsHtml(final.decision.red_flags)}
     ${offline && outcome === 'held' && final.decision.red_flags.length ? `<p class="caption">In the real product an AI judges this call too. It is stopped only if the AI is near-certain and names a reason: <a href="#play/grandchild-bail">see the grandson call (sample)</a>.</p>` : ''}
     ${whisper ? `<p class="whisper-note"><strong>Margaret heard first:</strong> “${esc(whisper)}”</p>` : ''}
-    <div class="actions" style="margin-top:16px"><a class="btn small" href="#try">Try another call</a></div>
+    <div class="actions" style="margin-top:16px">${callId ? `<a class="btn small primary" href="#call/${callId}">See what ${FAMILY} sees</a>` : ''}<a class="btn small" href="#try">Try another call</a><a class="btn small" href="#setup">Set it up for a parent</a></div>
   </div>`;
   const card = $('#player-result').querySelector('.result');
   if (card) { card.setAttribute('tabindex', '-1'); card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }); }
@@ -341,7 +344,7 @@ async function playScenario(id) {
   }
   if (token !== playToken) return;
   skipBtn.hidden = true;
-  showResult(r.final, { questions: r.questionsAsked, seconds: r.estimatedSeconds });
+  showResult(r.final, { questions: r.questionsAsked, seconds: r.estimatedSeconds, callId: sampleCalls.find(c => c.scenario?.id === s.id)?.id });
 }
 
 function isAfterFollowup(r, entry) {
@@ -486,7 +489,7 @@ async function screenRound() {
   }
   say(spokenLineFor(gated.action));
   $('#reply-form').hidden = true;
-  showResult(gated, { questions: 3 + own.followups, offline: own.mode !== 'live' });
+  showResult(gated, { questions: 3 + own.followups, offline: own.mode !== 'live', typed: true });
 }
 
 /* ── Phone menu sheet: aria-expanded, focus trap, Escape ── */
@@ -559,6 +562,7 @@ function route() {
   // The skip link: move focus to the content, leave the view (and any call) alone.
   if (h === 'main') { const m = $('#main'); m.setAttribute('tabindex', '-1'); m.focus(); return; }
   const [view, arg] = h.split('/');
+  if (view !== 'play' && view !== 'own') { ++playToken; synth?.cancel(); }
   if (view === 'calls') { show('calls'); renderCalls(); }
   else if (view === 'call') { show('call'); renderCallDetail(arg); }
   else if (view === 'try') { show('try'); }
@@ -573,7 +577,6 @@ function route() {
   else if (view === 'own') { show('player'); renderOwnStart(); }
   else if (['how', 'setup', 'stopped', 'parent'].includes(view)) { show(view); }
   else { show('home'); }
-  if (view !== 'play' && view !== 'own') { ++playToken; synth?.cancel(); }
   const heading = document.querySelector('.view:not([hidden]) h1');
   if (heading && h && view !== 'own') { heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }
 }
@@ -589,6 +592,7 @@ document.querySelectorAll('input[name=judge]').forEach(r => r.addEventListener('
 $('#start-own').addEventListener('click', startOwn);
 $('#reply-form').addEventListener('submit', onReply);
 $('#disclosure-line').textContent = LINES.disclosure;
+$('#block-line').textContent = LINES.block;
 $('#whisper-line').textContent = WHISPER.held('her daughter');
 window.addEventListener('hashchange', () => { closeMenu(false); route(); });
 

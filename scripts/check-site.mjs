@@ -132,8 +132,8 @@ await page.waitForSelector('#call-list .row');
     });
     if (!/verdict/.test(d.first)) fail(`${href}: verdict block is not first`);
     // A clean call keeps no number at all (her default), so there is nothing to mark.
-    if (/o-forwarded/.test(cls) && /\(\d{3}\) \d{3}-\d{4}/.test(d.text)) fail(`${href}: cleanly put-through call shows a number`);
-    else if (!/o-forwarded/.test(cls) && !/\(fictional\)/.test(d.text)) fail(`${href}: number not marked (fictional)`);
+    if (/o-forwarded|o-whitelisted/.test(cls) && /\(\d{3}\) \d{3}-\d{4}/.test(d.text)) fail(`${href}: cleanly put-through call shows a number`);
+    else if (!/o-forwarded|o-whitelisted/.test(cls) && !/\(fictional\)/.test(d.text)) fail(`${href}: number not marked (fictional)`);
     if (/o-forwarded/.test(cls) && (d.transcript || !/kept \(her choice\)\./.test(d.text))) fail(`${href}: cleanly put-through call shows a transcript (M3)`);
     if (/o-held/.test(cls) !== d.callMom) fail(`${href}: "Call Mom" must appear on caution calls only (M4)`);
     if (d.callMom && !/Ask how she is first\./.test(d.text)) fail(`${href}: "Call Mom" without the hint`);
@@ -149,7 +149,7 @@ await page.waitForSelector('#player-result .result', { timeout: 20000 });
 {
   const dec = await page.$$eval('#player-log .decision', els => els.map(e => e.innerText));
   if (!dec.length || !/GuardLine decided: Stopped \(sure\)/.test(dec[dec.length - 1])) fail(`player: no "GuardLine decided: Stopped (sure)" card (${dec.join(' | ')})`);
-  if (!/AI check\s+stop \(sure\)/.test(dec[dec.length - 1]) || !/Scam-style words heard\s+\d+/.test(dec[dec.length - 1]) || !/Emergency mentioned\s+no/.test(dec[dec.length - 1])) fail('player: decision card rows missing');
+  if (!/AI check\s+stop \(sure\)/.test(dec[dec.length - 1]) || !/Scam-style words in the call so far\s+\d+/.test(dec[dec.length - 1]) || !/Emergency mentioned\s+no/.test(dec[dec.length - 1])) fail('player: decision card rows missing');
   if (await page.$('#player-log .bubble.note')) fail('player: the old "Behind the scenes" note is still there');
   console.log('scripted scam call:', (await page.textContent('#player-result .verdict-title')).trim(), '·', dec[dec.length - 1].split('\n')[0]);
 }
