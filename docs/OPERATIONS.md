@@ -14,7 +14,7 @@ There are three layers. Set up all three. Together they take about 10 minutes.
 | The whole server (crash, host outage, restart) | Twilio cannot reach the server, so it uses the number's fallback and rings her directly (setup step 4) | Nobody, unless you set up the uptime monitor below |
 | Twilio itself, or the Twilio balance running out | Calls may not reach her at all | Twilio's own emails, if you turn them on |
 
-**Health address.** `GET https://<your server>/health` answers `{"status":"ok","version":"..."}` and also reads the database. A lost or read-only data volume answers 503. Fly.io checks it every 15 s (`fly.toml`), and Azure checks it with liveness and readiness probes (`scripts/deploy-azure.sh`). A failing server is restarted by the host.
+**Health address.** `GET https://<your server>/health` answers `{"status":"ok","version":"..."}` and also reads the database. A lost or read-only data volume answers 503. Fly.io checks it every 15 s (`fly.toml`) and stops sending traffic to a server that fails it. Azure checks it with liveness and readiness probes (`scripts/deploy-azure.sh`) and restarts a server that fails. Whether Fly also restarts it was not checked from here, which is one more reason for the uptime monitor.
 
 **Uptime monitor (do this).** Any free uptime-monitoring service that checks a web address every few minutes will do (check its current free limits yourself). Give it the health address, ask for an alert after 2 failures in a row, and send the alert to the family member's email or phone, not to her. When it alerts, go to section 7.
 
@@ -101,7 +101,10 @@ The server swaps the backup in on its next start, before it opens the database, 
 3. Restart the server:
    - Fly: `fly apps restart <app>` (not yet tried on Fly).
    - Azure (not yet tried on Azure; the Azure portal's page for the app also has these buttons): `az containerapp revision activate --name <app> --resource-group <group> --revision "$REV"`
-4. Read the log. It says either "Restored the database from guardline.db.restore" or "Did NOT restore ... GuardLine is still running on the data it had before". A damaged file is renamed `guardline.db.restore-rejected-<date>`, and GuardLine keeps running on the data it had.
+4. Read the log. It says one of three things:
+   - "Restored the database from guardline.db.restore": done.
+   - "Did NOT restore ... GuardLine is still running on the data it had before": the file was bad; make a fresh backup and try again.
+   - "Did NOT restore ... may be running without her saved calls": the old data is kept beside the database, not lost. Send that message to whoever is helping you. A damaged file is renamed `guardline.db.restore-rejected-<date>`, and GuardLine keeps running on the data it had.
 5. Open the dashboard, sign in again and check the call list.
 6. Once it looks right, delete the old copy and any rejected upload. Use `fly ssh console --app <app>` then `rm /data/guardline.db.before-restore-* /data/guardline.db.restore-rejected-*`, or delete them from the share in the Azure portal. Until then they are extra copies of her data that "Delete everything" does not reach.
 

@@ -203,7 +203,7 @@ done
 
 # 7b. check that the locks are on, as in the 2026-11-28 Azure test (no login: 401; a call webhook
 # not signed by Twilio: 403). A warning only: nothing is connected to her number by this script.
-status_of() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$1" "${BASE_URL}$2" 2>/dev/null || true; }
+status_of() { local c; c="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$1" "${BASE_URL}$2" 2>/dev/null || true)"; [ "$c" = 000 ] || printf '%s' "$c"; } # 000: no answer
 API_CODE="$(status_of GET /api/recipients)"
 VOICE_CODE="$(status_of POST /voice/incoming)"
 if [ "$API_CODE" = 401 ] && [ "$VOICE_CODE" = 403 ]; then

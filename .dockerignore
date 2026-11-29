@@ -12,3 +12,8 @@ tests
 .claude
 # leftovers of a local restore (scripts/deploy-restore.ts) hold her data
 *.db.*
+# anywhere in the tree, not only at the root (backups saved with npm run backup -- <dir>)
+**/*.db
+**/*.db-*
+**/*.db.*
+**/.env*

@@ -157,7 +157,8 @@ fi
 
 # 4. Azure resources (each is created only if missing) --------------------------------------------
 say "Preparing the resource group ${AZ_RESOURCE_GROUP} ..."
-"$AZ" group create --name "$AZ_RESOURCE_GROUP" --location "$AZ_LOCATION" >/dev/null # no error if it exists
+# Only when missing: an existing group may be in another region than today's AZ_LOCATION.
+[ "$GROUP_EXISTS" = "true" ] || "$AZ" group create --name "$AZ_RESOURCE_GROUP" --location "$AZ_LOCATION" >/dev/null
 
 # Container registry: find the one already in this group; only a first run invents a name.
 # A failed lookup must stop the script, not invent a new registry or storage: a new, empty data share
@@ -366,7 +367,14 @@ else
   fi
   # switch_back: stop the new revision and turn the old one on again; says truthfully whether that worked.
   switch_back() {
-    "$AZ" containerapp revision deactivate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$NEW_REV" >/dev/null 2>&1 || true
+    # Never turn the old copy on while the new one may still run: two copies on one database file
+    # can damage her data (review 3 MAJOR). A revision that was never created counts as stopped.
+    if "$AZ" containerapp revision show --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$NEW_REV" >/dev/null 2>&1; then # check: show fails for a missing revision
+      if ! "$AZ" containerapp revision deactivate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$NEW_REV" >/dev/null 2>&1; then
+        say "The new version could not be stopped, so the old one was left off to protect her saved calls. If you finished setup step 4, her calls still ring through to her, just not checked. Run this same command again in a few minutes; it is safe. If it fails again, send the last 20 lines above to whoever is helping you."
+        return 0
+      fi
+    fi
     [ -n "$OLD_REV" ] || return 0 # nothing was running before, so there is nothing to switch back on
     if "$AZ" containerapp revision activate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$OLD_REV" >/dev/null 2>&1; then
       say "The old version was switched back on."
@@ -389,7 +397,7 @@ for _ in $(seq 1 30); do
   if curl -fsS --max-time 5 "${BASE_URL}/health" 2>/dev/null | grep -q 'ok'; then OK=1; break; fi
   sleep 4
 done
-if [ "$OK" != 1 ] && [ "$APP_FOUND" = 1 ]; then
+if [ "$OK" != 1 ] && [ "$APP_FOUND" = 1 ] && [ -n "${OLD_REV:-}" ]; then
   # The new version started but does not answer: go back to the one that worked (review 2 MAJOR 1).
   switch_back
   fail "The new version did not answer at ${BASE_URL}/health within two minutes.
@@ -400,7 +408,7 @@ fi
 
 # 7b. check that the locks are on, as in the 2026-11-28 Azure test (no login: 401; a call webhook
 # not signed by Twilio: 403). A warning only: nothing is connected to her number by this script.
-status_of() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$1" "${BASE_URL}$2" 2>/dev/null || true; }
+status_of() { local c; c="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$1" "${BASE_URL}$2" 2>/dev/null || true)"; [ "$c" = 000 ] || printf '%s' "$c"; } # 000: no answer
 API_CODE="$(status_of GET /api/recipients)"
 VOICE_CODE="$(status_of POST /voice/incoming)"
 if [ "$API_CODE" = 401 ] && [ "$VOICE_CODE" = 403 ]; then
