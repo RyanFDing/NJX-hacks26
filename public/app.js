@@ -475,12 +475,16 @@ async function viewPeople() {
 }
 
 // ---------- person home ----------
-function summaryBlock(s, rec) {
+function summaryBlock(s, rec, calls = []) {
   const w = s.week || {};
   const e = encodeURIComponent(rec.id);
   if (!(w.checked || 0) && !(w.not_checked || 0)) {
+    // Just after setup the only call is the test: say it worked, not that nothing was checked (DASHBOARD-AUDIT M4).
+    if (rec.live_at && !rec.declined_at && calls.some((c) => c.is_test)) {
+      return h('p', { class: 'summary' }, `GuardLine is on for ${lab(rec)} (since ${dayTime(rec.live_at)}). Your test call came through. Real calls will show here, and you'll get an alert when one needs you.`);
+    }
     return h('div', {},
-      h('p', { class: 'summary' }, `GuardLine has not checked any calls this week. Last working check: ${s.last_call_at ? dayTime(s.last_call_at) : 'no call yet'}.`),
+      h('p', { class: 'summary' }, `GuardLine has not checked any calls this week. Last call GuardLine checked: ${s.last_call_at ? dayTime(s.last_call_at) : 'none yet'}.`),
       isAdmin() ? h('p', {}, 'If you think calls are missing, ', h('a', { href: `#/p/${e}/setup/8` }, 'make a test call (setup step 8)'), '.') : h('p', {}, 'If you think calls are missing, ask the person who set up GuardLine to make a test call.'));
   }
   const last = s.last_call_at ? ` Last call: ${dayTime(s.last_call_at)}` : '';
@@ -614,7 +618,9 @@ async function viewHome(rid) {
     const reaching = rec.route !== 'A' || !!rec.reached_at || calls.length > 0;
     const allQuiet = svcOk && rec.live_at && !rec.declined_at && reaching && !issues.length && !recent.length;
     body.replaceChildren(...[
-      summaryBlock(summary, rec),
+      summaryBlock(summary, rec, calls),
+      // Unfinished setup comes first and open, with its button (DASHBOARD-AUDIT M4).
+      ...issues,
       rec.live_at && !rec.declined_at && !reaching && h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, `Calls don't reach GuardLine yet.`), ` Still to do: set up ${L}'s phone and make a test call.`), isAdmin() ? h('p', {}, h('a', { href: `#/p/${e}/setup/8` }, 'Go to setup step 8')) : h('p', { class: 'small' }, 'Ask the person who set up GuardLine to finish step 8.')),
       allQuiet && h('div', { class: 'notice ok' }, h('p', {}, h('strong', {}, `GuardLine is on for ${L}.`), ` Nothing to do. You'll get an alert on your phone if a call needs you${rec.weekly_summary !== false ? ', and a count of the week\'s calls once a week' : ''}.`)),
       rec.declined_at && declinedNotice(rec, () => render(), { withAsk: false }),
@@ -631,12 +637,11 @@ async function viewHome(rid) {
       !rec.declined_at && (vms.length ? callList(rid, vms, { withTrust: true, withPlayer: true }) : h('p', { class: 'muted' }, 'No voice messages.')),
       !rec.declined_at && h('h2', {}, 'Callers who hung up'),
       !rec.declined_at && (hung.length ? callList(rid, hung, { withTrust: true }) : h('p', { class: 'muted' }, 'No one hung up on GuardLine recently.')),
-      issues.length > 0 && h('details', { class: 'notice' }, h('summary', {}, `${issues.length} setup ${issues.length === 1 ? 'step is' : 'steps are'} not finished`), ...issues),
       h('h2', {}, 'All calls'),
       rec.consent_at && h('p', { class: 'small muted' }, consentLine(rec)),
       !rec.declined_at && h('p', { class: 'small muted' }, rec.visibility === 'all'
         ? `${L} chose: you see every screened call.`
-        : `${rec.consent_at ? `${L} chose` : `Until ${L} chooses`}: you see the details of stopped calls and calls put through with a caution. Other calls are listed without details.`),
+        : `${rec.consent_at ? `${L} chose` : `Until ${L} chooses`}: you see the details of stopped calls, calls put through with a caution, and callers who hung up. Other calls are listed without details.`),
       calls.length ? callLog(rid, calls, trustClean) : h('p', { class: 'muted' }, 'No calls yet.')].filter((x) => x));
   };
   const sig = () => JSON.stringify(data);

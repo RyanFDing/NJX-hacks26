@@ -178,7 +178,7 @@ ok(/Walter/.test(t) && /Mom said yes on the phone on/.test(t) && /Dad said yes o
 await page.click('a:has-text("See calls") >> nth=0');
 await page.waitForSelector('text=This week: 8 checked, 2 stopped, 2 put through with a caution, 2 put through, 1 hung up.');
 t = await look('home', { shot: true });
-for (const s of ['Stopped', 'Put through with a caution', 'Caller hung up', 'GuardLine was sure', 'GuardLine was not sure', '1 setup step is not finished', 'Callers who hung up', 'Voice messages', 'Always let this number through', 'A call came through with a caution', 'If Mom answered, Mom heard the caution first.', 'If you call, ask how Mom is doing before you ask about this call.', 'Other calls are listed without details.'])
+for (const s of ['Stopped', 'Put through with a caution', 'Caller hung up', 'GuardLine was sure', 'GuardLine was not sure', "Not finished: if GuardLine's server is down", 'Callers who hung up', 'Voice messages', 'Always let this number through', 'A call came through with a caution', 'If Mom answered, Mom heard the caution first.', 'If you call, ask how Mom is doing before you ask about this call.', 'Other calls are listed without details.'])
   ok(t.includes(s), `home shows "${s}"`);
 if (process.env.DBG) console.log('HOME', t.slice(t.indexOf('All calls')));
 ok(t.includes("No details kept (Mom's choice).") && t.includes('Rang straight through. Not screened.') && !t.includes('Pat from the clinic') && !t.includes('No warning signs found'), 'clean calls are listed without details under "concerns"');
@@ -187,8 +187,8 @@ ok((await page.locator('.daygroup h3').count()) >= 2 && (await page.locator('.lo
 ok(await page.evaluate(() => { const r = document.querySelector('a.logmain'); const k = [...r.children].map((c) => c.getBoundingClientRect()); return getComputedStyle(r).display === 'grid' && k.every((b) => b.right <= r.getBoundingClientRect().right + 1); }), 'log row grid keeps the time inside the row');
 ok(t.indexOf('This week:') < t.indexOf('A call came through with a caution') && t.indexOf('A call came through with a caution') < t.indexOf('Voice messages') && t.indexOf('Voice messages') < t.indexOf('Callers who hung up'), 'home order: week summary first, then caution, voice messages, hung up (POLISH-REVIEW MAJOR 5)');
 ok((await page.locator('a[href="tel:+15555550101"]').count()) >= 1 && !/Call Mom now/.test(t) && !/may still be on the phone/.test(t), 'Call Mom is a tel: link, no urgency wording');
-await page.click('summary:has-text("not finished")');
-ok((await page.locator('details').innerText()).includes("Not finished: if GuardLine's server is down, calls will not reach Mom"), 'home setup notice wording');
+// Unfinished setup is shown open, near the top, not folded away (DASHBOARD-AUDIT M4).
+ok((await page.locator('.notice.stop').first().innerText()).includes("Not finished: if GuardLine's server is down, calls will not reach Mom"), 'home setup notice wording, shown open');
 ok(await page.evaluate(() => !document.querySelector('img[src="x"]')), 'API text is escaped (no injected img)');
 ok(t.includes('Transcript not ready yet') && t.includes('No words were found in this message.'), 'voice message transcripts: null, empty');
 ok(t.includes("A caller left Mom a voice message. It stays private unless Mom shares it.") && !t.includes('next door') && !t.includes('555-0142') && !t.includes('Caller not shown'), 'missed call with a message: nothing shown unless she shares it');
@@ -205,7 +205,7 @@ await page.waitForSelector('dialog.dlg:has-text("Always let this number through?
 ok(/no questions and no caution/.test(await page.locator('dialog.dlg').innerText()), 'trust confirm says the number skips every check');
 await page.click('dialog.dlg button:has-text("Let it through")');
 await page.waitForSelector('text=Saved. This number will now ring straight through.'); ok((await page.locator('a:has-text("Undo")').count()) === 1, 'trust has an Undo link');
-await go('#/p/r2'); await page.waitForSelector('text=GuardLine has not checked any calls this week. Last working check: no call yet.');
+await go('#/p/r2'); await page.waitForSelector('text=GuardLine has not checked any calls this week. Last call GuardLine checked: none yet.');
 t = await look('home-quiet'); ok(/make a test call \(setup step 8\)/.test(t) && /Dad said yes on the phone on/.test(t), 'quiet week wording');
 await go('#/p/r4'); await page.waitForSelector('text=Grandpa said no');
 t = await look('home-declined', { shot: true });
@@ -470,7 +470,7 @@ t = await look('family-settings');
 ok(!(await page.locator('button:has-text("Pause GuardLine")').count()) && !(await page.locator('button:has-text("Ask Dad on the phone")').count()) && !(await page.locator('text=Remove this person').count()), 'family sees no admin buttons in settings');
 const r2 = S.people.find((x) => x.id === 'r2'); r2.fallback_set = false; r2.consent_at = null;
 await go('#/p/r2/setup/4'); await page.waitForTimeout(300); ok(page.url().endsWith('#/p/r2'), 'family cannot open setup routes');
-await page.reload(); await page.waitForSelector('text=GuardLine has not checked any calls this week.'); await page.click('summary:has-text("not finished")');
+await page.reload(); await page.waitForSelector('text=GuardLine has not checked any calls this week.');
 ok((await page.locator('a[href*="/setup/"]').count()) === 0, 'family sees no links into setup');
 t = await page.innerText('body'); ok(/ask the person who set up GuardLine to make a test call/.test(t) && /Not finished: if GuardLine's server is down/.test(t), 'family gets plain text instead of setup links');
 // dark theme screenshot
