@@ -13,7 +13,7 @@ if [ -z "$URL" ]; then
 fi
 URL="${URL%/}"
 case "$URL" in
-  https://*|http://127.0.0.1*|http://localhost*) ;;
+  https://*|http://127.0.0.1|http://127.0.0.1:*|http://127.0.0.1/*|http://localhost|http://localhost:*|http://localhost/*) ;;
   *) echo "The address must start with https:// (the admin password would otherwise travel unencrypted)." >&2; exit 1 ;;
 esac
 
@@ -68,6 +68,7 @@ if command -v node >/dev/null 2>&1; then
   if [ "$RC" = 1 ] && grep -q 'Backup check FAILED' "$TMP/verify.err"; then
     cat "$TMP/verify.err" >&2
     echo "The file was saved, but the check found a problem with it. Do not rely on it: make another backup now." >&2
+    exit 1 # so a scheduled backup notices
   elif [ "$RC" != 0 ]; then
     echo "The file was saved but could not be checked here (run  npm install  then  npm run restore -- --verify $OUT  )." >&2
   fi

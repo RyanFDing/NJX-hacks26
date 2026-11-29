@@ -12,6 +12,9 @@ const HEADER = Buffer.from('SQLite format 3\0', 'latin1');
 /** Tables every GuardLine database has (see initDb in src/db.ts). */
 const REQUIRED_TABLES = ['recipients', 'calls', 'whitelist', 'security_context', 'meta'];
 
+/** The restore failed AND the old database could not be put back in place. */
+export class RestoreIncompleteError extends Error {}
+
 export type VerifyResult =
   | { ok: true; tables: Record<string, number>; schema: string[] }
   | { ok: false; reason: string };
@@ -90,9 +93,18 @@ export function restoreBackup(opts: { backup: string; dbPath: string; now?: Date
     const db = new Database(dbPath);
     try { initDb(db); } finally { db.close(); }
   } catch (err) {
-    if (swapped) for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true }); // only the restored copy
-    for (const [from, to] of moved.reverse()) { try { fs.renameSync(to, from); } catch { /* best effort */ } }
-    fs.rmSync(staging, { force: true });
+    // Undo, main file first, stopping at the first step that fails, and say exactly what is where.
+    let undone = true;
+    try { if (swapped) for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true }); } catch { undone = false; }
+    const order = [...moved].sort((a, b) => a[0].length - b[0].length); // '' before -wal and -shm
+    for (const [from, to] of order) {
+      if (!undone) break;
+      try { fs.renameSync(to, from); } catch { undone = false; }
+    }
+    try { fs.rmSync(staging, { force: true }); } catch { /* harmless leftover */ }
+    if (!undone) {
+      throw new RestoreIncompleteError(`${err instanceof Error ? err.message : String(err)} The old database could not be put back: it is kept as ${path.basename(prefix)}. Stop GuardLine, rename it back to ${path.basename(dbPath)} (with its -wal and -shm files), and start it again.`);
+    }
     throw err;
   }
   const previous = moved.length ? prefix : null;
@@ -117,6 +129,10 @@ export function applyPendingRestore(dbPath: string, now: Date = new Date()): 'no
   } catch (err) {
     const rejected = `${pending}-rejected-${stamp(now)}`;
     try { fs.renameSync(pending, rejected); } catch { /* leave it */ }
+    if (err instanceof RestoreIncompleteError) {
+      console.error(`Did NOT restore from ${path.basename(pending)}, and GuardLine is starting WITHOUT its data: ${err.message} Her calls still ring through to her.`);
+      return 'rejected';
+    }
     console.error(`Did NOT restore from ${path.basename(pending)}: ${err instanceof Error ? err.message : String(err)} GuardLine is still running on the data it had before. Make a fresh backup file and try again. The rejected file was kept as ${path.basename(rejected)} and holds her call records: delete it when you no longer need it.`);
     return 'rejected';
   }

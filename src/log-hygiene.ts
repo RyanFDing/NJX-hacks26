@@ -17,9 +17,10 @@ const DATE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2})?$/;
 export const MAX_LOG_LINE = 600;
 
 export function redactLogText(text: string): string {
-  // Cut first, so a huge line cannot make the patterns below slow (code review G4 minor 5).
-  const cutFrom = text.length > MAX_LOG_LINE + 200 ? text.length - MAX_LOG_LINE - 200 : 0;
-  if (cutFrom) text = text.slice(0, MAX_LOG_LINE + 200);
+  // Cut first, so a huge line cannot make the patterns below slow (code review G4 minor 5). Cut at
+  // a space, so half an email or number is never left behind to escape the patterns.
+  const originalLength = text.length;
+  if (originalLength > MAX_LOG_LINE + 200) text = text.slice(0, MAX_LOG_LINE + 200).replace(/\S*$/, '');
   let out = text
     .replace(EMAIL, '[email]')
     .replace(PHONE, m => {
@@ -27,7 +28,9 @@ export function redactLogText(text: string): string {
       const digits = m.replace(/\D/g, '');
       return `[number …${digits.slice(-2)}]`;
     });
-  if (out.length > MAX_LOG_LINE || cutFrom) out = `${out.slice(0, MAX_LOG_LINE)} … [${out.length - MAX_LOG_LINE + cutFrom} characters cut]`;
+  if (out.length > MAX_LOG_LINE || originalLength > text.length) {
+    out = `${out.slice(0, MAX_LOG_LINE).replace(/\S*$/, '')} … [${Math.max(0, originalLength - MAX_LOG_LINE)} characters cut]`;
+  }
   return out;
 }
 

@@ -1,12 +1,12 @@
 // Restore on a host where only the server runs (Fly.io, Azure): an uploaded <DB_PATH>.restore is
 // swapped in at start; a bad one is set aside and the current data is kept. Lane G4.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { initDb, listRecipients } from '../src/db.js';
-import { applyPendingRestore } from '../src/restore.js';
+import { applyPendingRestore, restoreBackup, RestoreIncompleteError } from '../src/restore.js';
 import { addMargaret } from './helpers.js';
 
 const dirs: string[] = [];
@@ -68,6 +68,44 @@ describe('restore at start', () => {
     fs.copyFileSync(kept, copy); fs.copyFileSync(`${kept}-wal`, `${copy}-wal`);
     expect(names(copy).sort()).toEqual(['Current', 'OnlyInWal']);
     crashed.close();
+  });
+
+  it('puts the old database back when the swap fails half way (review 2)', () => {
+    const d = tmp();
+    const live = path.join(d, 'guardline.db');
+    makeDbFile(live, 'Current');
+    const before = fs.readFileSync(live);
+    const backup = path.join(d, 'backup.db');
+    makeDbFile(backup, 'FromBackup');
+    const real = fs.renameSync;
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(from).endsWith('.restoring')) throw new Error('disk full');
+      return real(from, to);
+    });
+    try {
+      expect(() => restoreBackup({ backup, dbPath: live, assumeStopped: true })).toThrow('disk full');
+    } finally { spy.mockRestore(); }
+    expect(fs.readFileSync(live).equals(before)).toBe(true);
+    expect(fs.readdirSync(d).filter(f => f.includes('before-restore') || f.endsWith('.restoring'))).toEqual([]);
+  });
+
+  it('says plainly when the old database could not be put back', () => {
+    const d = tmp();
+    const live = path.join(d, 'guardline.db');
+    makeDbFile(live, 'Current');
+    const backup = path.join(d, 'backup.db');
+    makeDbFile(backup, 'FromBackup');
+    const real = fs.renameSync;
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(from).endsWith('.restoring')) throw new Error('disk full');
+      if (String(from).includes('before-restore')) throw new Error('still busy');
+      return real(from, to);
+    });
+    try {
+      expect(() => restoreBackup({ backup, dbPath: live, assumeStopped: true })).toThrow(RestoreIncompleteError);
+    } finally { spy.mockRestore(); }
+    const kept = fs.readdirSync(d).find(f => f.startsWith('guardline.db.before-restore-') && !f.includes('-wal') && !f.includes('-shm'))!;
+    expect(names(path.join(d, kept))).toEqual(['Current']); // nothing lost: it is where the message says
   });
 
   it('sets a damaged upload aside and keeps the current data, so GuardLine still starts', () => {

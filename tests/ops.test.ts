@@ -155,7 +155,12 @@ describe('log hygiene', () => {
     const big = 'x'.repeat(400_000) + ' +15558675309';
     const t = Date.now();
     expect(redactLogText(big)).toMatch(/characters cut/);
-    expect(Date.now() - t).toBeLessThan(200);
+    // A cut never leaves half an email or number behind.
+    const edge = 'y '.repeat(397) + 'grandson.fake@example.com and +15558675309 ' + 'z'.repeat(2000);
+    const cut = redactLogText(edge);
+    expect(cut).not.toMatch(/grandson|example|5558675309|867/);
+    expect(cut).toMatch(/\[\d+ characters cut\]/);
+    expect(Date.now() - t).toBeLessThan(2000); // without the early cut this took minutes
   });
 
   it('leaves ids, dates, ports, counts and masked numbers alone', () => {

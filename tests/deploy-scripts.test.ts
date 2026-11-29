@@ -47,6 +47,7 @@ esac
 case "$1 $2 $3" in
   "containerapp list "*) echo "\${FAKE_APPS:-}"; exit 0 ;;
   "containerapp revision list") echo "\${FAKE_OLD_REV:-}"; exit 0 ;;
+  "containerapp update "*) exit "\${FAKE_UPDATE_RC:-0}" ;;
   "containerapp secret list") [ "\${FAKE_SECRET_LIST_RC:-0}" = 0 ] || exit 1; printf '%s\\n' \${FAKE_SECRET_NAMES:-}; exit 0 ;;
   "containerapp env show")
     case "$args" in
@@ -59,7 +60,11 @@ exit 0
 `;
 
 const FAKE_CURL = `#!/usr/bin/env bash
+[ "\${FAKE_HEALTH_RC:-0}" = 0 ] || exit 7
 echo '{"ok":true}'
+`;
+const FAKE_SLEEP = `#!/usr/bin/env bash
+exit 0
 `;
 
 let dir: string;
@@ -69,7 +74,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'deploy-test-'));
   logFile = join(dir, 'calls.log');
   writeFileSync(logFile, '');
-  for (const [name, body] of [['flyctl', FAKE_FLY], ['az', FAKE_AZ], ['curl', FAKE_CURL]] as const) {
+  for (const [name, body] of [['flyctl', FAKE_FLY], ['az', FAKE_AZ], ['curl', FAKE_CURL], ['sleep', FAKE_SLEEP]] as const) {
     writeFileSync(join(dir, name), body);
     chmodSync(join(dir, name), 0o755);
   }
@@ -214,6 +219,42 @@ describe('deploy-azure.sh', () => {
     expect(deact).toBeGreaterThanOrEqual(0);
     expect(deact).toBeLessThan(upd);
   }, 20000);
+
+  describe('Azure upgrade safety (review 2)', () => {
+    const up = {
+      FAKE_GROUP_EXISTS: 'true',
+      FAKE_APPS: 'guardline-test',
+      FAKE_SECRET_NAMES: 'twilio-account-sid twilio-auth-token openai-api-key admin-secret registry-password',
+      FAKE_ACR: 'glguardlinetestabc123',
+      FAKE_STORAGE: 'glguardlinetabc123',
+      FAKE_OLD_REV: 'guardline-test--rev1',
+    };
+    it('every upgrade makes a new revision, even on the same commit', () => {
+      const r = run(AZURE_SCRIPT, up);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.calls.find((c) => c.startsWith('containerapp update'))).toMatch(/--revision-suffix d\d+/);
+    }, 20000);
+    it('a failed update switches the old version back on and says so', () => {
+      const r = run(AZURE_SCRIPT, { ...up, FAKE_UPDATE_RC: '1' });
+      expect(r.status).not.toBe(0);
+      const deact = r.calls.filter((c) => c.startsWith('containerapp revision deactivate'));
+      expect(deact.some((c) => /--revision guardline-test--d\d+/.test(c))).toBe(true); // the new one is stopped
+      expect(r.calls.some((c) => c.startsWith('containerapp revision activate') && c.includes('guardline-test--rev1'))).toBe(true);
+      expect(r.stdout).toContain('The old version was switched back on.');
+    }, 20000);
+    it('a new version that never answers /health is replaced by the old one again', () => {
+      const r = run(AZURE_SCRIPT, { ...up, FAKE_HEALTH_RC: '1' });
+      expect(r.status).not.toBe(0);
+      expect(r.calls.some((c) => c.startsWith('containerapp revision activate') && c.includes('guardline-test--rev1'))).toBe(true);
+      expect(r.stderr).toContain('did not answer');
+    }, 20000);
+    it('an empty registry answer on an upgrade stops before anything is created', () => {
+      const r = run(AZURE_SCRIPT, { ...up, FAKE_ACR: '' });
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain('listed no image registry');
+      expect(r.calls.some((c) => c.startsWith('acr create') || c.startsWith('containerapp update') || c.startsWith('containerapp revision deactivate'))).toBe(false);
+    }, 20000);
+  });
 
   it('existing app: never sets admin-secret, switches the image', () => {
     const r = run(AZURE_SCRIPT, {
