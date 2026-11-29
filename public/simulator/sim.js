@@ -4,6 +4,19 @@
   var $ = function (id) { return document.getElementById(id); };
   var log = $('log'), form = $('say-form'), input = $('say'), btn = $('say-btn'), startBtn = $('start'), err = $('error');
   var callId = null;
+  // Fictional sample callers (the same as the demo site's scenarios in src/core/scenarios.ts).
+  var SCRIPTS = {
+    bail: ['Grandma? Is that you?', "It's me, your grandson.", "I got arrested and I need bail money right now. Please don't tell Mom."],
+    tech: ['Mrs. Margaret.', 'This is Kevin from Windows technical support.', 'Your computer has been infected. I need remote access to fix it before you lose your files.'],
+    pharmacy: ['Margaret, please.', 'This is Priya at Oak Street Pharmacy.', 'Her prescription refill is ready to pick up.'],
+    driver: ["I'm not sure, whoever lives at the house on Elm.", 'Marcus, the delivery driver.', "I've got a package that needs a signature and nobody's answering the door.", "FedEx. It's a box from the medical supply company."],
+    sam: ['Grandma Margaret.', "It's Sam. My phone died so I'm on my friend's.", 'My car broke down near her place, can I come over and wait?', 'Pepper. She hates the car.'],
+    hospital: ['Margaret, please.', "This is Grace, a nurse at County General's emergency department.", 'Her son was in a car accident. He is stable, and he asked us to call her.'],
+  };
+  var script = null, scriptStep = 0;
+  function prefill() {
+    input.value = script && scriptStep < script.length ? script[scriptStep] : '';
+  }
 
   var JUDGE = {
     model: 'The screening AI that checks real calls will judge this one.',
@@ -69,10 +82,31 @@
     form.hidden = true;
     startBtn.hidden = false;
     startBtn.textContent = 'Call again';
+    $('scripts').hidden = false;
     startBtn.focus();
   }
 
+  function pickScript(name) {
+    script = SCRIPTS[name] || null;
+    scriptStep = 0;
+    Array.prototype.forEach.call(document.querySelectorAll('.sim-chip'), function (c) {
+      c.setAttribute('aria-pressed', String(c.getAttribute('data-script') === name));
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.sim-chip'), function (c) {
+    c.setAttribute('aria-pressed', 'false');
+    c.addEventListener('click', function () {
+      pickScript(c.getAttribute('data-script'));
+      if (callId) { prefill(); input.focus(); } else startCall();
+    });
+  });
+
   startBtn.addEventListener('click', function () {
+    pickScript(null);
+    startCall();
+  });
+
+  function startCall() {
     err.textContent = '';
     startBtn.disabled = true;
     log.textContent = '';
@@ -82,11 +116,13 @@
       $('judge').textContent = JUDGE[j.judge] || '';
       say(j.lines);
       startBtn.hidden = true;
+      $('scripts').hidden = true;
       form.hidden = false;
+      prefill();
       input.focus();
     }).catch(function (e) { err.textContent = e.message; })
       .then(function () { startBtn.disabled = false; });
-  });
+  }
 
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -99,7 +135,8 @@
     var wait = line('', 'GuardLine is reading that…', 'wait');
     post('calls/' + callId + '/say', { text: text }).then(function (j) {
       wait.remove();
-      input.value = '';
+      scriptStep++;
+      prefill();
       say(j.lines);
       if (j.done) {
         showResult(j.result, j.lines[j.lines.length - 1] || '');

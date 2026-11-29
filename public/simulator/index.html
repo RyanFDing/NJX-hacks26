@@ -26,6 +26,12 @@
       </form>
       <p class="sim-error" id="error" role="alert"></p>
       <button type="button" id="start" class="sim-start">Call Margaret</button>
+      <div class="sim-scripts" id="scripts">
+        <p>Or play a sample caller. Each line is filled in for you; press "Say it" to send it, or change it first.</p>
+        <div class="sim-group"><h3>Scams</h3><button type="button" class="sim-chip" data-script="bail">A "grandson" who needs bail</button><button type="button" class="sim-chip" data-script="tech">"Tech support" about a virus</button></div>
+        <div class="sim-group"><h3>Real callers</h3><button type="button" class="sim-chip" data-script="pharmacy">The pharmacy</button><button type="button" class="sim-chip" data-script="driver">A delivery driver</button><button type="button" class="sim-chip" data-script="sam">Her grandson Sam, on a friend's phone</button></div>
+        <div class="sim-group"><h3>Emergencies</h3><button type="button" class="sim-chip" data-script="hospital">A nurse at the hospital</button></div>
+      </div>
     </section>
 
     <section class="sim-panel" id="result" aria-labelledby="result-title" hidden>
