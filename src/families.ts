@@ -137,7 +137,8 @@ export function deleteFamilyRow(db: DB, familyId: string): void {
  */
 export function trimBackup(copy: DB, familyId: string | null): void {
   copy.pragma('foreign_keys = OFF');
-  const keep = familyId === null ? 'family_id IS NULL' : 'family_id = @fid';
+  // IS, not =: with =, a NULL family_id makes NOT (...) NULL and the row would stay in an owner's copy.
+  const keep = familyId === null ? 'family_id IS NULL' : 'family_id IS @fid';
   const params = familyId === null ? {} : { fid: familyId };
   // The admin's copy keeps rows with no person (old hackathon rows are the install's); an owner's does not.
   const drop = familyId === null

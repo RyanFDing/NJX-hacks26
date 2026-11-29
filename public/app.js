@@ -74,7 +74,8 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore 
 let session = null; // { role, recipientId? }
 let returnTo = ''; // page to come back to after a session ended
 let flash = ''; // one-time notice for the next page
-const isAdmin = () => !!session && session.role === 'admin';
+// The person who set GuardLine up: the install admin, or a family's owner (several families on one install).
+const isAdmin = () => !!session && (session.role === 'admin' || session.role === 'owner');
 let cleanup = null; // function run when leaving a route
 let renderGen = 0;
 let doneGen = 0; // the last render that finished drawing
@@ -234,7 +235,7 @@ function navItems(active) {
   const link = (href, text, key) => h('a', { href, 'aria-current': active === key ? 'page' : null }, text);
   const rid = currentRid();
   const out = [];
-  if (session.role === 'admin') out.push(link('#/people', 'People', 'people'));
+  if (isAdmin()) out.push(link('#/people', 'People', 'people'));
   if (rid) {
     const e = encodeURIComponent(rid);
     out.push(link(`#/p/${e}`, 'Calls', 'home'), link(`#/p/${e}/contacts`, 'Saved numbers', 'contacts'),
@@ -813,7 +814,7 @@ const pickedPreset = (root) => { const r = (root || document).querySelector('inp
 async function viewSettings(rid) {
   const e = encodeURIComponent(rid);
   const rec = await getRec(rid, true);
-  const admin = session.role === 'admin';
+  const admin = isAdmin();
   const L = lab(rec);
   const presets = admin ? await getPresets() : null;
   const alertFwd = h('input', { type: 'checkbox', id: 'alert-fwd', checked: !!rec.alert_forwarded, style: 'width:24px;height:24px' });
@@ -989,9 +990,10 @@ async function viewSettings(rid) {
           c.fix && h('div', {}, h('strong', {}, 'What to do: '), c.fix)); })));
       announce(bad ? `${plural(bad, 'check needs', 'checks need')} attention` : 'Everything we can check looks right');
     }));
-    kids.push(h('section', { class: 'card', 'aria-labelledby': 'srv-h' }, h('h2', { id: 'srv-h', style: 'margin-top:4px' }, 'Server check'),
-      h('p', {}, 'Checks that GuardLine can reach its address, its saved history, your Twilio phone account, the OpenAI account that listens to callers, and the alert service. It changes nothing.'), h('div', { class: 'cta-row' }, run), out,
-      h('h3', {}, 'A copy of your data'), h('p', {}, 'A copy of every person\'s calls and settings. Keep it somewhere private.'),
+    const operator = session.role === 'admin'; // the server check is the install admin's; an owner gets their family's copy only
+    kids.push(h('section', { class: 'card', 'aria-labelledby': 'srv-h' }, h('h2', { id: 'srv-h', style: 'margin-top:4px' }, operator ? 'Server check' : 'A copy of your data'),
+      operator && h('p', {}, 'Checks that GuardLine can reach its address, its saved history, your Twilio phone account, the OpenAI account that listens to callers, and the alert service. It changes nothing.'), operator && h('div', { class: 'cta-row' }, run), operator && out,
+      operator && h('h3', {}, 'A copy of your data'), h('p', {}, operator ? 'A copy of every person\'s calls and settings. Keep it somewhere private.' : 'A copy of your family\'s calls and settings. Keep it somewhere private.'),
       h('div', { class: 'cta-row' }, dl), dlMsg));
   }
   if (admin) {

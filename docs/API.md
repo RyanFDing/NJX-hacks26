@@ -6,13 +6,25 @@ All `/api` routes need a session, except `POST /api/login`. JSON in and out. Err
 
 | method | path | body | result |
 |---|---|---|---|
-| POST | `/api/login` | `{ "secret": "..." }` (the admin password or a family code) | `200 { role: "admin" \| "family", recipientId?: string }` and an HttpOnly cookie `gl_session` (7 days). `401` on a wrong secret. `429` after 10 wrong tries in 15 minutes from one address (an IPv6 address counts by its /64), or after 100 wrong tries in 15 minutes from all addresses together. A request with the correct admin secret as a `Bearer` header is still accepted while an address is locked out. Changes (any non-GET) need an `Origin` equal to `PUBLIC_BASE_URL`. |
+| POST | `/api/login` | `{ "secret": "..." }` (the admin password, an owner secret or a family code) | `200 { role: "admin" \| "owner" \| "family", recipientId?: string, familyId?: string }` and an HttpOnly cookie `gl_session` (7 days). `401` on a wrong secret. `429` after 10 wrong tries in 15 minutes from one address (an IPv6 address counts by its /64), or after 100 wrong tries in 15 minutes from all addresses together. A request with the correct admin secret as a `Bearer` header (admin only; an owner secret is not accepted there) is still accepted while an address is locked out. Changes (any non-GET) need an `Origin` equal to `PUBLIC_BASE_URL`. |
 | POST | `/api/logout` | | `200 { ok: true }`, cookie cleared. Ends every session of that role (or that family code), so a copied cookie stops working; other devices with the same login are signed out too. |
-| GET | `/api/me` | | `200 { role, recipientId? }` or `401` |
+| GET | `/api/me` | | `200 { role, recipientId?, familyId?, family_name? }` or `401`. `familyId` and `family_name` are set for an owner. |
 
-Scripts may send `Authorization: Bearer <ADMIN_SECRET>` instead of the cookie.
+Scripts may send `Authorization: Bearer <ADMIN_SECRET>` instead of the cookie. This works for the admin only.
 
-An **admin** sees every protected person. A **family** session sees only its own person (`recipientId`); any other `:rid` returns `404`.
+## Roles
+
+- **Admin** (`ADMIN_SECRET`). Manages the people who have no family. Creates, renames and removes families. For a family's people the admin sees counts only, never calls, transcripts, saved numbers, facts or phone numbers.
+- **Owner** (a family's owner secret, sent to `POST /api/login`). Does everything the admin can do, for that family's people only: setup, facts, saved numbers, family codes, and a backup of their own family.
+- **Family code**. Unchanged. It sees one person's calls, as she chose.
+
+People with no family are the install's own. They behave exactly as before, so a one-family install needs no change.
+
+A session asking about a person it may not see gets `404`. The admin cannot see a person who belongs to a family, and an owner cannot see another family's people.
+
+Honest limit: whoever runs the server can still read the database file and the Twilio console. The owner role keeps families apart in the dashboard and the API only.
+
+Below, "manager" means admin or owner. A route marked "manager" is open to the admin (for people with no family) and to the owner (for their family's people). Anyone else gets `403`.
 
 ## Protected people (recipients)
 
@@ -33,13 +45,13 @@ interface Recipient {
   ntfy_topic: string;        // random, generated
   has_ntfy_token: boolean;   // the token itself is never returned
   consent_at: string | null; // set when she pressed 1 on her phone
-  declined_at: string | null; // set when she pressed 2: GuardLine stops answering her calls until an admin resumes it
+  declined_at: string | null; // set when she pressed 2: GuardLine stops answering her calls until a manager resumes it
   preset: 'clear' | 'warn_more' | 'never_stop'; // how strict: 'clear' = Stop only clear scams (recommended); see GET /api/presets
   weekly_summary: boolean;    // one counts-only summary push a week (default on), sent between 5 and 9 PM in time_zone when known
   time_zone: string | null;  // IANA name from the setup browser; admin may PATCH it
   visibility_declined_at: string | null; // she pressed 2 on the share-every-call question; asking again is refused (409) for 30 days
   reached_at: string | null; // first call logged for her (the setup test can be seen); cleared when real_number changes
-  live_at: string | null;     // screening is on. Null until she says yes on the setup call (or the admin goes live with the first-call fallback); calls to a number that is not live are dialled to her from the GuardLine number with no questions, and are not kept. A new `real_number` resets `live_at` and `consent_at`
+  live_at: string | null;     // screening is on. Null until she says yes on the setup call (or the admin or owner goes live with the first-call fallback); calls to a number that is not live are dialled to her from the GuardLine number with no questions, and are not kept. A new `real_number` resets `live_at` and `consent_at`
   fallback_set: boolean;     // last setup check found a fallback URL on the number
   has_family_code: boolean;
   created_at: string;
@@ -48,14 +60,59 @@ interface Recipient {
 
 | method | path | who | body / notes |
 |---|---|---|---|
-| GET | `/api/recipients` | admin: all; family: own | `Recipient[]` |
-| POST | `/api/recipients` | admin | `{ name, label, family_name, real_number, guardline_number, route?, carrier?, time_zone? }` → `201 Recipient`. Numbers may be typed in any US format; they are normalised. `409` if the GuardLine number is already used. |
-| GET | `/api/recipients/:rid` | both | `Recipient` |
-| PATCH | `/api/recipients/:rid` | admin (all fields); family (only `visibility` narrowing and `alert_forwarded`; sending any other field, such as `live`, `preset`, `weekly_summary`, `retention_days`, names, numbers, `route`, `carrier`, `time_zone`, `ntfy_*` or `declined_at`, returns 403, as does widening `visibility`) | any subset of the create fields plus `visibility` (`'concerns'` only: widening to `'all'` needs her key press via setup/call-her), `live: false` (pause), `alert_forwarded`, `retention_days`, `preset`, `weekly_summary`, `time_zone`, `ntfy_server`, `ntfy_token` (send `""` to clear; a new `ntfy_server` without a token drops the old token); admin may send `declined_at: null` to resume after she said no |
-| DELETE | `/api/recipients/:rid` | admin | Removes the person and all their data, including voice messages in Twilio and the Twilio fallback flow. `200 { ok, recordings, recordings_pending, fallback_removed }` |
-| POST | `/api/recipients/:rid/delete-data` | admin | Deletes all calls, voice messages (also in Twilio), saved numbers and facts for this person; keeps the settings. `200 { deleted: { calls, contacts, facts, recordings }, recordings_pending }` where `recordings_pending` counts voice messages Twilio did not delete yet (retried hourly). |
-| POST | `/api/recipients/:rid/family-code` | admin | Makes a new family code (shown once): `200 { code }`. Replaces any old one. |
-| DELETE | `/api/recipients/:rid/family-code` | admin | Removes the family code. |
+| GET | `/api/recipients` | admin: people with no family; owner: their family's; family: own | `Recipient[]` |
+| POST | `/api/recipients` | manager | `{ name, label, family_name, real_number, guardline_number, route?, carrier?, time_zone? }` → `201 Recipient`. Numbers may be typed in any US format; they are normalised. `409` if the GuardLine number is already used, or if an owner's family already has 10 people. A person an owner adds belongs to that owner's family; one the admin adds has no family. |
+| GET | `/api/recipients/:rid` | any session that may see her | `Recipient` |
+| PATCH | `/api/recipients/:rid` | manager (all fields); family (only `visibility` narrowing and `alert_forwarded`; sending any other field, such as `live`, `preset`, `weekly_summary`, `retention_days`, names, numbers, `route`, `carrier`, `time_zone`, `ntfy_*` or `declined_at`, returns 403, as does widening `visibility`) | any subset of the create fields plus `visibility` (`'concerns'` only: widening to `'all'` needs her key press via setup/call-her), `live: false` (pause), `alert_forwarded`, `retention_days`, `preset`, `weekly_summary`, `time_zone`, `ntfy_server`, `ntfy_token` (send `""` to clear; a new `ntfy_server` without a token drops the old token); a manager may send `declined_at: null` to resume after she said no |
+| DELETE | `/api/recipients/:rid` | manager | Removes the person and all their data, including voice messages in Twilio and the Twilio fallback flow. `200 { ok, recordings, recordings_pending, fallback_removed }` |
+| POST | `/api/recipients/:rid/delete-data` | manager | Deletes all calls, voice messages (also in Twilio), saved numbers and facts for this person; keeps the settings. `200 { deleted: { calls, contacts, facts, recordings }, recordings_pending }` where `recordings_pending` counts voice messages Twilio did not delete yet (retried hourly). |
+| POST | `/api/recipients/:rid/family-code` | manager | Makes a new family code (shown once): `200 { code }`. Replaces any old one. |
+| DELETE | `/api/recipients/:rid/family-code` | manager | Removes the family code. |
+
+## Families
+
+Only the admin creates and removes families. A family's owner reads and changes their own family. No route here returns a call, transcript, saved number, fact or phone number.
+
+```ts
+interface Family {
+  id: string;
+  name: string;
+  owner_reset_at: string | null; // set when the admin issued a new owner secret
+  created_at: string;
+  people: number;                // how many protected people
+  live: number;                  // how many have screening on
+  fallback_set: boolean;         // every person has the Twilio fallback set (false when there are no people)
+}
+```
+
+| method | path | who | body / result |
+|---|---|---|---|
+| GET | `/api/families` | admin | `Family[]` |
+| POST | `/api/families` | admin | `{ name, adopt?: string[] }` (`name` up to 60 characters; `adopt` up to 50 person ids) → `201 { family, owner_secret }`. The `owner_secret` is shown once and is not stored in plain text. `adopt` moves people who have no family into the new family, all or none. Once moved, the admin can no longer see their calls. `400` for a missing name, an `adopt` that is not a list of ids, or an id that is not a person with no family. |
+| PATCH | `/api/families/:fid` | admin | `{ name }` → `200 Family`. `400` for a missing name. `404` if no such family. |
+| POST | `/api/families/:fid/owner-secret` | admin | For a lost secret. → `200 { family, owner_secret }` (shown once). The old secret and all owner sessions stop working. It sets `owner_reset_at`, which the owner sees in `GET /api/family`, so the admin cannot sign in as a family unseen. `404` if no such family. |
+| DELETE | `/api/families/:fid` | admin | `{ "confirm": "<family name>" }`, exactly the family's name. Removes every person in the family with their data, including voice messages in Twilio, then the family. `200 { ok, people, recordings, recordings_pending, fallbacks_left }`. `400` if `confirm` does not match. `404` if no such family. |
+| GET | `/api/family` | owner | `Family` for the owner's own family, including `owner_reset_at`. `403` for any other role. |
+| POST | `/api/family/owner-secret` | owner | The owner replaces their own secret → `200 { owner_secret }` (shown once). It ends every other owner session. This session gets a fresh cookie and stays signed in. `403` for any other role. |
+
+Every `/api/families/:fid` route is admin only (`403` otherwise). A session that is not the admin gets `403` on `/api/families`.
+
+## Limits
+
+- An owner may place 10 setup calls (`setup/call-her`) per family in 24 hours. The count is kept in memory and starts over when the server restarts. The admin has no limit.
+- A family may have 10 protected people when the owner adds them. The admin's own list has no limit here.
+
+## Moving an existing install to families
+
+An existing install keeps working with no change: every person is already one with no family, managed by the admin.
+
+To split it:
+
+1. The admin creates one family per household with `POST /api/families`, putting that household's person ids in `adopt`.
+2. The admin hands each `owner_secret` to its owner in person.
+3. The owner signs in and calls `POST /api/family/owner-secret`, so only the family knows the secret.
+
+If an owner loses their secret, the admin issues a new one with `POST /api/families/:fid/owner-secret`.
 
 ## Calls
 
@@ -87,9 +144,9 @@ interface Call {
 |---|---|---|
 | GET | `/api/recipients/:rid/calls?limit=50&since=ISO` | newest first, `limit` 1..200. With visibility `concerns`, calls put through cleanly or from saved numbers are listed with `details_kept: false` and no number, name, reason or transcript ("Put through. No details kept (her choice)."). |
 | GET | `/api/recipients/:rid/calls/:id` | |
-| POST | `/api/recipients/:rid/calls/:id/test` | admin: mark the family's own setup test call (left out of the caution banner and the week's counts) |
+| POST | `/api/recipients/:rid/calls/:id/test` | manager: mark the family's own setup test call (left out of the caution banner and the week's counts) |
 | GET | `/api/recipients/:rid/calls/:id/voicemail` | `audio/mpeg` stream, proxied from Twilio |
-| POST | `/api/recipients/:rid/calls/:id/trust` | admin: `{ name? }` adds the caller's number to the saved list → `201 Contact` |
+| POST | `/api/recipients/:rid/calls/:id/trust` | manager: `{ name? }` adds the caller's number to the saved list → `201 Contact` |
 | GET | `/api/recipients/:rid/summary` | `{ week: { checked, stopped, caution, put_through, hung_up, messages, not_checked }, last_call_at }` (last 7 days; `messages` counts only messages the family may hear; `not_checked` counts calls that rang through unchecked because GuardLine had a problem, and they are not in `checked`; test calls and missed calls are left out) |
 
 ## Saved numbers and facts
@@ -102,25 +159,25 @@ interface Fact { id: string; fact: string; created_at: string; }
 | method | path | body |
 |---|---|---|
 | GET | `/api/recipients/:rid/contacts` | |
-| POST | `/api/recipients/:rid/contacts` | admin: `{ phone_number, name, kind?, relationship? }` → `201 Contact`; `409` if already saved |
-| DELETE | `/api/recipients/:rid/contacts/:id` | admin |
-| GET | `/api/recipients/:rid/facts` | admin |
-| POST | `/api/recipients/:rid/facts` | admin: `{ fact }` (max 200 characters) → `201 Fact` |
-| DELETE | `/api/recipients/:rid/facts/:id` | admin |
+| POST | `/api/recipients/:rid/contacts` | manager: `{ phone_number, name, kind?, relationship? }` → `201 Contact`; `409` if already saved |
+| DELETE | `/api/recipients/:rid/contacts/:id` | manager |
+| GET | `/api/recipients/:rid/facts` | manager |
+| POST | `/api/recipients/:rid/facts` | manager: `{ fact }` (max 200 characters) → `201 Fact` |
+| DELETE | `/api/recipients/:rid/facts/:id` | manager |
 
 ## Alerts and setup
 
 | method | path | notes |
 |---|---|---|
 | POST | `/api/recipients/:rid/alerts/test` | Sends the loud test push. `200 { ok: true }` or `502 { error }` if ntfy refused. |
-| GET | `/api/recipients/:rid/setup/status` | admin. `{ twilio_account: 'full' \| 'trial' \| 'unknown', number_found: boolean, voice_url_ok: boolean, fallback_set: boolean, fallback_twiml: string, voice_url: string, contacts: number, consent_at, last_call_at }` |
-| POST | `/api/recipients/:rid/setup/connect-number` | admin. Points the Twilio number's voice URL at this server (needs the number to be in the server's Twilio account). `200 status` as above, or `400 { error }` with a plain reason. |
-| POST | `/api/recipients/:rid/setup/call-her` | admin. `{ purpose: 'consent' \| 'visibility' }`. GuardLine rings her real number from her GuardLine number and asks: consent (1 yes turns screening on, 2 no keeps it off and tells the family, 3 repeats), or visibility (1 lets the family see every call, 2 keeps it to stopped and cautioned calls). `200 { ok, purpose }` or `502 { error }`. |
-| POST | `/api/recipients/:rid/go-live` | admin. Turns screening on. Needs her yes (`consent_at`); with `{ without_consent: true }` it goes live and GuardLine asks her on the first call it puts through cleanly (fallback). `409` if she said no or has not said yes. |
-| POST | `/api/recipients/:rid/setup/auto-fallback` | admin. Creates a Twilio-hosted Studio flow that rings her and sets it as the number's fallback URL, so calls still reach her if this server is down. `200 status`, or `502 { error }` saying to use the manual TwiML Bin steps. |
-| GET | `/api/doctor` | admin. `{ checks: { name, level: 'ok' \| 'warn' \| 'fail', detail, fix? }[] }`: plain-language checks of the address, database, Twilio, the model provider and ntfy. Read-only. |
+| GET | `/api/recipients/:rid/setup/status` | manager. `{ twilio_account: 'full' \| 'trial' \| 'unknown', number_found: boolean, voice_url_ok: boolean, fallback_set: boolean, fallback_twiml: string, voice_url: string, contacts: number, consent_at, last_call_at }` |
+| POST | `/api/recipients/:rid/setup/connect-number` | manager. Points the Twilio number's voice URL at this server (needs the number to be in the server's Twilio account). `200 status` as above, or `400 { error }` with a plain reason. |
+| POST | `/api/recipients/:rid/setup/call-her` | manager. `{ purpose: 'consent' \| 'visibility' }`. GuardLine rings her real number from her GuardLine number and asks: consent (1 yes turns screening on, 2 no keeps it off and tells the family, 3 repeats), or visibility (1 lets the family see every call, 2 keeps it to stopped and cautioned calls). `200 { ok, purpose }`, `409` if she said no before, `429` when an owner has placed 10 setup calls in 24 hours (the admin has no limit), or `502 { error }`. |
+| POST | `/api/recipients/:rid/go-live` | manager. Turns screening on. Needs her yes (`consent_at`); with `{ without_consent: true }` it goes live and GuardLine asks her on the first call it puts through cleanly (fallback). `409` if she said no or has not said yes. |
+| POST | `/api/recipients/:rid/setup/auto-fallback` | manager. Creates a Twilio-hosted Studio flow that rings her and sets it as the number's fallback URL, so calls still reach her if this server is down. `200 status`, or `502 { error }` saying to use the manual TwiML Bin steps. |
+| GET | `/api/doctor` | admin only. `{ checks: { name, level: 'ok' \| 'warn' \| 'fail', detail, fix? }[] }`: plain-language checks of the address, database, Twilio, the model provider and ntfy. Read-only. |
 | GET | `/api/service-status` | any session. `{ ok, consecutive_failures, last_failure_at, last_success_at }`: `ok` is false after 3 screening failures in a row (the family also gets one push). |
-| GET | `/api/backup` | admin. Downloads a copy of the whole database (`application/vnd.sqlite3`, attachment), without the session signing key. |
+| GET | `/api/backup` | manager. Downloads a copy of the database (`application/vnd.sqlite3`, attachment). The admin's copy holds only the people with no family. An owner's copy holds only their family. Neither has the session signing key or the owner secret hashes. |
 | GET | `/api/presets` | `{ id, name, meaning }[]`: the three settings with the words to show. |
 | GET | `/api/forwarding-codes` | `{ verizon: {...}, att: {...}, tmobile: {...} }` with `on`, `off`, `source` (link) and `verified: false` |
 
