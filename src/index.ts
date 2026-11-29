@@ -51,7 +51,8 @@ export function defaultDeps(db: Database.Database, config: Config): AppDeps {
     simulator: simulatorSettings(process.env),
     alert: (kind, recipient) => {
       const msg = buildAlert(kind, recipient);
-      if (msg) void sendAlert(recipient, msg, `${config.publicBaseUrl}/`);
+      // A tap opens this person's calls, not the People page (DASHBOARD-AUDIT M3). The id is random, not personal.
+      if (msg) void sendAlert(recipient, msg, `${config.publicBaseUrl}/#/p/${encodeURIComponent(recipient.id)}`);
     },
   };
 }
@@ -157,7 +158,7 @@ async function main() {
 
   const sweep = async () => {
     await runRetention(db, deps.control).catch(err => console.error('Retention sweep failed:', err));
-    await sendWeeklySummaries(db, (r, msg) => sendAlert(r, msg, `${config.publicBaseUrl}/`)).catch(err => console.error('Weekly summary failed:', err));
+    await sendWeeklySummaries(db, (r, msg) => sendAlert(r, msg, `${config.publicBaseUrl}/#/p/${encodeURIComponent(r.id)}`)).catch(err => console.error('Weekly summary failed:', err));
   };
   void sweep();
   const sweepTimer = setInterval(sweep, 60 * 60_000);

@@ -314,7 +314,8 @@ async function render() {
       if (gen !== renderGen) return;
     }
     if (!session) {
-      if (hash !== '#/login') { location.hash = '#/login'; return; }
+      // Opened from a push while signed out: come back to that person's calls after signing in.
+      if (hash !== '#/login') { if (hash.startsWith('#/p/')) returnTo = hash; location.hash = '#/login'; return; }
       renderNav(null); viewLogin(); focusTitle(); return;
     }
     if (hash === '#/login' || hash === '#/' || hash === '') {
@@ -460,6 +461,8 @@ async function viewPeople() {
         !p.live_at && !p.declined_at && h('div', { class: 'small' }, p.consent_at ? (isAdmin() ? 'GuardLine is paused. Turn it back on in Settings.' : 'GuardLine is paused. Ask the person who set up GuardLine to turn it back on.') : `GuardLine is not answering ${p.label}'s calls yet. Finish setup step 8.`),
         p.declined_at ? h('div', { class: 'small' }, `${p.label} said no, so GuardLine is off.`) : h('div', { class: 'small' }, consentLine(p)),
         !p.fallback_set && h('div', { class: 'small' }, notFinishedText(p) + ' (setup step 4)'),
+        // Unfinished setup gets a way straight back to the first missing step (DASHBOARD-AUDIT M3).
+        isAdmin() && !p.declined_at && (!p.fallback_set || !p.consent_at) && h('div', { class: 'cta-row' }, h('a', { class: 'btn small', href: `#/p/${e}/setup/${!p.fallback_set ? 4 : 8}` }, 'Continue setup')),
         h('div', { class: 'row' }, h('a', { href: `#/p/${e}`, 'aria-label': `See calls for ${p.name}` }, 'See calls'), h('a', { href: `#/p/${e}/settings`, 'aria-label': `Settings for ${p.name}` }, 'Settings')));
     })));
     kids.push(h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: '#/setup/1', onclick: resetWiz }, 'Add another person')));
