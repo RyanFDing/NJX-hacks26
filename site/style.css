@@ -201,7 +201,7 @@ h1:focus, h2:focus { outline: none; }
 .push-body { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text); }
 
 .promises { list-style: none; padding: 0; margin: var(--s6) 0 0; display: grid; gap: var(--s4); }
-@media (min-width: 760px) { .promises { grid-template-columns: 1fr 1fr; gap: var(--s5); } }
+@media (min-width: 760px) { .promises { grid-template-columns: 1fr 1fr; gap: var(--s5); } .promises > li:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .promises li { display: flex; gap: var(--s4); align-items: flex-start; padding: var(--s5); border-radius: var(--r-card); background: var(--bg); border: 1px solid var(--line); }
 .promises strong { display: block; font-weight: 600; }
 .promises span:not(.p-icon) { display: block; color: var(--muted); margin-top: var(--s1); font-size: var(--fs-label); line-height: var(--lh-label); }
