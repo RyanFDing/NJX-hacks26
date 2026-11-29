@@ -345,6 +345,12 @@ async function render() {
     location.hash = session.role === 'family' ? `#/p/${encodeURIComponent(session.recipientId)}` : '#/people';
   } catch (e) {
     if (gen !== renderGen) return;
+    // A wrong or old link: say so once, with a way back, and no "Try again" that cannot work (QA-PASS-9 #4).
+    if (e.status === 404 || e.status === 403) {
+      page('Page not found', h('p', {}, 'That page does not exist, or you do not have access to it.'),
+        h('p', {}, session && session.role === 'family' ? h('a', { class: 'btn primary', href: `#/p/${encodeURIComponent(session.recipientId)}` }, 'Back to calls') : h('a', { class: 'btn primary', href: '#/people' }, 'Back to people')));
+      return;
+    }
     report(e);
     if (e.status !== 401) {
       page('Something went wrong', h('p', {}, !session && (e.status === 0 || e.status >= 500) ? 'GuardLine could not reach its server. Your sign-in has not been checked yet. Wait a minute, then try again.' : 'GuardLine could not load this page.'), h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => render() }, 'Try again')));
@@ -548,7 +554,9 @@ function callRow(rid, c, { withTrust = false, withPlayer = false } = {}) {
     if (c.stated_purpose) t2.push(h('span', { class: 'reason' }, `“${c.stated_purpose}”`));
     if (c.outcome === 'missed') t2.push(h('span', {}, `GuardLine had already put this call through. ${L} did not pick up, so the caller was offered a voice message.`));
   }
-  const inner = [outcomeIcon(c.outcome), h('div', { class: 't1' }, t1, st && h('span', { class: 'visually-hidden' }, '. '), st && h('span', { class: 'sure' }, st)), h('time', { datetime: c.created_at }, shortTime(c.created_at)), h('div', { class: 't2' }, ...t2)];
+  // An unchecked call gets the neutral icon, never the green tick of a checked call (QA-PASS-9 #1).
+  const unchecked = c.decision_source === 'direct' || c.decision_source === 'busy';
+  const inner = [outcomeIcon(unchecked ? 'other' : c.outcome), h('div', { class: 't1' }, t1, st && h('span', { class: 'visually-hidden' }, '. '), st && h('span', { class: 'sure' }, st)), h('time', { datetime: c.created_at }, shortTime(c.created_at)), h('div', { class: 't2' }, ...t2)];
   const acts = [withPlayer && c.has_voicemail && voicemailPlayer(rid, c), withTrust && kept && c.outcome !== 'missed' && trustButton(rid, c, undefined, false, true)].filter((x) => x);
   if (!kept) return h('li', { class: 'logrow plain' }, h('div', { class: 'logmain' }, ...inner));
   return h('li', { class: 'logrow' }, h('a', { class: 'logmain', href }, ...inner), acts.length > 0 && h('div', { class: 'logactions' }, ...acts));
