@@ -431,14 +431,16 @@ S.people.find((x) => x.id === 'r3').consent_at = iso(0); // she pressed 1
 await page.waitForSelector('text=Said yes:', { timeout: 8000 });
 ok(!(await page.locator('button:has-text("Turn on GuardLine")').isDisabled()), 'turn on enabled after her yes');
 ok(await page.locator('button:has-text("I can\'t call Grandma now")').isHidden(), 'fallback link hides once she has said yes');
-await page.click('button:has-text("Turn on GuardLine")'); await page.waitForSelector('text=GuardLine is ready since');
+await page.click('button:has-text("Turn on GuardLine")'); await page.waitForSelector('text=GuardLine is ready. Calls reach it once');
 ok(S.goLive.length === glBefore + 1 && !S.goLive.at(-1).without_consent && S.people.find((x) => x.id === 'r3').live_at, 'go-live sent after her yes');
 await look('step8-live', { shot: true });
 await page.waitForSelector('text=The test call arrived.', { timeout: 12000 });
 const muts = await page.evaluate(() => new Promise((res) => { let n = 0; const o = new MutationObserver((ms) => { for (const m of ms) if (m.target.nodeType === 1 && m.target.matches('[role=status]') && m.target.closest('main')) n++; }); o.observe(document.body, { childList: true, subtree: true }); setTimeout(() => { o.disconnect(); res(n); }, 7000); }));
 ok(muts === 0, `step8 status regions are not rewritten while nothing changes (${muts} mutations)`);
 t = await page.innerText('body');
-ok(/It might say Careful\. That is only the test\. It is me calling\./.test(t) && /say your real name and that you are testing GuardLine/.test(t) && /Grandma\? Try it|If Grandma does not want this, stop here\. Nothing is wrong\./.test(t), 'step8 test call script');
+ok(/It might say Careful\. That is only the test\. It is me calling\./.test(t) && /say your real name and that you are testing GuardLine/.test(t) , 'step8 test call script');
+// After her yes the call parts are gone, so nobody rings her twice (DASHBOARD-AUDIT M5).
+ok(!/If Grandma does not want this, stop here/.test(t) && !(await page.getByRole('button', { name: 'Call Grandma now', exact: true }).isVisible()), 'step8 hides the call button after the yes');
 await page.check('input[name=ring][value=no]');
 await page.waitForSelector("text=If Grandma's phone did not ring"); await look('step8-no', { shot: true });
 ok(await page.locator('button:has-text("Finish setup")').isDisabled(), 'finish disabled on No');

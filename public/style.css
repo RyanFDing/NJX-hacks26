@@ -174,6 +174,8 @@ legend { font-weight: 600; padding: 0 var(--s2); }
 .bar span { display: block; height: 100%; background: var(--brand); transition: width 300ms var(--ease); }
 .wiznav { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; margin: var(--s6) 0 var(--s2); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .wizright { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
+/* On a phone the main button sits on top at full width and Back at the bottom (DASHBOARD-AUDIT M5). */
+@media (max-width: 520px) { .wiznav, .wizright { flex-direction: column-reverse; align-items: stretch; } .wiznav .btn, .wizright .btn { width: 100%; text-align: center; } }
 blockquote.notice { margin-left: 0; margin-right: 0; }
 
 audio { width: 100%; margin-top: var(--s2); }

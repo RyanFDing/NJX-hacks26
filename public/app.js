@@ -1159,7 +1159,7 @@ function step1() {
     h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, 'About $15 to $21 a month for 5 unknown calls a day'), '. This is an estimate. The prices have not yet been checked against the providers\' pages.')),
     h('p', {}, 'Check the real prices before you start: ', link('https://www.twilio.com/en-us/voice/pricing/us', 'Twilio call prices'), ', ', link('https://openai.com/api/pricing/', 'OpenAI prices'), ' and ', link('https://fly.io/docs/about/pricing/', 'Fly.io hosting prices'), '.'),
     h('p', {}, 'Twilio is the company that gives GuardLine a phone number and answers the calls. OpenAI provides the voice assistant that asks the questions. Fly.io is where GuardLine runs.'),
-    h('p', {}, 'Once your accounts are made, these 9 screens take about 15 minutes (our estimate). On your own you can do steps 3, 4, 6 (the numbers you know) and 7. Steps 2 and 8 need your parent and their phone. From step 4 on, your place is kept: their card on the People page shows what is left.')),
+    h('p', {}, "Once your accounts are made, these 9 screens take about 15 minutes (our estimate). On your own you can do steps 3, 4, 6 (the numbers you know) and 7. Steps 2 and 8 need your parent and their phone. For the test call in step 8 you also need a second phone that is not saved in their contacts, such as a partner's phone, a work phone or a landline. From step 4 on, your place is kept: their card on the People page shows what is left.")),
     { next: nextBtn('Next', () => { location.hash = '#/setup/2'; }) });
 }
 
@@ -1446,6 +1446,9 @@ async function step8() {
   }));
   // 3. live status
   const statusEl = h('div', { 'aria-live': 'polite', id: 'step8-status' });
+  const beforeYes = h('div', {},
+    h('h2', {}, `1. Tell ${L} the phone will ring`), ask, h('p', { class: 'muted' }, `If ${L} does not want this, stop here. Nothing is wrong.`),
+    h('h2', {}, `2. Call ${L} with you beside them`), hears, h('div', { class: 'cta-row' }, callBtn), callMsg);
   // 4. turn on
   const onBtn = nextBtn('Turn on GuardLine', async (b) => {
     await act(b, async () => {
@@ -1493,22 +1496,21 @@ async function step8() {
     h('p', {}, `Tell ${L} what they will hear: "The phone will ring and a voice will say who it is. It might say Careful. That is only the test. It is me calling."`),
     h('p', {}, 'When GuardLine asks, say your real name and that you are testing GuardLine, so the call is put through plainly. If ', `${L}'s phone rings, they should answer.`),
     h('ol', { class: 'steps' },
-      h('li', {}, 'From a phone that is not in the contacts, call ', h('strong', {}, rec.route === 'B' ? 'the GuardLine number' : `${L}'s real number`), ': ', h('span', { class: 'code' }, fmtPhone(target)), '.'),
+      h('li', {}, `Use a phone that is not saved in ${L}'s contacts. Your own phone is probably saved, so it would ring straight through and test nothing. A partner's phone, a work phone or a landline works. Call `, h('strong', {}, rec.route === 'B' ? 'the GuardLine number' : `${L}'s real number`), ': ', h('span', { class: 'code' }, fmtPhone(target)), '.'),
       rec.route === 'A' && h('li', {}, `${L} should let it go unanswered. The phone is silent for unknown callers, so it goes to GuardLine.`),
       h('li', {}, `Then ${L}'s phone should ring, showing "GuardLine call". ${L} answers.`),
       h('li', {}, 'Later, call from a number saved in the contacts and check it rings straight through.')),
     landed, q, h('div', { class: 'cta-row' }, restart));
   const turnOnSec = h('div', {}, h('h2', {}, 'Turn it on'), h('div', { class: 'cta-row' }, onBtn), why);
   const phoneSec = h('section', { hidden: true, 'aria-labelledby': 'phone-h' },
-    h('h2', { id: 'phone-h' }, `Now set up ${L}'s phone (about 3 minutes)`), ...phoneSteps(L, code, rec.guardline_number));
+    h('h2', { id: 'phone-h', tabindex: '-1' }, `Now set up ${L}'s phone (about 3 minutes)`), ...phoneSteps(L, code, rec.guardline_number));
   wizFrame(8, h('div', {},
     h('p', { class: 'lead' }, `The best way: sit beside ${L} while GuardLine rings ${L}'s phone. ${L} presses 1 to try it. It takes a minute.`),
-    h('h2', {}, `1. Tell ${L} the phone will ring`), ask, h('p', { class: 'muted' }, `If ${L} does not want this, stop here. Nothing is wrong.`),
-    h('h2', {}, `2. Call ${L} with you beside them`), hears, h('div', { class: 'cta-row' }, callBtn), callMsg,
+    beforeYes,
     h('h2', {}, `3. ${L}'s answer`), statusEl, h('p', {}, fallback),
     turnOnSec, phoneSec,
     testSec), { next: nextB, skip, title: `Ask ${L} and turn it on` });
-  let shown = false; let lastKey = ''; let testCallId = null; let lastDirectId = null;
+  let shown = false; let lastKey = ''; let testCallId = null; let lastDirectId = null; let hadYes = !!rec.consent_at;
   const poll = async (force) => {
     if (document.hidden && !force) return;
     try {
@@ -1520,12 +1522,16 @@ async function step8() {
         statusEl.replaceChildren(...[rec.declined_at ? declinedNotice(rec, () => poll(true))
           : h('p', { class: `notice ${rec.consent_at ? 'ok' : ''}` }, rec.consent_at ? `Said yes: ${consentLine(rec)}` : `Not answered yet: ${L} has not said yes or no yet.`),
           rec.live_at && h('p', { class: 'notice ok' }, rec.route === 'A'
-            ? `GuardLine is ready since ${shortTime(rec.live_at)}. Calls reach it once ${L}'s phone is set up (below).`
+            ? `GuardLine is ready. Calls reach it once ${L}'s phone is set up (below).`
             : `GuardLine is on for ${L} since ${shortTime(rec.live_at)}. It is answering calls to the new number.`)].filter((x) => x));
         onBtn.disabled = !rec.consent_at || !!rec.live_at || !!rec.declined_at;
         // Only needed to resume after a pause: her yes on the call already turns it on.
         turnOnSec.hidden = !(rec.consent_at && !rec.live_at && !rec.declined_at);
         phoneSec.hidden = !(rec.live_at && rec.route === 'A');
+        // After the yes, the call parts go away and the next job comes into view (DASHBOARD-AUDIT M5).
+        beforeYes.hidden = !!rec.consent_at;
+        if (rec.consent_at && !hadYes && !phoneSec.hidden) { const ph = document.getElementById('phone-h'); if (ph) { ph.focus(); ph.scrollIntoView({ block: 'start' }); } }
+        hadYes = !!rec.consent_at;
         testSec.hidden = !rec.live_at;
         fallback.parentElement.hidden = !!(rec.live_at || rec.consent_at || rec.declined_at);
         why.hidden = !!(rec.live_at || rec.consent_at);
