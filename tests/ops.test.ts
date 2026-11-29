@@ -147,6 +147,7 @@ describe('log hygiene', () => {
       expect(out).toContain('[number …09]');
     }
     expect(redactLogText('reply to grandson.fake@example.com now')).toBe('reply to [email] now');
+    expect(redactLogText('/voice/incoming?From=%2B15558675309&To=%2b15550001111')).toBe('/voice/incoming?From=[number …09]&To=[number …11]');
   });
 
   it('leaves ids, dates, ports, counts and masked numbers alone', () => {

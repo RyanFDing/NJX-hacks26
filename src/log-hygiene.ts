@@ -7,7 +7,8 @@ import { format } from 'node:util';
 
 // 7 or more digits, optionally with a leading + and the usual separators, not inside a word or id
 // (Twilio SIDs are letters and hex, so their digit runs touch letters and are left alone).
-const PHONE = /(?<![\p{L}\p{N}_])\+?\d(?:[ ().-]{0,2}\d){6,}(?![\p{L}\p{N}_])/gu;
+// A URL-encoded plus (%2B, as in ?From=%2B1555...) counts as the plus.
+const PHONE = /(?:(?<![\p{L}\p{N}_])\+|%2[Bb]|(?<![\p{L}\p{N}_]))\d(?:[ ().-]{0,2}\d){6,}(?![\p{L}\p{N}_])/gu;
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** Longest log line kept. A longer one is most likely a dump of call text or a request body. */
