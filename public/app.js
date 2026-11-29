@@ -1147,7 +1147,7 @@ function step2() {
       h('p', {}, '"When a stranger calls, a computer voice called GuardLine answers first and asks who they are and why. If it is all right, your phone then rings."'),
       h('p', {}, '"Numbers saved in your phone, like your friends and the pharmacy, are never asked anything."'),
       h('p', {}, '"When a stranger calls, what they say is written down and checked by computer programs from other companies. I will get an alert when something looks wrong, and I can read what the stranger said. It will not catch every scam."'),
-      h('p', {}, '"You can turn it off any time. On your ordinary calls I will not see who called or what was said, unless you say so."')),
+      h('p', {}, '"You can turn it off any time. I will see the time of every call. I will see who called and what was said only when GuardLine stops a call, warns you, or the caller hangs up, unless you choose to share more."')),
     h('div', { class: 'notice' }, h('p', {}, h('strong', {}, 'What you will see: '), 'the details of stopped calls, calls that came with a caution, and calls where the caller hung up on GuardLine. Calls put through cleanly are listed without a number or name. Only your parent can let you see every call, by pressing 1 when GuardLine rings their phone.')),
     h('div', { class: 'notice' }, h('p', {}, h('strong', {}, 'If they say no, stop here.'), ' Nothing has been set up yet, and you can ask again another day.')),
     h('p', { class: 'muted' }, 'They give their own answer on their own phone in step 8, when GuardLine rings them with you beside them: press 1 for yes, press 2 for no.'));
