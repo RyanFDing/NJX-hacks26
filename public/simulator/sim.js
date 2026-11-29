@@ -79,7 +79,8 @@
     $('r-meta').textContent = q + (JUDGED_BY[res.judge] || '');
     // Focus the heading so a screen reader announces the outcome, then bring it into view (review 2 N1).
     $('result-title').focus({ preventScroll: true });
-    $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('result').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
   }
 
   function end(focusStart) {
@@ -88,6 +89,7 @@
     startBtn.hidden = false;
     startBtn.textContent = 'Call again';
     $('scripts').hidden = false;
+    pickScript(null);
     if (focusStart) startBtn.focus();
   }
 
@@ -102,13 +104,13 @@
     c.setAttribute('aria-pressed', 'false');
     c.addEventListener('click', function () {
       pickScript(c.getAttribute('data-script'));
-      if (callId) { prefill(); input.focus(); } else startCall();
+      startCall(c);
     });
   });
 
   startBtn.addEventListener('click', function () {
     pickScript(null);
-    startCall();
+    startCall(startBtn);
   });
 
   var starting = false;
@@ -118,7 +120,8 @@
     Array.prototype.forEach.call(document.querySelectorAll('.sim-chip'), function (c) { c.disabled = on; });
   }
 
-  function startCall() {
+  /** `from`: the button that started it, focused again if the start fails (A11Y-SIMULATOR M1). */
+  function startCall(from) {
     // One call at a time: a double click must not start two (review 2 N3).
     if (starting || callId) return;
     err.textContent = '';
@@ -136,7 +139,10 @@
       prefill();
       input.focus();
     }).catch(function (e) { err.textContent = e.message; })
-      .then(function () { setStarting(false); });
+      .then(function () {
+        setStarting(false);
+        if (!callId && from) from.focus();
+      });
   }
 
   form.addEventListener('submit', function (ev) {

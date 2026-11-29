@@ -37,7 +37,7 @@ body.sim { background: var(--bg); color: var(--text); margin: 0; }
 .sim-card.block { background: var(--stop-bg); color: var(--stop-fg); }
 .sim-whisper { font-style: italic; }
 .sim-meta { font-size: var(--t-cap); color: var(--muted); }
-.sim-log:empty { display: none; }
+.sim-log:empty { margin: 0; }
 .sim-error:empty { min-height: 0; margin: 0; }
 .sim-home { margin: 0 0 var(--s3); font-size: var(--t-label); }
 .sim-home a { color: var(--brand); }
