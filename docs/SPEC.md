@@ -108,7 +108,7 @@ Pushes go to an ntfy topic made of random characters, one per protected person; 
 | event | priority | text |
 |---|---|---|
 | `held` (any source) | high | "GuardLine put a call through to {Mom} that it wasn't sure about. If {Mom} answered, a caution played first. If {Mom} may be on that call now, phoning is a good idea. Details are in the app." (sent before her phone rings, so it never says she took the call) |
-| rang through unchecked (`direct`: restart or Twilio error) | high | "GuardLine had a problem, so a call went straight to {Mom} unchecked. Open to see." |
+| rang through unchecked (`direct`: restart or Twilio error) | high | "GuardLine had a problem, so a call went straight to {Mom} unchecked. Most calls are fine. Open to see what to do." |
 | voice message left | high | "A caller GuardLine stopped left a message for {Mom}. Listen in case it's real." |
 | message after she did not pick up | default | "A caller left {Mom} a message after {Mom} did not pick up. Open to listen." |
 | `blocked`, `hung_up` | low, at most once per caller number per day | "GuardLine stopped a call to {Mom}. Open to see." / "A caller to {Mom} hung up on GuardLine before it could decide. Open to see." |

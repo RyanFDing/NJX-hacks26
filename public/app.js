@@ -599,8 +599,8 @@ async function viewHome(rid) {
       recent.length && h('section', { class: 'notice warn', 'aria-labelledby': 'caution-h' },
         h('h2', { id: 'caution-h', style: 'margin-top:0' }, recent.every((c) => c.decision_source === 'direct') ? 'A call was not checked' : 'A call came through with a caution'),
         recent.map((c) => h('div', {},
-          h('p', {}, `${c.caller_number ? fmtPhone(c.caller_number) : c.details_kept === false ? 'A call' : 'Unknown number'}, ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `GuardLine had a problem, so it rang ${L} without a check.` : `${L} heard a warning on the call.`}`),
-          h('p', { class: 'small' }, c.decision_source !== 'direct' ? `If you call, ask how ${L} is first.` : c.details_kept === false ? `Most calls are fine. No details were kept (${L}'s choice). If you are unsure, check on ${L}.` : `Most calls are fine. Check on ${L} if you don't know the number.`),
+          h('p', {}, `${c.caller_number ? `${fmtPhone(c.caller_number)},` : c.details_kept === false ? 'A call came in' : 'Unknown number,'} ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `GuardLine had a problem, so it rang ${L} without a check.` : `${L} heard a warning on the call.`}`),
+          h('p', { class: 'small' }, c.decision_source !== 'direct' ? `If you call, ask how ${L} is first.` : c.details_kept === false ? `Most calls are fine. No number or words were kept${rec.consent_at ? `, as ${L} chose` : ''}. If you want to be sure, call ${L}.` : `Most calls are fine. Check on ${L} if you don't know the number.`),
           h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`), c.details_kept !== false && h('a', { class: 'btn', href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))))),
       !rec.declined_at && h('h2', {}, 'Voice messages'),
       !rec.declined_at && (vms.length ? callList(rid, vms, { withTrust: true, withPlayer: true }) : h('p', { class: 'muted' }, 'No voice messages.')),
@@ -1517,10 +1517,10 @@ async function step8() {
           if (direct) lastDirectId = c.id; else { shown = true; wiz.testSeen[rid] = true; }
           // A call GuardLine did not check proves nothing about screening: not marked as the test (CODE-REVIEW-3 M3).
           testCallId = direct ? null : c.id;
-          landed.replaceChildren(h('div', { class: `notice ${direct ? 'warn' : 'ok'}` }, h('p', {}, h('strong', {}, 'The test call arrived.')), h('p', {}, direct ? callLabel(c) : outcomeBadge(c.outcome), c.caller_number ? ` from ${fmtPhone(c.caller_number)}, ${dayTime(c.created_at)}` : ` ${dayTime(c.created_at)}`),
-            direct ? h('p', {}, 'GuardLine had a problem and did not check this call. Try the test again.')
+          landed.replaceChildren(h('div', { class: `notice ${direct ? 'warn' : 'ok'}` }, h('p', {}, h('strong', {}, direct ? 'A call arrived, but GuardLine did not check it.' : 'The test call arrived.')), h('p', {}, direct ? callLabel(c) : outcomeBadge(c.outcome), c.caller_number ? ` from ${fmtPhone(c.caller_number)}, ${dayTime(c.created_at)}` : ` ${dayTime(c.created_at)}`),
+            direct ? h('p', {}, 'GuardLine had a problem and did not check this call. Call again to repeat the test.')
               : c.outcome === 'held' && h('p', {}, 'It was put through with a caution. That is fine for a test.'),
-            h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))));
+            c.details_kept !== false && h('p', {}, h('a', { href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))));
           q.hidden = direct; announce(direct ? 'The test call arrived, but GuardLine did not check it. Try again.' : 'The test call arrived.');
         }
       }
