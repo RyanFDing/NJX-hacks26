@@ -66,7 +66,7 @@ describe('weekly summary', () => {
     expect(msg.body).toMatch(/1 stopped/);
   });
   it('a call that rang through without a check is counted as not checked (code review 3 m2)', () => {
-    expect(buildSummary({ label: 'Mom' }, { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0, not_checked: 1 }).body).toBe('1 not checked. Open to see.');
+    expect(buildSummary({ label: 'Mom' }, { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0, not_checked: 1 }).body).toBe('1 not checked (GuardLine had a problem). Open to see.');
   });
   it('titles carry no name, so any label can be sent as a header', () => {
     expect(buildSummary({ label: '奶奶' }, { checked: 0, stopped: 0, caution: 0, put_through: 0, hung_up: 0, messages: 0 }).title).toBe('GuardLine: a quiet week');

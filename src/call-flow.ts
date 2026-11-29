@@ -231,7 +231,7 @@ export class CallFlow {
         ...this.record({ ...gated, outcome: 'held' }, true),
         outcome: 'held',
         decision_source: 'direct',
-        risk_reasoning: `GuardLine meant to ${planned === 'stopped' ? 'stop' : 'put through'} this call (${planned}) but could not reach Twilio, so it rang her directly without the caution. ${record.risk_reasoning ?? ''}`.trim(),
+        risk_reasoning: `GuardLine meant to ${planned === 'stopped' ? 'stop' : 'put through'} this call${planned === 'put through with a caution' ? ' with a caution' : ''} but could not reach Twilio, so it rang her directly without the caution. ${record.risk_reasoning ?? ''}`.trim(),
       });
       this.deps.alert('direct', r);
     }

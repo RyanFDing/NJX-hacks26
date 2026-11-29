@@ -26,12 +26,12 @@ export function buildSummary(r: Pick<RecipientRow, 'label'>, w: WeekCounts): Ale
   }
   const parts = [
     w.checked ? `${w.checked} call${w.checked === 1 ? '' : 's'} checked` : '',
-    w.not_checked ? `${w.not_checked} not checked` : '',
     w.stopped ? `${w.stopped} stopped` : '',
     w.caution ? `${w.caution} with a caution` : '',
     w.put_through ? `${w.put_through} put through` : '',
     w.hung_up ? `${w.hung_up} caller${w.hung_up === 1 ? '' : 's'} hung up` : '',
     w.messages ? `${w.messages} message${w.messages === 1 ? '' : 's'} left` : '',
+    w.not_checked ? `${w.not_checked} not checked (GuardLine had a problem)` : '',
   ].filter(Boolean);
   return { title: 'GuardLine: this week', body: `${parts.join(' · ')}. Open to see.`, priority: 'low', tags: 'calendar' };
 }

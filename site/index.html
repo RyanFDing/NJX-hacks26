@@ -162,11 +162,11 @@
         <h2 id="own-title" class="heading">Type your own</h2>
         <p>Without an AI key, GuardLine's real rules can only put your call through or add a caution. Scam-style words alone never stop a call. In the real product, an AI decides too.</p>
         <details class="advanced">
-          <summary>Advanced: use the real screener with your own OpenAI key</summary>
+          <summary>Advanced: use the real AI check with your own OpenAI key</summary>
           <fieldset class="judge-choice">
             <legend>Who decides about your call?</legend>
             <label><input type="radio" name="judge" value="offline" checked> Just the keyword rules (no key needed)</label>
-            <label><input type="radio" name="judge" value="live"> The real screener prompt, using my own OpenAI key</label>
+            <label><input type="radio" name="judge" value="live"> The real AI check, using my own OpenAI key</label>
           </fieldset>
           <div id="key-fields" class="key-fields" hidden>
             <label for="api-key">Your OpenAI API key</label>
@@ -219,7 +219,7 @@
 
       <div class="card">
         <h2 class="heading">What happens when something breaks</h2>
-        <p>If the screening model is slow (8 seconds) or the whole check runs past 75 seconds, the call rings through with a caution.</p>
+        <p>If the AI check is slow (8 seconds) or the whole check runs past 75 seconds, the call rings through with a caution.</p>
         <p>If GuardLine's server is down, calls ring straight to her once the backup is on. Your dashboard shows whether it is.</p>
       </div>
 

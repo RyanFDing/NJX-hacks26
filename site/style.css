@@ -129,7 +129,7 @@ h1, h2, h3 { margin: 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 52px; margin-bottom: var(--s2); }
 .sheet-title { font-size: var(--fs-label); font-weight: 600; color: var(--muted); }
 .sheet nav { display: flex; flex-direction: column; }
-.sheet nav a { display: flex; align-items: center; min-height: 52px; font-size: var(--fs-heading); line-height: var(--lh-heading); font-weight: 600; color: var(--text); text-decoration: none; border-top: 1px solid var(--line); }
+.sheet nav a { display: flex; align-items: center; min-height: 52px; padding: 6px 0; font-size: var(--fs-heading); line-height: var(--lh-heading); font-weight: 600; color: var(--text); text-decoration: none; border-top: 1px solid var(--line); }
 .sheet nav a[aria-current="page"] { color: var(--brand); }
 @keyframes drop { from { transform: translateY(-16px); opacity: 0; } }
 @keyframes fade { from { opacity: 0; } }
@@ -271,7 +271,7 @@ a.row:hover { background: var(--surface-2); }
 .log.mini { box-shadow: none; }
 .log.mini .row { padding: var(--s3); gap: var(--s1) var(--s3); }
 /* In a narrow panel the time shares the label's line instead of taking a column of its own. */
-.log.mini .row-main { grid-column: 2 / 4; grid-row: 1; }
+.log.mini .row-main { grid-column: 2; grid-row: 1; min-width: 0; }
 .log.mini .row-time { grid-column: 3; grid-row: 1; }
 
 /* call detail */

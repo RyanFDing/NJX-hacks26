@@ -295,7 +295,7 @@ function showResult(final, { questions, seconds, offline = false } = {}) {
     <div class="verdict-head">${oIcon(outcome, 26)}<div><h2 class="verdict-title">${O.verdict}</h2><p class="caption">${questions} questions${seconds ? ` · about ${seconds} s (estimate)` : ''}${offline ? ` (at most ${3 + MAX_FOLLOWUPS})` : ''}</p></div></div>
     <p class="verdict-why"><strong>${esc(O.say)}</strong> ${esc(offline ? final.decision.reasoning : firstSentence(final.decision.reasoning))}</p>
     ${chipsHtml(final.decision.red_flags)}
-    ${offline && outcome === 'held' && final.decision.red_flags.length ? `<p class="caption">In the real product a model judges this call too. It is stopped only if the model is near-certain and names a reason: <a href="#play/grandchild-bail">see the grandson call (sample)</a>.</p>` : ''}
+    ${offline && outcome === 'held' && final.decision.red_flags.length ? `<p class="caption">In the real product an AI judges this call too. It is stopped only if the AI is near-certain and names a reason: <a href="#play/grandchild-bail">see the grandson call (sample)</a>.</p>` : ''}
     ${whisper ? `<p class="whisper-note"><strong>Margaret heard first:</strong> “${esc(whisper)}”</p>` : ''}
     <div class="actions" style="margin-top:16px"><a class="btn small" href="#try">Try another call</a></div>
   </div>`;
@@ -465,7 +465,7 @@ async function screenRound() {
   } catch (err) {
     const known = /^(no API key|your key|the model provider)/.test(err.message);
     const why = err.name === 'AbortError' ? 'it took too long' : /fetch|network/i.test(err.message) ? 'the provider could not be reached' : known ? err.message : 'its reply was not in a form GuardLine could use';
-    gated = failOpen('error', `The screener did not answer (${why}), so the call is put through with a caution. GuardLine is built to do this on a real call too.${/fetch|network/i.test(err.message) ? ' Check your internet connection and try again.' : ''}`, own.round);
+    gated = failOpen('error', `The AI check did not answer (${why}), so the call is put through with a caution. GuardLine is built to do this on a real call too.${/fetch|network/i.test(err.message) ? ' Check your internet connection and try again.' : ''}`, own.round);
     decision = gated.decision;
   }
   // The visitor left this call while it was being judged: write nothing into the new page.
