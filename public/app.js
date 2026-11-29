@@ -486,17 +486,31 @@ function summaryBlock(s, rec) {
 
 function trustButton(rid, call, label = 'Always let this number through', withHint = true, quiet = false) {
   if (!isAdmin()) return null; // saved numbers skip screening: only the admin adds them (relay review 1100 M2)
+  // A call GuardLine was sure to stop never gets a one-tap way around every check (DASHBOARD-AUDIT B2).
+  // If it really was someone she knows, the number can still be added by hand in Saved numbers.
+  if (call.outcome === 'blocked' && call.sure === true) return null;
   // In lists it is a text button, so rows are not a wall of buttons (POLISH-REVIEW MAJOR 5).
   const b = h('button', { type: 'button', class: quiet ? 'linkbtn quiet' : 'btn small', 'aria-label': `${label}: ${callerText(call)}` }, label);
   const msg = h('span', { class: 'small', role: 'status', tabindex: '-1' });
   const hint = h('p', { class: 'hint', style: 'margin:0' }, 'Callers can fake a number, so use this only for someone you know.');
   hint.hidden = !withHint;
-  b.addEventListener('click', () => act(b, async () => {
+  b.addEventListener('click', async () => {
+    const L = lab(curRec);
+    const why = call.outcome === 'blocked' ? `GuardLine stopped this call${call.risk_reasoning ? `: ${call.risk_reasoning}` : '.'}`
+      : call.outcome === 'held' ? `GuardLine was not sure about this call${call.risk_reasoning ? `: ${call.risk_reasoning}` : '.'}` : null;
+    const yes = await confirmDialog({
+      title: 'Always let this number through?',
+      body: [`Calls from ${callerText(call)} will ring ${L} straight through, with no questions and no caution.`, why, 'Callers can fake a number. Only do this for someone you know.'].filter((x) => x),
+      confirmLabel: 'Let it through',
+    });
+    if (!yes) return;
+    act(b, async () => {
     await api('POST', `/recipients/${encodeURIComponent(rid)}/calls/${encodeURIComponent(call.id)}/trust`, {});
     b.hidden = true; hint.hidden = true;
     msg.replaceChildren('Saved. This number will now ring straight through. ', h('a', { href: `#/p/${encodeURIComponent(rid)}/contacts` }, 'Undo (open Saved numbers)'));
     msg.focus();
-  }));
+    });
+  });
   return h('div', {}, h('span', { class: 'row' }, b, msg), withHint && hint);
 }
 
@@ -607,8 +621,8 @@ async function viewHome(rid) {
       recent.length && h('section', { class: 'notice warn', 'aria-labelledby': 'caution-h' },
         h('h2', { id: 'caution-h', style: 'margin-top:0' }, recent.every((c) => c.decision_source === 'direct') ? 'A call was not checked' : 'A call came through with a caution'),
         recent.map((c) => h('div', {},
-          h('p', {}, `${c.caller_number ? `${fmtPhone(c.caller_number)},` : c.details_kept === false ? 'A call came in' : 'Unknown number,'} ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `GuardLine had a problem, so it rang ${L} without a check.` : `${L} heard a warning on the call.`}`),
-          h('p', { class: 'small' }, c.decision_source !== 'direct' ? `If you call, ask how ${L} is first.` : c.details_kept === false ? `Most calls are fine. No number or words were kept${rec.consent_at ? `, as ${L} chose` : ''}. If you want to be sure, call ${L}.` : `Most calls are fine. Check on ${L} if you don't know the number.`),
+          h('p', {}, `${c.caller_number ? `${fmtPhone(c.caller_number)},` : c.details_kept === false ? 'A call came in' : 'Unknown number,'} ${dayTime(c.created_at)}. ${c.decision_source === 'direct' ? `GuardLine had a problem, so it rang ${L} without a check.` : `Put through with a caution. If ${L} answered, ${L} heard the caution first.`}`),
+          h('p', { class: 'small' }, c.decision_source !== 'direct' ? `If you call, ask how ${L} is doing before you ask about this call.` : c.details_kept === false ? `Most calls are fine. No number or words were kept${rec.consent_at ? `, as ${L} chose` : ''}. If you want to be sure, call ${L}.` : `Most calls are fine. Check on ${L} if you don't know the number.`),
           h('div', { class: 'cta-row' }, h('a', { class: 'btn', href: telHref(rec.real_number) }, `Call ${L}`), c.details_kept !== false && h('a', { class: 'btn', href: `#/p/${e}/calls/${encodeURIComponent(c.id)}` }, 'See what was said'))))),
       !rec.declined_at && h('h2', {}, 'Voice messages'),
       !rec.declined_at && (vms.length ? callList(rid, vms, { withTrust: true, withPlayer: true }) : h('p', { class: 'muted' }, 'No voice messages.')),

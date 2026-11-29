@@ -178,7 +178,7 @@ ok(/Walter/.test(t) && /Mom said yes on the phone on/.test(t) && /Dad said yes o
 await page.click('a:has-text("See calls") >> nth=0');
 await page.waitForSelector('text=This week: 8 checked, 2 stopped, 2 put through with a caution, 2 put through, 1 hung up.');
 t = await look('home', { shot: true });
-for (const s of ['Stopped', 'Put through with a caution', 'Caller hung up', 'GuardLine was sure', 'GuardLine was not sure', '1 setup step is not finished', 'Callers who hung up', 'Voice messages', 'Always let this number through', 'A call came through with a caution', 'Mom heard a warning on the call.', 'If you call, ask how Mom is first.', 'Other calls are listed without details.'])
+for (const s of ['Stopped', 'Put through with a caution', 'Caller hung up', 'GuardLine was sure', 'GuardLine was not sure', '1 setup step is not finished', 'Callers who hung up', 'Voice messages', 'Always let this number through', 'A call came through with a caution', 'If Mom answered, Mom heard the caution first.', 'If you call, ask how Mom is doing before you ask about this call.', 'Other calls are listed without details.'])
   ok(t.includes(s), `home shows "${s}"`);
 if (process.env.DBG) console.log('HOME', t.slice(t.indexOf('All calls')));
 ok(t.includes("No details kept (Mom's choice).") && t.includes('Rang straight through. Not screened.') && !t.includes('Pat from the clinic') && !t.includes('No warning signs found'), 'clean calls are listed without details under "concerns"');
@@ -200,6 +200,10 @@ await page.waitForSelector('audio[controls]');
 ok((await page.locator('audio').first().getAttribute('src')).endsWith('/calls/c1/voicemail'), 'voicemail src');
 S.vmFail = true; S.expectHttp = true; await page.click('button:has-text("Play voice message") >> nth=1'); await page.waitForFunction(() => /Try again in a minute\./.test(document.querySelector('#alert').textContent)); S.vmFail = false; S.expectHttp = false;
 await page.click('button:has-text("Always let this number through") >> nth=0');
+// A confirm that says what the number skips, then the save (DASHBOARD-AUDIT B2).
+await page.waitForSelector('dialog.dlg:has-text("Always let this number through?")');
+ok(/no questions and no caution/.test(await page.locator('dialog.dlg').innerText()), 'trust confirm says the number skips every check');
+await page.click('dialog.dlg button:has-text("Let it through")');
 await page.waitForSelector('text=Saved. This number will now ring straight through.'); ok((await page.locator('a:has-text("Undo")').count()) === 1, 'trust has an Undo link');
 await go('#/p/r2'); await page.waitForSelector('text=GuardLine has not checked any calls this week. Last working check: no call yet.');
 t = await look('home-quiet'); ok(/make a test call \(setup step 8\)/.test(t) && /Dad said yes on the phone on/.test(t), 'quiet week wording');
