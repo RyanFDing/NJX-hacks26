@@ -78,6 +78,8 @@ The server answers `GET https://<app>.fly.dev/health` with `{"status":"ok"}`. An
 
 ## 7. Warnings
 
+**One install per family.** The admin password (`ADMIN_SECRET`) reads every person's calls, transcripts and saved facts on the install, can change any person's settings and can download the whole database. Run one install per family, with one trusted admin. Do not let unrelated families share an install; a family code is a narrower view, not a separate account.
+
 **Twilio balance.** If your Twilio balance runs out, calls stop being screened and may fail to reach her at all, and the Twilio-hosted fallback stops too. In the Twilio console, open Billing and turn on **auto-recharge**, and keep the card current.
 
 **OpenAI credit.** If your OpenAI credit runs out (or the key is wrong or revoked), GuardLine fails open: calls ring through to her without being screened, she hears a spoken caution first, and the family gets a push alert titled "GuardLine: screening is not working". If you get that alert, add credit at platform.openai.com and make a test call. Consider turning on OpenAI's auto-recharge too.
@@ -89,6 +91,27 @@ fly secrets set PUBLIC_BASE_URL=https://<your-app>.fly.dev --app <app>
 ```
 
 and make sure the number's voice URL in Twilio is `https://<your-app>.fly.dev/voice/incoming`. Re-running `npm run deploy:fly` with the same app name also resets it.
+
+## 8. Test deploy on Azure Container Apps (temporary, not for keeping data)
+
+On 2026-11-28 Ryan ran a one-off test deploy on Azure, with no Twilio number connected, and then tore it down. It shows the image runs outside Fly.io. It is **not** a way to run GuardLine for a family: there was no volume, so the database lived on the container's own disk and is lost on every restart or redeploy.
+
+What was done (commit `41ed87f`):
+- The `Dockerfile` built first time in Azure's cloud builder (`az acr build`, 56 seconds).
+- It ran on Azure Container Apps with 0.25 vCPU, 0.5 GiB, 1 replica, ingress on port 8080, `TRUST_PROXY=1` and `PUBLIC_BASE_URL` set to the app's address.
+- The model settings pointed at an Azure OpenAI-compatible endpoint: `OPENAI_BASE_URL=https://<resource>.openai.azure.com/openai/v1` and `SCREENER_MODEL` set to an Azure deployment name. The server check accepted it.
+
+What passed on the live address:
+- `/health` 200 with the version.
+- The dashboard page loaded. API requests without login got 401.
+- Unsigned and wrongly signed `/voice/incoming` got 403.
+- Admin login worked, and a fictional person could be created and listed. A bad phone number got 400.
+- A foreign `Origin` got 403. Nine wrong passwords locked the address out.
+- The security headers were present (CSP, HSTS, `nosniff`, `X-Frame-Options: DENY`).
+
+Not tested there: a real call, the Twilio-hosted backup, the voice model through Azure, and backups. To keep data on Azure you would need a mounted volume (Azure Files) for `DB_PATH`, and exactly one replica.
+
+Two fixes came out of it: the server check no longer sends you to platform.openai.com when `OPENAI_BASE_URL` is another provider, and the correct admin password is no longer refused while an address is locked out.
 
 ## Other useful commands
 

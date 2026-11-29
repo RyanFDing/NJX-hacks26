@@ -21,7 +21,7 @@ No, not as it stands. Finished, GuardLine is a good open-source tool that a hand
 | fixed per install (number, server, volume) | about $4.99 a month |
 | one person, 5 unknown calls a day, if 3 in 5 are stopped (a guess) | about $15 a month |
 | one person, 5 unknown calls a day, all put through | about $19 to $21 a month |
-| ten people on one install | about $180 a month, about $18 each |
+| ten people on one install (today one install is for one family, so ten people means a large family; see `docs/next/FAMILY-OWNER-ROLE.md`) | about $180 a month, about $18 each |
 
 What families can pay today for something nearby (search summaries, unverified, links in the research file):
 

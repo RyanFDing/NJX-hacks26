@@ -13,7 +13,7 @@
 
 <sub>All screenshots use fictional sample data.</sub>
 
-GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). This branch is the finished product: several protected people per install, a family dashboard with guided setup, login, fail-open call handling and a public demo.
+GuardLine won first place at the NJX × 1435 Capital hackathon (April 2026). This branch is the finished product: one install per family (it can protect several people in that family), a family dashboard with guided setup, login, fail-open call handling and a public demo.
 
 ## What it does
 
@@ -72,7 +72,7 @@ Then open `https://<your-app>.fly.dev`, sign in with your `ADMIN_SECRET`, and fo
 
 After deploying, open Settings and look at "Server check": it says in plain words whether the web address, Twilio and OpenAI are set up right.
 
-One install can protect several people (a family or a friend group). Give each family a **family code** (Settings) so they see only their own person.
+**One install per family.** One install can protect several people in one family (Mom and Dad, say), run by one trusted person. The admin password sees every call, transcript and saved fact on the install, so do not share an install between unrelated families: each family runs its own. A **family code** (Settings) lets another relative see one person's calls. They can't change how calls are screened, and can't delete anything.
 
 ## Costs
 

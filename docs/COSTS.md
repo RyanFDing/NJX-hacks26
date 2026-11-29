@@ -51,9 +51,9 @@ Five unknown calls a day, 150 a month. With route A, calls from her saved contac
 
 The site and pitch say "about $15 to $21 a month": the low end is the 60/40 guess above, the high end the cushioned all-put-through case.
 
-## Several people on one install
+## Several people in one family on one install
 
-The server and volume are shared: each extra person adds a $1.15 number plus their calls. Ten people at 5 unknown calls a day each would be about $5 + 10 × ($1.15 + $16.50) ≈ **$180 a month**, or about $18 per person.
+One install is for one family (the admin sees every call on it; do not share it between unrelated families). The server and volume are shared: each extra person adds a $1.15 number plus their calls. Ten people at 5 unknown calls a day each would be about $5 + 10 × ($1.15 + $16.50) ≈ **$180 a month**, or about $18 per person.
 
 ## What is not counted
 

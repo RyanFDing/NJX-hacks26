@@ -209,7 +209,7 @@ Estimated per screened call: about $0.03 to $0.04 when stopped; about $0.09 to $
 | 2026-11-28 | No hang-up when the caller does not know the name | Delivery drivers, schedulers, "Grandma". |
 | 2026-11-28 | Voice message for stopped callers, high-priority push | M4: a wrongly stopped caller needs a way back. |
 | 2026-11-28 | Pushes: high for caution and messages, low and de-duplicated for stopped calls, none for clean calls | M5, alarm fatigue, guessable topics. |
-| 2026-11-28 | One admin secret plus optional per-person family code | G5 v1; a friend group can share one install. |
+| 2026-11-28 | One admin secret plus optional per-person family code | G5 v1. Superseded by security review 2 H2: one install per family (one trusted admin); unrelated families do not share an install until a per-family owner role exists (`docs/next/FAMILY-OWNER-ROLE.md`). |
 | 2026-11-28 | Fly.io, one always-on machine with a volume | Cheapest researched host that does not sleep. |
 | 2026-11-28 | Stream token in `<Parameter>` checked on `start` | Twilio WebSocket signing is unverified; this works regardless. |
 | 2026-11-28 | No model in the demo means nothing is blocked | M7: matches the real product's rule. |

@@ -38,7 +38,10 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - Push alerts keep the dashboard link (`Click`) so a tap opens the dashboard; the stream-flooding attack it could point to is now limited per address (relay review 1100 m4, M3). Whether Twilio signs the Media Streams handshake (and which URL form) is unverified; a signed handshake skips the caps, an unsigned one is capped.
 - Unchecked calls and her default view (code review 4 m1): she is told the family sees what was said only on stopped, warned and hang-up calls. A call that rang through unchecked (GuardLine restarting, or Twilio refusing an instruction) now keeps no number, words or reason when GuardLine had judged it clean or had not judged it yet; it is still listed as "Put through, not checked" and still sends the "a call wasn't checked" push (now ending "Open to see."). One GuardLine had judged a stop or a caution keeps its details as before. Reverse in `src/call-flow.ts` `record()` (the `gated.source === 'direct'` part of `minimal`) if you would rather the family always sees who called on an unchecked call; then the spoken consent lines must say so. Left as is: a call GuardLine had decided to stop or caution, but which rang through unchecked because Twilio refused the instruction, keeps its details although she heard no caution; the consent line ("calls GuardLine stops or warns you about") does not name this rare case.
 
+- One install per family (security review 2, H2): the README, DEPLOY, COSTS, the verdict and the public setup page now say one install is for one family with one trusted admin, and unrelated families must not share one, because the admin password reads everything. The per-family owner role is a design note only (`docs/next/FAMILY-OWNER-ROLE.md`).
+
 ## Could not be done as worded
+- Security review 2 M4 (screen a saved, non-emergency number unless its caller ID carries full STIR/SHAKEN attestation A) is not done: hard rule 9 says whitelisted numbers always pass, and many real carriers and landlines send B, C or no attestation, so her own family would be questioned. Kept: a saved number is screened only when the carrier says caller ID verification failed. Your call; the change would be in `src/twilio.ts` where `StirVerstat` is read.
 - PRO-BAR's promise line "Your parent says yes first." now reads "Your parent is asked first." (site, deck, demo script): the family can still skip the setup call and turn it on with the first-call fallback, so "says yes first" is not always true (CLAIMS-AUDIT M1, B2). PRO-BAR M1's "two accounts (phone and AI)" now says three accounts, because the guide also needs Fly.io with a card (CLAIMS-AUDIT M8).
 
 - **Rule 8 / step 9 / rule 14: current pricing and API pages could not be opened.** This cloud session's network allows only the npm registry and GitHub; openai.com, platform.openai.com, developers.openai.com, twilio.com, fly.io, render.com, ftc.gov and the carrier sites all fail DNS. All prices, API shapes and carrier codes came from web-search summaries that cite those pages. Every such figure is marked "from search summary, unverified" with the pricing-page link. Ryan should open the links and confirm before any number goes in front of a judge.
@@ -47,6 +50,8 @@ Defaults taken while Ryan was away. Each is built to be easy to reverse.
 - **Psychologist research** has no verbatim Reddit or forum quotes; reddit.com was unreachable. Evidence is second-hand and labelled `reported`.
 
 ## Needs Ryan
+
+- Your 16:55 words asked for backends "especially for guardline and defuse". Nothing named defuse is in this repository, and this session can reach only RyanFDing/NJX-hacks26, so only GuardLine was worked on (the Azure test notes, security review 2 fixes).
 
 - A Twilio account, a number and an OpenAI key for a real test call.
 - Creating the Fly.io account (needs a card) and running `fly launch` / `fly deploy`.
