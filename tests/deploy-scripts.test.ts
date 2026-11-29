@@ -205,7 +205,7 @@ describe('deploy-azure.sh', () => {
     };
     const r = run(AZURE_SCRIPT, { ...base, FAKE_ACR: 'glguardlinetestabc123' }); // storage comes back empty
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain('listed no data storage');
+    expect(r.stderr).toContain('no place for its saved calls');
     for (const cmd of ['containerapp create', 'storage account create', 'containerapp env storage set', 'containerapp update']) {
       expect(r.calls.some((c) => c.startsWith(cmd)), cmd).toBe(false);
     }
@@ -251,7 +251,7 @@ describe('deploy-azure.sh', () => {
     it('an empty registry answer on an upgrade stops before anything is created', () => {
       const r = run(AZURE_SCRIPT, { ...up, FAKE_ACR: '' });
       expect(r.status).not.toBe(0);
-      expect(r.stderr).toContain('listed no image registry');
+      expect(r.stderr).toContain('no place for its program files');
       expect(r.calls.some((c) => c.startsWith('acr create') || c.startsWith('containerapp update') || c.startsWith('containerapp revision deactivate'))).toBe(false);
     }, 20000);
   });

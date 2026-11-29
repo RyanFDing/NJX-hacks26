@@ -103,7 +103,7 @@ export function restoreBackup(opts: { backup: string; dbPath: string; now?: Date
     }
     try { fs.rmSync(staging, { force: true }); } catch { /* harmless leftover */ }
     if (!undone) {
-      throw new RestoreIncompleteError(`${err instanceof Error ? err.message : String(err)} The old database could not be put back: it is kept as ${path.basename(prefix)}. Stop GuardLine, rename it back to ${path.basename(dbPath)} (with its -wal and -shm files), and start it again.`);
+      throw new RestoreIncompleteError(`${err instanceof Error ? err.message : String(err)} The old data could not be put back, but it is safe: it is kept as ${path.basename(prefix)}. Do not delete it. Send this message to whoever is helping you; they can put it back. (For the helper: stop GuardLine, rename it back to ${path.basename(dbPath)} with its -wal and -shm files, and start it again.)`);
     }
     throw err;
   }
@@ -130,7 +130,7 @@ export function applyPendingRestore(dbPath: string, now: Date = new Date()): 'no
     const rejected = `${pending}-rejected-${stamp(now)}`;
     try { fs.renameSync(pending, rejected); } catch { /* leave it */ }
     if (err instanceof RestoreIncompleteError) {
-      console.error(`Did NOT restore from ${path.basename(pending)}, and GuardLine is starting WITHOUT its data: ${err.message} Her calls still ring through to her.`);
+      console.error(`Did NOT restore from ${path.basename(pending)}. GuardLine may be running without her saved calls and settings. They are kept, not lost. Send this message to whoever is helping you. If setup step 4 is finished, her calls still ring through to her. ${err.message}`);
       return 'rejected';
     }
     console.error(`Did NOT restore from ${path.basename(pending)}: ${err instanceof Error ? err.message : String(err)} GuardLine is still running on the data it had before. Make a fresh backup file and try again. The rejected file was kept as ${path.basename(rejected)} and holds her call records: delete it when you no longer need it.`);

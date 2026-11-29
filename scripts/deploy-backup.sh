@@ -14,7 +14,7 @@ fi
 URL="${URL%/}"
 case "$URL" in
   https://*|http://127.0.0.1|http://127.0.0.1:*|http://127.0.0.1/*|http://localhost|http://localhost:*|http://localhost/*) ;;
-  *) echo "The address must start with https:// (the admin password would otherwise travel unencrypted)." >&2; exit 1 ;;
+  *) echo "The address must start with https:// , for example https://your-app.fly.dev . Check it for a typo and run this again. (With http:// the admin password could be read by others on the network.)" >&2; exit 1 ;;
 esac
 
 if [ -z "${ADMIN_SECRET:-}" ]; then

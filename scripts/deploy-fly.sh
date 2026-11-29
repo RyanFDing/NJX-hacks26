@@ -22,7 +22,7 @@ fail() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
 on_error() {
   say "" >&2
   if [ "${APP_FOUND:-0}" = 1 ]; then
-    say "Something stopped, and the upgrade did not finish. Open your dashboard address: if it loads, the version that was running before is still running. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
+    say "Something stopped, and the upgrade did not finish. Open your dashboard address. If it loads, GuardLine is running. If it does not load, wait two minutes and try again; if you finished setup step 4, her calls ring through to her meanwhile. Then run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
   else
     say "Something stopped. Nothing is connected to a real phone yet, so no one is affected. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
   fi
@@ -176,7 +176,7 @@ say "Saving settings (they are not shown) ..."
 # 6. deploy -------------------------------------------------------------------------------
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if [ "$APP_FOUND" = 1 ]; then
-  say "Upgrading: while the new version starts (up to about a minute; not yet timed), her calls ring through to her without being checked, as long as setup step 4 was finished."
+  say "Upgrading: while the new version starts (up to about a minute), her calls ring through to her without being checked, as long as setup step 4 was finished."
 fi
 say "Building and deploying. A lot of technical text will scroll past; that is normal. This takes a few minutes (not yet timed)."
 # check: --config path outside the repo, --dockerfile absolute path, --build-arg

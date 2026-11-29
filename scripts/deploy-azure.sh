@@ -34,7 +34,7 @@ fail() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
 on_error() {
   say "" >&2
   if [ "${APP_FOUND:-0}" = 1 ]; then
-    say "Something stopped, and the upgrade did not finish. Open your dashboard address: if it loads, the version that was running before is still running. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
+    say "Something stopped, and the upgrade did not finish. Open your dashboard address. If it loads, GuardLine is running. If it does not load, wait two minutes and try again; if you finished setup step 4, her calls ring through to her meanwhile. Then run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
   else
     say "Something stopped. Nothing is connected to a real phone yet, so no one is affected. Run this command again; it is safe. If it stops at the same place, copy the last 20 lines above and send them to whoever is helping you." >&2
   fi
@@ -150,7 +150,7 @@ fi
 
 if [ "$APP_FOUND" = 1 ] && [ -t 0 ]; then
   say ""
-  say "This will stop the running server and start a new version. For a minute or two, her calls ring through to her without being checked. Late evening is the quietest time."
+  say "This will stop the running server and start a new version. It takes a minute or two. During that time, if you finished setup step 4, her calls ring through to her without being checked. Late evening is the quietest time, because fewer calls come in."
   say "If you have not made a backup this week, do it first:  GUARDLINE_URL=<your dashboard address> npm run backup"
   read -r -p "Press Enter to upgrade now, or Ctrl-C to stop. " _
 fi
@@ -166,8 +166,10 @@ ACR_NAME="$("$AZ" acr list --resource-group "$AZ_RESOURCE_GROUP" --query "[0].na
   Nothing else was changed. Check your internet connection and that you are logged in (az account show), then run this command again."
 ACR_NAME="${ACR_NAME//$'\r'/}"
 if [ -z "$ACR_NAME" ] && [ "$APP_FOUND" = 1 ]; then
-  fail "The server ${APP_NAME} exists, but Azure listed no image registry in ${AZ_RESOURCE_GROUP}.
-  Nothing else was changed. Check that AZ_RESOURCE_GROUP is the group you used the first time, then run this command again."
+  fail "The server ${APP_NAME} exists, but Azure shows no place for its program files in ${AZ_RESOURCE_GROUP}.
+  Nothing was changed and the running server was not touched. This usually means the wrong resource group. Run it again with the one you used the first time:
+    AZ_RESOURCE_GROUP=<that name> APP_NAME=${APP_NAME} npm run deploy:azure
+  If you do not remember it, send this message to whoever is helping you."
 fi
 if [ -z "$ACR_NAME" ]; then
   ACR_NAME="gl${APP_SLUG:0:20}$(openssl rand -hex 3)" # 5-50 letters and digits, globally unique
@@ -188,8 +190,10 @@ STORAGE_NAME="$("$AZ" storage account list --resource-group "$AZ_RESOURCE_GROUP"
 STORAGE_NAME="${STORAGE_NAME//$'\r'/}"
 if [ -z "$STORAGE_NAME" ] && [ "$APP_FOUND" = 1 ]; then
   # A new, empty share linked in place of hers would start the server with no data.
-  fail "The server ${APP_NAME} exists, but Azure listed no data storage in ${AZ_RESOURCE_GROUP}.
-  Your saved calls were not touched. Check that AZ_RESOURCE_GROUP is the group you used the first time, then run this command again."
+  fail "The server ${APP_NAME} exists, but Azure shows no place for its saved calls in ${AZ_RESOURCE_GROUP}.
+  Your saved calls were not touched and the running server was not touched. This usually means the wrong resource group. Run it again with the one you used the first time:
+    AZ_RESOURCE_GROUP=<that name> APP_NAME=${APP_NAME} npm run deploy:azure
+  If you do not remember it, send this message to whoever is helping you."
 fi
 if [ -z "$STORAGE_NAME" ]; then
   STORAGE_NAME="gl${APP_SLUG:0:12}$(openssl rand -hex 3)" # 3-24 lowercase letters and digits, globally unique
@@ -357,9 +361,8 @@ else
   NEW_REV="${APP_NAME}--${REV_SUFFIX}"
   UPDATE_ARGS+=(--revision-suffix "$REV_SUFFIX")
   if [ -n "$OLD_REV" ]; then
-    say "Stopping the running version (her calls ring through to her meanwhile) ..."
-    "$AZ" containerapp revision deactivate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$OLD_REV" >/dev/null || fail "Azure would not stop the running version, so nothing was changed and it is still running.
-  In the Azure portal, open the app, choose Revisions, and check that one revision is active. Then send the last 20 lines above to whoever is helping you." # check: deactivating the only revision in Single mode
+    say "Stopping the running version (if you finished setup step 4, her calls ring through to her meanwhile) ..."
+    "$AZ" containerapp revision deactivate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$OLD_REV" >/dev/null || fail "Azure would not stop the running version. It is most likely still running as before. Run this command again; it is safe. If it fails again, send the last 20 lines above to whoever is helping you." # check: deactivating the only revision in Single mode
   fi
   # switch_back: stop the new revision and turn the old one on again; says truthfully whether that worked.
   switch_back() {
@@ -367,7 +370,7 @@ else
     if [ -n "$OLD_REV" ] && "$AZ" containerapp revision activate --name "$APP_NAME" --resource-group "$AZ_RESOURCE_GROUP" --revision "$OLD_REV" >/dev/null 2>&1; then
       say "The old version was switched back on."
     else
-      say "The old version could NOT be switched back on. Her calls still ring through to her, unchecked (setup step 4). In the Azure portal, open the app, choose Revisions, and activate ${OLD_REV:-the previous revision}."
+      say "The old version could NOT be switched back on. If you finished setup step 4, her calls still ring through to her, just not checked. Easiest fix: run this same command again; it is safe and starts a fresh copy. If it fails again, send the last 20 lines above to whoever is helping you."
     fi
   }
   say "Switching the server to the new version ..."
@@ -389,7 +392,7 @@ if [ "$OK" != 1 ] && [ "$APP_FOUND" = 1 ]; then
   # The new version started but does not answer: go back to the one that worked (review 2 MAJOR 1).
   switch_back
   fail "The new version did not answer at ${BASE_URL}/health within two minutes.
-  Run this command again later; it is safe. If it stops again, send the last 20 lines of:  az containerapp logs show --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP}"
+  Run this command again in a few minutes; it is safe. If it fails again, send the last 20 lines of:  az containerapp logs show --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP}"
 fi
 [ "$OK" = 1 ] || fail "The server did not answer at ${BASE_URL}/health within two minutes.
   Wait one minute and run this command again; it is safe. If it stops again, send the last 20 lines of:  az containerapp logs show --name ${APP_NAME} --resource-group ${AZ_RESOURCE_GROUP}"
