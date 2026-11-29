@@ -124,7 +124,7 @@ GuardLine keeps everything in one SQLite file, so exactly one server may run.
 - Fly.io: `fly deploy --ha=false`, and `fly scale count 1 --app <app>` if a second machine ever appears.
 - Azure: `minReplicas: 1` and `maxReplicas: 1`.
 
-Azure normally starts a new copy before it stops the old one, which would put two copies on one database file. So `npm run deploy:azure` stops the running copy first, then starts the new one, and switches the old one back on if the new one fails. For that minute or two her calls ring through unchecked, so upgrade when no call is likely. Also make a backup first: SQLite on an Azure Files share has not been proven (see the note at the top of `scripts/deploy-azure.sh`). Not yet tried on Azure.
+Azure normally starts a new copy before it stops the old one, which would put two copies on one database file. So `npm run deploy:azure` stops the running copy first, then starts the new one. If the new one cannot start, or does not answer `/health` within two minutes, the script stops it and switches the old one back on, and tells you whether that worked. For that minute or two her calls ring through unchecked, so upgrade when no call is likely. Also make a backup first: SQLite on an Azure Files share has not been proven (see the note at the top of `scripts/deploy-azure.sh`). Not yet tried on Azure.
 
 ## 7. When something is wrong
 
